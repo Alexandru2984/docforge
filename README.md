@@ -37,11 +37,15 @@ only for account messages, if configured.
 
 ### Screenshots
 
+![Dashboard](docs/screenshots/dashboard.png)
+
 | Library | Viewer |
 | --- | --- |
 | ![Library](docs/screenshots/library.png) | ![Viewer](docs/screenshots/viewer.png) |
 
 ![Editor](docs/screenshots/editor.png)
+
+![N-up tool](docs/screenshots/nup.png)
 
 ![Administration](docs/screenshots/admin.png)
 

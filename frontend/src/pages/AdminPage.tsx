@@ -82,6 +82,8 @@ export function AdminPage() {
   const [linkDialog, setLinkDialog] = useState(false);
   const [includeInternal, setIncludeInternal] = useState(true);
   const [userQuery, setUserQuery] = useState('');
+  const [quotaUser, setQuotaUser] = useState<AdminUser | null>(null);
+  const [quotaMb, setQuotaMb] = useState(2048);
   usePageMeta({ title: 'Administration — DocForge', noindex: true });
 
   const loadStats = () =>
@@ -158,6 +160,12 @@ export function AdminPage() {
     } catch (reason) {
       toast.error(t('common.error'), errorMessage(t, reason));
     }
+  };
+
+  const saveQuota = async () => {
+    if (!quotaUser) return;
+    await updateUser(quotaUser, { storage_quota_bytes: Math.round(quotaMb * 1024 * 1024) });
+    setQuotaUser(null);
   };
 
   const resetLink = async (user: AdminUser) => {
@@ -331,7 +339,17 @@ export function AdminPage() {
                       {!user.email_verified && <Badge tone="warning">unverified</Badge>}
                     </td>
                     <td className="px-3 py-2 text-xs">
-                      {formatBytes(user.storage_used, language)} / {formatBytes(user.storage_quota_bytes, language)}
+                      <button
+                        type="button"
+                        className="rounded px-1 py-0.5 text-left hover:bg-surface-2"
+                        onClick={() => {
+                          setQuotaUser(user);
+                          setQuotaMb(Math.round(user.storage_quota_bytes / (1024 * 1024)));
+                        }}
+                        title={t('admin.colQuota')}
+                      >
+                        {formatBytes(user.storage_used, language)} / {formatBytes(user.storage_quota_bytes, language)}
+                      </button>
                     </td>
                     <td className="px-3 py-2 text-xs">{user.document_count}</td>
                     <td className="px-3 py-2 text-xs text-muted">
@@ -343,6 +361,8 @@ export function AdminPage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={t('admin.verifyEmail')}
+                            title={t('admin.verifyEmail')}
                             onClick={async () => {
                               await api(`/admin/users/${user.id}/verify-email`, { method: 'POST' });
                               toast.success(t('admin.userUpdated'));
@@ -352,12 +372,20 @@ export function AdminPage() {
                             <Check className="size-3.5" />
                           </Button>
                         )}
-                        <Button variant="ghost" size="sm" onClick={() => void resetLink(user)}>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => void resetLink(user)}
+                          aria-label={t('admin.resetLink')}
+                          title={t('admin.resetLink')}
+                        >
                           <Mail className="size-3.5" />
                         </Button>
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={t('admin.colRole')}
+                          title={t('admin.colRole')}
                           onClick={() =>
                             void updateUser(user, {
                               role: user.role === 'admin' ? 'user' : 'admin',
@@ -369,6 +397,8 @@ export function AdminPage() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          aria-label={user.status === 'active' ? t('admin.disableUser') : t('admin.enableUser')}
+                          title={user.status === 'active' ? t('admin.disableUser') : t('admin.enableUser')}
                           onClick={() =>
                             void updateUser(user, {
                               status: user.status === 'active' ? 'disabled' : 'active',
@@ -654,6 +684,32 @@ export function AdminPage() {
           )}
         </Card>
       )}
+
+      <Dialog
+        open={Boolean(quotaUser)}
+        onClose={() => setQuotaUser(null)}
+        title={t('admin.colQuota')}
+        description={quotaUser?.email}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setQuotaUser(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void saveQuota()}>{t('common.save')}</Button>
+          </>
+        }
+      >
+        <Field label={`${t('admin.userQuota')} (MB)`}>
+          <Input
+            type="number"
+            min={10}
+            max={102400}
+            value={quotaMb}
+            onChange={(event) => setQuotaMb(Number(event.target.value))}
+            autoFocus
+          />
+        </Field>
+      </Dialog>
 
       <Dialog
         open={linkDialog}
