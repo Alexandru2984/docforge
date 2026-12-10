@@ -86,7 +86,8 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
              kind == "encrypt" || kind == "decrypt" || kind == "redact" ||
              kind == "extract_images" || kind == "remove_blank" ||
              kind == "compare" || kind == "editor_export" ||
-             kind == "fill_forms") &&
+             kind == "fill_forms" || kind == "nup" || kind == "booklet" ||
+             kind == "crop_pages" || kind == "extract_attachments") &&
             doc.mime != "application/pdf")
             throw ApiError(400, "not_pdf", "This operation requires a PDF");
     }

@@ -1455,6 +1455,98 @@ void do_fill_forms(ProcessorContext &ctx)
     }
 }
 
+
+void do_nup(ProcessorContext &ctx, bool booklet)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path(booklet ? "booklet.pdf" : "nup.pdf");
+    payload["mode"] = booklet ? "booklet" : "nup";
+    payload["cols"] = static_cast<int>(json_int(ctx.params, "cols", 2));
+    payload["rows"] = static_cast<int>(json_int(ctx.params, "rows", 2));
+    payload["page_size"] = json_str(ctx.params, "page_size", "a4");
+    payload["landscape"] = json_bool(ctx.params, "landscape", true);
+    payload["margin_mm"] = static_cast<int>(json_int(ctx.params, "margin_mm", 8));
+    payload["gap_mm"] = static_cast<int>(json_int(ctx.params, "gap_mm", 6));
+    auto output = run_helper(ctx, "impose.py", payload, 300);
+    validate_pdf_output(ctx, payload["output"].asString());
+    auto suffix = booklet ? "-booklet.pdf" : "-nup.pdf";
+    ctx.add_output(payload["output"].asString(), stem_of(doc.name) + suffix,
+                   "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_crop(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    int pages = pdf_page_count(ctx, ctx.input_path(0));
+    auto spec = json_str(ctx.params, "pages", "1-z");
+    parse_page_selection(spec, pages);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("cropped.pdf");
+    payload["margin_mm"] = static_cast<int>(json_int(ctx.params, "margin_mm", 10));
+    payload["pages"] = spec;
+    auto output = run_helper(ctx, "crop.py", payload, 180);
+    validate_pdf_output(ctx, payload["output"].asString());
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-cropped.pdf", "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_extract_attachments(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    auto directory = ctx.work_path("attachments");
+    fs::create_directories(directory);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output_dir"] = directory;
+    auto output = run_helper(ctx, "attachments.py", payload, 180);
+    Json::Value parsed = Json::Value(Json::objectValue);
+    try
+    {
+        parsed = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+    std::vector<std::string> files;
+    if (parsed.isMember("files") && parsed["files"].isArray())
+        for (const auto &file : parsed["files"])
+            files.push_back(directory + "/" + file.asString());
+    if (files.empty())
+        throw ApiError(422, "no_attachments",
+                       "No embedded attachments were found");
+    auto archive = ctx.work_path("attachments.zip");
+    zip_outputs(ctx, archive, files);
+    ctx.add_output(archive, stem_of(doc.name) + "-attachments.zip",
+                   "application/zip");
+    ctx.result["attachments"] = static_cast<int>(files.size());
+}
+
 }  // namespace
 
 std::string ProcessorContext::work_path(const std::string &name) const
@@ -1669,6 +1761,14 @@ void process_job(ProcessorContext &ctx)
         do_editor_export(ctx);
     else if (kind == "fill_forms")
         do_fill_forms(ctx);
+    else if (kind == "nup")
+        do_nup(ctx, false);
+    else if (kind == "booklet")
+        do_nup(ctx, true);
+    else if (kind == "crop_pages")
+        do_crop(ctx);
+    else if (kind == "extract_attachments")
+        do_extract_attachments(ctx);
     else
         throw ApiError(400, "unknown_job", "Unknown job type");
     ctx.check_cancel();

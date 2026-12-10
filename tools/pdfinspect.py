@@ -121,6 +121,7 @@ def main():
         "metadata": {},
         "has_xmp": False,
         "attachments": [],
+        "fonts": [],
         "form_fields": [],
         "signatures": [],
         "has_javascript": False,
@@ -158,13 +159,48 @@ def main():
             except Exception:
                 pass
             try:
+                for attachment_name in pdf.attachments.keys():
+                    result["attachments"].append(str(attachment_name))
+            except Exception:
+                pass
+            try:
                 names = pdf.Root.get("/Names")
-                if names is not None:
-                    embedded = names.get("/EmbeddedFiles")
-                    if embedded is not None:
-                        result["attachments"].append("embedded-files-present")
                 if names is not None and names.get("/JavaScript") is not None:
                     result["has_javascript"] = True
+            except Exception:
+                pass
+            try:
+                seen_fonts = set()
+                for page in pdf.pages:
+                    resources = page.obj.get("/Resources")
+                    if resources is None:
+                        continue
+                    fonts = resources.get("/Font")
+                    if fonts is None:
+                        continue
+                    for font in fonts.values():
+                        base = str(font.get("/BaseFont", "unknown"))
+                        if base in seen_fonts:
+                            continue
+                        seen_fonts.add(base)
+                        descriptor = font.get("/FontDescriptor")
+                        embedded = False
+                        if descriptor is not None:
+                            embedded = any(
+                                key in descriptor
+                                for key in ("/FontFile", "/FontFile2", "/FontFile3")
+                            )
+                        result["fonts"].append(
+                            {
+                                "base_font": base,
+                                "subtype": str(font.get("/Subtype", "")),
+                                "embedded": embedded,
+                            }
+                        )
+                        if len(result["fonts"]) >= 200:
+                            break
+                    if len(result["fonts"]) >= 200:
+                        break
             except Exception:
                 pass
             try:

@@ -219,6 +219,75 @@ void register_document_routes(AppState &state)
                return json_response(state.documents.to_json(doc));
            });
 
+    route1(state, "/api/v1/documents/{1}/duplicate", {drogon::Post},
+           [&state](const HttpRequestPtr &req, const std::string &id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto doc = state.documents.get(ctx->user.id, id);
+               auto source = state.storage.path_for_key(doc.storage_key);
+               std::error_code ec;
+               if (!fs::exists(source, ec))
+                   throw ApiError(410, "file_missing",
+                                  "The source file is no longer available");
+               auto directory = state.storage.temp_root() + "/duplicates/" + uuid4();
+               fs::create_directories(directory);
+               ::chmod(directory.c_str(), 0700);
+               auto temporary = directory + "/copy";
+               fs::copy_file(source, temporary, ec);
+               if (ec)
+               {
+                   fs::remove_all(directory, ec);
+                   throw ApiError(500, "copy_failed",
+                                  "Could not duplicate the document");
+               }
+               auto dot = doc.name.find_last_of('.');
+               std::string copy_name =
+                   (dot == std::string::npos ? doc.name : doc.name.substr(0, dot)) +
+                   " copy" + (dot == std::string::npos ? "" : doc.name.substr(dot));
+               try
+               {
+                   auto copy = state.documents.create_from_upload(
+                       ctx->user.id, temporary, copy_name, doc.temporary, "", "original");
+                   if (!doc.folder_id.empty())
+                       state.documents.update_metadata(
+                           ctx->user.id, copy.id, std::nullopt, doc.folder_id,
+                           doc.is_favorite, std::nullopt);
+                   else if (doc.is_favorite)
+                       state.documents.update_metadata(
+                           ctx->user.id, copy.id, std::nullopt, std::nullopt, true,
+                           std::nullopt);
+                   try
+                   {
+                       auto tags = json_parse(doc.tags_json);
+                       if (tags.isArray() && !tags.empty())
+                           state.documents.update_metadata(
+                               ctx->user.id, copy.id, std::nullopt, std::nullopt,
+                               std::nullopt, tags);
+                   }
+                   catch (...)
+                   {
+                   }
+                   enqueue_analysis(state, copy);
+                   audit(state, &*ctx, "document_duplicated", "document", copy.id);
+                   std::error_code cleanup_ec;
+                   fs::remove_all(directory, cleanup_ec);
+                   return json_response(state.documents.to_json(copy), 201);
+               }
+               catch (...)
+               {
+                   std::error_code cleanup_ec;
+                   fs::remove_all(directory, cleanup_ec);
+                   throw;
+               }
+           });
+
     route1(state, "/api/v1/documents/{1}/file", {drogon::Get},
            [&state](const HttpRequestPtr &req, const std::string &id) {
                HttpResponsePtr error;
@@ -320,6 +389,72 @@ void register_document_routes(AppState &state)
                out["text"] = document_text(state, doc);
                return json_response(out);
            });
+
+    route(state, "/api/v1/stats/overview", {drogon::Get},
+          [&state](const HttpRequestPtr &req) {
+              HttpResponsePtr error;
+              auto ctx = require_auth(state, req, error);
+              if (!ctx)
+                  return error;
+              if (!state.auth.has_scope(*ctx, "documents:read"))
+                  throw ApiError(403, "insufficient_scope",
+                                 "Token lacks documents:read");
+              Json::Value out(Json::objectValue);
+              auto totals = state.db.query(
+                  "SELECT count(*)::text AS documents, "
+                  "COALESCE(sum(size_bytes),0)::text AS bytes FROM documents WHERE owner_id=$1",
+                  pqxx::params{ctx->user.id});
+              out["document_count"] = Json::Value::Int64(
+                  totals.empty() ? 0 : totals[0].as_i64("documents"));
+              out["storage_used"] = Json::Value::Int64(
+                  totals.empty() ? 0 : totals[0].as_i64("bytes"));
+              out["storage_quota"] =
+                  Json::Value::Int64(ctx->user.storage_quota_bytes);
+              auto jobs = state.db.query(
+                  "SELECT status, count(*)::text AS n FROM jobs WHERE owner_id=$1 "
+                  "AND created_at > now()-interval '30 days' GROUP BY status",
+                  pqxx::params{ctx->user.id});
+              out["jobs"] = Json::Value(Json::objectValue);
+              for (const auto &row : jobs)
+                  out["jobs"][row["status"]] = Json::Value::Int64(row.as_i64("n"));
+              auto activity = state.db.query(
+                  "SELECT to_char(day::date,'YYYY-MM-DD') AS day, "
+                  "(SELECT count(*) FROM documents d WHERE d.owner_id=$1 "
+                  " AND d.created_at >= day AND d.created_at < day + interval '1 day')::text AS documents, "
+                  "(SELECT count(*) FROM jobs j WHERE j.owner_id=$1 "
+                  " AND j.created_at >= day AND j.created_at < day + interval '1 day')::text AS jobs "
+                  "FROM generate_series(current_date - interval '13 days', current_date, interval '1 day') day "
+                  "ORDER BY day",
+                  pqxx::params{ctx->user.id});
+              out["activity"] = Json::Value(Json::arrayValue);
+              for (const auto &row : activity)
+              {
+                  Json::Value entry(Json::objectValue);
+                  entry["day"] = row["day"];
+                  entry["documents"] =
+                      Json::Value::Int64(row.as_i64("documents"));
+                  entry["jobs"] = Json::Value::Int64(row.as_i64("jobs"));
+                  out["activity"].append(entry);
+              }
+              auto types = state.db.query(
+                  "SELECT CASE "
+                  " WHEN mime='application/pdf' THEN 'pdf' "
+                  " WHEN mime LIKE 'image/%' THEN 'image' "
+                  " WHEN mime LIKE 'text/%' OR mime='application/rtf' THEN 'text' "
+                  " ELSE 'office' END AS kind, "
+                  "count(*)::text AS count, COALESCE(sum(size_bytes),0)::text AS bytes "
+                  "FROM documents WHERE owner_id=$1 GROUP BY 1 ORDER BY 1",
+                  pqxx::params{ctx->user.id});
+              out["types"] = Json::Value(Json::objectValue);
+              for (const auto &row : types)
+              {
+                  out["types"][row["kind"]]["count"] =
+                      Json::Value::Int64(row.as_i64("count"));
+                  out["types"][row["kind"]]["bytes"] =
+                      Json::Value::Int64(row.as_i64("bytes"));
+              }
+              return json_response(out);
+          });
 
     route(state, "/api/v1/folders", {drogon::Get, drogon::Post},
           [&state](const HttpRequestPtr &req) {

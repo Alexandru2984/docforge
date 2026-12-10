@@ -82,6 +82,8 @@ written to job params or logs.
 | --- | --- |
 | `merge` | `name` |
 | `split` | `mode` (`each_page`/`chunks`/`ranges`), `chunk_size`, `ranges[]` |
+| `nup` / `booklet` | `cols`, `rows`, `page_size`, `landscape`, `margin_mm`, `gap_mm` |
+| `crop_pages` | `margin_mm`, `pages` |
 | `extract_pages` / `remove_pages` | `pages` (`1-3,7,z`) |
 | `reorder_pages` | `order` (array of page numbers) |
 | `rotate_pages` | `rotations[] {pages, angle}` or `pages`, `angle` |
@@ -99,6 +101,7 @@ written to job params or logs.
 | `encrypt` | top-level `password`, `allow_print`, `allow_copy` |
 | `decrypt` | top-level `password` |
 | `redact` | `pages[] {page, rects[{x,y,w,h}]}`, `terms[]`, `sanitize` |
+| `extract_attachments` | none |
 | `compare` | none; result contains text diff and metadata |
 | `editor_export` | `overlay.pages`, `name` |
 | `fill_forms` | `values` object |

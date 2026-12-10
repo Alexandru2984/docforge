@@ -80,7 +80,8 @@ std::vector<std::string> Jobs::public_kinds()
         "metadata_strip", "sanitize",     "encrypt",
         "decrypt",        "redact",       "extract_images",
         "remove_blank",   "compare",      "editor_export",
-        "fill_forms"};
+        "fill_forms",     "nup",          "booklet",
+        "crop_pages",     "extract_attachments"};
 }
 
 Job Jobs::enqueue(const std::string &owner_id, const std::string &kind,
