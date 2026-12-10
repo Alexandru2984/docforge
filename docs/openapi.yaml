@@ -487,6 +487,12 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '201': { description: Duplicated }
+  /stats/overview:
+    get:
+      tags: [Documents]
+      summary: Per-user document, storage and activity statistics
+      responses:
+        '200': { description: Overview statistics }
   /folders:
     get:
       tags: [Documents]

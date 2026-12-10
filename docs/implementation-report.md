@@ -135,12 +135,15 @@ is bounded but not a streaming parser end-to-end.
 - Editor draft autosave, explicit save, saved/unsaved status, last-saved time,
   conflict handling and save-as-copy.
 - `/app/trash`: restore, permanent deletion, empty trash and retention notice.
-- Migration `002_workspace`: `editor_drafts`, `documents.trashed_at`,
+- Migration `002_workspace` applied in production: `editor_drafts`,
+  `documents.trashed_at`,
   `documents.source_job_id`, `jobs.lease_id`, indexes and retention settings.
 - PostgreSQL-backed lease semantics and source-job output cleanup.
 - Python helper regression suite.
 - Isolated local E2E configuration; production smoke tests require explicit
   `DOCFORGE_BASE_URL`.
+- CI now runs backend unit tests, Python helper tests, frontend checks/build and
+  an isolated PostgreSQL + Playwright E2E job.
 
 ## Testing
 
@@ -172,7 +175,8 @@ GitHub Actions workflow runs frontend typecheck/test/build and backend
 build/unit tests on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; the workflow was corrected. Final run **48460423462** completed **successfully** for both jobs. See the Actions tab for
+distribution's older libpqxx API; the workflow was corrected. Final run **48556334789** completed **successfully** for backend, frontend and
+isolated PostgreSQL + Playwright E2E jobs. See the Actions tab for
 full logs.
 
 ### Not executed
