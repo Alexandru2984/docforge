@@ -23,7 +23,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config \
-            libdrogon-dev libpqxx-dev libpq-dev libargon2-dev \
+            libdrogon-dev libjsoncpp-dev uuid-dev libpqxx-dev libpq-dev libargon2-dev \
             libssl-dev libmagic-dev libgtest-dev
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
