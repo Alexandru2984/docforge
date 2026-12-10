@@ -102,6 +102,10 @@ React 19, TypeScript, Vite 7, Tailwind 4. Full licences are in
 ### Limitations
 
 See [roadmap.md](roadmap.md) and [security.md](security.md). Important ones:
+dedicated unified page organizer, document version history and reusable
+workflows are not implemented yet; existing tools provide visual page
+selection/reordering, trash and durable jobs. Form flattening, PDF/A and
+annotation editing remain deferred.
 signature trust/qualification is out of scope; office conversion inherits
 LibreOffice fidelity; OCR is imperfect; redacted pages become images; existing PDF
 text is not directly editable; email requires configuration; large-upload parsing
