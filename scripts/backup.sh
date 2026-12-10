@@ -37,6 +37,8 @@ tar --create --file "$TARGET/config.tar" \
   /etc/docforge/docforge.env /etc/docforge/migrate.env \
   /etc/systemd/system/docforge-api.service \
   /etc/systemd/system/docforge-worker.service \
+  /etc/systemd/system/docforge-backup.service \
+  /etc/systemd/system/docforge-backup.timer \
   /etc/nginx/sites-available/docforge.micutu.com \
   /etc/nginx/snippets/docforge-security.conf \
   /etc/nginx/conf.d/docforge-limits.conf

@@ -1,0 +1,21 @@
+[Unit]
+Description=DocForge scoped backup
+Documentation=https://docforge.micutu.com
+After=postgresql.service
+ConditionPathExists=/home/micu/docforge/scripts/backup.sh
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+Nice=10
+IOSchedulingClass=idle
+UMask=0077
+ExecStart=/usr/bin/bash /home/micu/docforge/scripts/backup.sh
+ReadWritePaths=/var/backups/docforge
+ProtectSystem=strict
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+NoNewPrivileges=true
+PrivateTmp=true

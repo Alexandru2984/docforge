@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily DocForge scoped backup
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+RandomizedDelaySec=900
+Unit=docforge-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -18,6 +18,7 @@ release process.
 - PostgreSQL migration `002_workspace`.
 - Python helper regression tests for comparison, imposition, crop and attachments.
 - Isolated PostgreSQL + Playwright E2E CI job.
+- Project-scoped daily backup systemd timer with retention.
 
 ### Fixed
 

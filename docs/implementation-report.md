@@ -136,12 +136,15 @@ is bounded but not a streaming parser end-to-end.
   conflict handling and save-as-copy.
 - `/app/trash`: restore, permanent deletion, empty trash and retention notice.
 - Migration `002_workspace` applied in production: `editor_drafts`,
-  `documents.trashed_at`,
+  `documents.trashed_at`, `documents.source_job_id`, `jobs.lease_id`, indexes and
+  retention settings.
   `documents.source_job_id`, `jobs.lease_id`, indexes and retention settings.
 - PostgreSQL-backed lease semantics and source-job output cleanup.
 - Python helper regression suite.
 - Isolated local E2E configuration; production smoke tests require explicit
   `DOCFORGE_BASE_URL`.
+- Project-scoped daily backup timer (`docforge-backup.timer`) with 14-day
+  retention, idle scheduling and protected 0700 backup directories.
 - CI now runs backend unit tests, Python helper tests, frontend checks/build and
   an isolated PostgreSQL + Playwright E2E job.
 
@@ -175,8 +178,8 @@ GitHub Actions workflow runs frontend typecheck/test/build and backend
 build/unit tests on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; the workflow was corrected. Final run **48556334789** completed **successfully** for backend, frontend and
-isolated PostgreSQL + Playwright E2E jobs. See the Actions tab for
+distribution's older libpqxx API; the workflow was corrected. Final verified run **48557240830** completed **successfully** for backend,
+frontend and isolated PostgreSQL + Playwright E2E jobs. See the Actions tab for
 full logs.
 
 ### Not executed
@@ -247,8 +250,12 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
   automatic renewal.
 - Email: Resend integration implemented but **not configured** (no authorized
   DocForge key). Admin UI shows this state; invite/reset links are manual.
-- Health checks: `/health` returns database/storage ok; login, upload, viewer and
-  processing jobs were smoke-tested and test data was removed.
+- Health checks: `/health` returns database/storage ok; login, upload, viewer,
+  editor draft recovery, trash/restore and processing jobs were smoke-tested.
+- Production synthetic documents, jobs, drafts, trash and test sessions were
+  removed after verification; only the administrator account remains.
+- Project-scoped backup timer installed and a backup/restore verification was
+  performed.
 - Rollback: restore previous binaries/static files and matching DB backup; revert
   the scoped NGINX files and reload. Full procedure in
   [deployment.md](deployment.md).
@@ -265,7 +272,7 @@ Created outside `/home/micu/docforge`:
 - NGINX vhost/snippet/limit zone and Let's Encrypt certificate.
 - AppArmor local rules for `/var/lib/docforge/**` under the existing qpdf and gs
   profiles only.
-- Project-scoped backup script/runtime directory.
+- Project-scoped backup script/runtime directory and daily backup timer.
 
 System packages installed specifically for DocForge:
 `ninja-build qpdf poppler-utils libargon2-dev img2pdf ocrmypdf python3-pikepdf

@@ -53,9 +53,16 @@ Default output: `/var/backups/docforge/<UTC timestamp>/` containing:
 - `config.tar` — DocForge env files and project-specific service/NGINX config
 - `sha256sums`
 
-The directory is 0700 because it contains secrets. Backups are **not** uploaded
-anywhere and no global cron/systemd timer is installed by default. If you enable a
-timer, keep it project-scoped and monitor disk usage.
+The directory is 0700 because it contains secrets. Backups are not uploaded
+anywhere. A project-scoped systemd timer is installed:
+
+- `docforge-backup.timer` runs daily at 03:30 with a randomized delay.
+- `docforge-backup.service` executes `scripts/backup.sh` as root with idle I/O
+  priority.
+- Retention defaults to 14 days; adjust `RETENTION_DAYS` in the script
+  environment if needed.
+
+Monitor disk usage and journal failures; no notification integration is installed.
 
 `BACKUP_ROOT`, `RETENTION_DAYS` and the config paths can be overridden through the
 environment.

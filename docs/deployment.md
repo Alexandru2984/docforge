@@ -51,7 +51,11 @@ Enable/start:
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now docforge-api.service docforge-worker.service
+sudo systemctl enable --now docforge-backup.timer
 ```
+
+The backup timer runs a daily project-scoped backup at 03:30 with a randomized
+delay; see `docs/operations.md`.
 
 Logs:
 
@@ -257,7 +261,8 @@ Created outside the repository:
 - `/opt/docforge`, `/var/lib/docforge`, `/var/www/docforge`, `/etc/docforge`,
   `/var/backups/docforge`
 - database `docforge`, roles `docforge_owner` and `docforge`
-- systemd units `docforge-api.service` and `docforge-worker.service`
+- systemd units `docforge-api.service`, `docforge-worker.service`,
+  `docforge-backup.service` and `docforge-backup.timer`
 - NGINX vhost, security snippet and rate-limit zone
 - Let's Encrypt certificate for `docforge.micutu.com`
 - AppArmor local qpdf/gs rules
