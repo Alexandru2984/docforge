@@ -51,7 +51,7 @@ def main():
             y1 = float(box[3]) - margin
             if x1 - x0 < 20 or y1 - y0 < 20:
                 raise ValueError(f"page {index} is too small for this margin")
-            page.cropbox = Rectangle(x0, y0, x1, y1)
+            page.obj["/CropBox"] = [x0, y0, x1, y1]
         pdf.save(
             payload["output"],
             object_stream_mode=pikepdf.ObjectStreamMode.generate,
