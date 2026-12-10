@@ -38,7 +38,7 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **7/7 passed** in ~39 s:
+Result: **8/8 passed** (the additional case covers UI-driven N-up imposition):
 
 1. public landing and tools pages render; console errors limited to blocked
    Cloudflare-injected analytics/challenge scripts (CSP deliberately blocks them);
@@ -49,7 +49,8 @@ Result: **7/7 passed** in ~39 s:
 5. editor: place text overlay through the UI, export, verify job success/download;
 6. compression through the tool UI;
 7. redaction through the tool UI: draw an area, submit verification term, confirm
-   the exported PDF text layer no longer contains `SECRET-REDACT`.
+   the exported PDF text layer no longer contains `SECRET-REDACT`;
+8. N-up imposition through the tool UI, including output download.
 
 ### Manual functional matrix
 

@@ -71,6 +71,18 @@ LibreOffice 26.2, img2pdf, pikepdf 10.3, ReportLab, Pillow, PDF.js 6.5.438,
 React 19, TypeScript, Vite 7, Tailwind 4. Full licences are in
 [third-party-components.md](third-party-components.md).
 
+### Advanced utilities and product polish (Phase 15)
+
+- N-up imposition (1–4 columns/rows, A4/Letter/auto, landscape, margins and
+  gaps) and saddle-stitch booklet imposition.
+- Uniform margin cropping with page selection.
+- Embedded attachment extraction to a ZIP archive.
+- One-click document duplication, preserving folder/favorite/tags where set.
+- Per-user 14-day activity chart, format/storage breakdown and job status metrics.
+- Folder rename/delete controls, documented duplicate action.
+- Editor object duplication and keyboard nudging.
+- Updated admin user quota editing and accessible action labels.
+
 ### Deviations from the initial prompt
 
 - C++20/23: built with C++23 on GCC 15; no C++20 fallback was needed in
@@ -101,9 +113,9 @@ is bounded but not a streaming parser end-to-end.
 
 - Backend unit tests: **7/7 passed**.
 - Frontend unit tests: **3/3 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **7/7
+- Playwright E2E against the production URL with synthetic fixtures: **8/8
   passed** (public desktop/mobile, login, upload, analysis, viewer, compress,
-  editor export, redaction UI + verification, navigation, cleanup).
+  editor export, redaction UI + verification, N-up UI, navigation, cleanup).
 - Manual API/functional matrix: merge, split, page operations, insert blank,
   odd/even, compression, OCR, office conversion, metadata, encryption/decryption,
   redaction, form fill, comparison, image extraction, blank removal, signatures,
@@ -123,8 +135,7 @@ GitHub Actions workflow runs frontend typecheck/test/build and backend
 build/unit tests on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; the workflow was corrected. Final run
-**48456048522** completed **successfully** for both jobs. See the Actions tab for
+distribution's older libpqxx API; the workflow was corrected. Final run **48460423462** completed **successfully** for both jobs. See the Actions tab for
 full logs.
 
 ### Not executed
@@ -231,9 +242,11 @@ on a shared VPS is not claimed.
 - Branch: `main`
 - Code commits before this report: `dbc203b` (backend/worker), `c859ec1`
   (frontend), `236dbfd` (deployment/docs), `0af0f0b`, `6fe3026`, `2e9b2e0`,
-  `fa64c89`, `4a3fcf8` (CI build/dependency fixes) and `a4f95ea` (API token scope
-  and tag serialization). The report was first committed as `04d0e58`; later
-  documentation-only commits are visible in the repository history.
+  `fa64c89`, `4a3fcf8` (CI build/dependency fixes), `a4f95ea` (API token scope
+  and tag serialization), `3cf8a65` (imposition/crop/attachments/stats),
+  `a8a4891` (dashboard/library/editor polish) and `e5ffc8f` (admin quota UI).
+  The report was first committed as `04d0e58`; later documentation-only commits
+  are visible in the repository history.
 - Push status: pushed to `origin/main`.
 - Working tree: clean at final verification; production test data and test
   sessions were removed after the last E2E run.
