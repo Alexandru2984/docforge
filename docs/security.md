@@ -46,6 +46,9 @@ DocForge is a public-facing document processor. Assets:
 | False redaction | Area redaction rasterizes affected pages, removes text layer, sanitizes metadata, optional term verification fails the job if text remains |
 | ZIP abuse | Only server-generated ZIPs; no archive upload/extraction |
 | API token leakage | Hashed storage, prefix only, revocation, scoped actions, no account/admin access |
+| Draft cross-user access | Owner-scoped queries, document ownership check, cascade on document/account deletion |
+| Stale worker overwrites | Attempt-scoped leases checked on heartbeat/finalization; retry output cleanup by source job |
+| Accidental permanent deletion | Normal deletion moves to trash; permanent deletion is a separate explicit action |
 | Supply-chain | Pinned package lockfile, dependency review workflow, explicit third-party licence inventory |
 
 ## Authentication and authorization controls

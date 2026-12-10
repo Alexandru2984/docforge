@@ -107,15 +107,52 @@ LibreOffice fidelity; OCR is imperfect; redacted pages become images; existing P
 text is not directly editable; email requires configuration; large-upload parsing
 is bounded but not a streaming parser end-to-end.
 
+## 1.2.0 workspace increment
+
+### Confirmed defects and corrections
+
+- The line-comparison helper stopped counting opcodes when the returned entry
+  cap was reached. Aggregate totals were incomplete and truncation was
+  misreported. Counts now cover the full comparison; only returned entries are
+  bounded and `truncated` is exact.
+- Job finalization had no attempt ownership. A stale attempt could theoretically
+  finalize a newer attempt. Jobs now receive an attempt-scoped `lease_id`;
+  heartbeats, success, failure and cancellation are lease-checked.
+- Outputs now carry `source_job_id`; an interrupted attempt's outputs are purged
+  before a retry, preventing duplicate/orphan output registration.
+- Normal document deletion was immediately permanent. It now moves documents to
+  an owner-scoped trash with restore, explicit permanent deletion and retention
+  cleanup.
+- Editor projects existed only in React memory. They now persist as server-side,
+  owner-scoped drafts with autosave, optimistic concurrency and recovery.
+- The CI workflow only compiled and ran unit tests. It now includes Python helper
+  tests and an isolated PostgreSQL + Playwright E2E job, and Playwright no longer
+  defaults to the production domain.
+
+### New functionality
+
+- `/app/drafts`: draft library with reopen, rename, duplicate and delete.
+- Editor draft autosave, explicit save, saved/unsaved status, last-saved time,
+  conflict handling and save-as-copy.
+- `/app/trash`: restore, permanent deletion, empty trash and retention notice.
+- Migration `002_workspace`: `editor_drafts`, `documents.trashed_at`,
+  `documents.source_job_id`, `jobs.lease_id`, indexes and retention settings.
+- PostgreSQL-backed lease semantics and source-job output cleanup.
+- Python helper regression suite.
+- Isolated local E2E configuration; production smoke tests require explicit
+  `DOCFORGE_BASE_URL`.
+
 ## Testing
 
 ### Executed
 
 - Backend unit tests: **7/7 passed**.
 - Frontend unit tests: **3/3 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **8/8
+- Python helper tests: **5/5 passed**.
+- Playwright E2E against the production URL with synthetic fixtures: **9/9
   passed** (public desktop/mobile, login, upload, analysis, viewer, compress,
-  editor export, redaction UI + verification, N-up UI, navigation, cleanup).
+  editor export, redaction UI + verification, N-up UI, persistent editor draft
+  recovery, trash/restore, navigation, cleanup).
 - Manual API/functional matrix: merge, split, page operations, insert blank,
   odd/even, compression, OCR, office conversion, metadata, encryption/decryption,
   redaction, form fill, comparison, image extraction, blank removal, signatures,

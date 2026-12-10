@@ -36,6 +36,20 @@ components:
             code: { type: string }
             message: { type: string }
             details: { type: object }
+    Draft:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        document_id: { type: string, format: uuid }
+        document_name: { type: string }
+        name: { type: string }
+        page_count: { type: integer }
+        version: { type: integer }
+        payload_bytes: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        payload:
+          type: object
     Document:
       type: object
       properties:
@@ -307,6 +321,7 @@ paths:
         - { in: query, name: favorite, schema: { type: boolean } }
         - { in: query, name: sort, schema: { type: string } }
         - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: trash, schema: { type: boolean, default: false } }
         - { in: query, name: page, schema: { type: integer, default: 1 } }
         - { in: query, name: limit, schema: { type: integer, default: 30, maximum: 100 } }
       responses:
@@ -377,6 +392,101 @@ paths:
       summary: Read a plain-text document
       responses:
         '200': { description: Text content }
+  /documents/trash/empty:
+    post:
+      tags: [Documents]
+      summary: Permanently delete every trashed document owned by the user
+      responses:
+        '200': { description: Trash emptied }
+  /documents/{id}/restore:
+    post:
+      tags: [Documents]
+      summary: Restore a trashed document
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Restored }
+  /documents/{id}/permanent:
+    delete:
+      tags: [Documents]
+      summary: Permanently delete a trashed document
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted permanently }
+  /drafts:
+    get:
+      tags: [Documents]
+      summary: List the current user's editor drafts
+      responses:
+        '200': { description: Draft summaries }
+  /documents/{id}/drafts:
+    get:
+      tags: [Documents]
+      summary: List drafts linked to a document
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Draft summaries }
+    post:
+      tags: [Documents]
+      summary: Create an editor draft
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [payload]
+              properties:
+                name: { type: string }
+                payload: { type: object }
+                page_count: { type: integer }
+      responses:
+        '201': { description: Draft created }
+        '413': { description: Draft size or quota limit exceeded }
+  /drafts/{id}:
+    get:
+      tags: [Documents]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Draft with payload }
+    patch:
+      tags: [Documents]
+      summary: Update a draft with optimistic concurrency
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer }
+                name: { type: string }
+                payload: { type: object }
+                page_count: { type: integer }
+      responses:
+        '200': { description: Draft updated }
+        '409': { description: Version conflict }
+    delete:
+      tags: [Documents]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted }
+  /drafts/{id}/duplicate:
+    post:
+      tags: [Documents]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Duplicated }
   /folders:
     get:
       tags: [Documents]

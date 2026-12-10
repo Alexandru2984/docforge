@@ -31,6 +31,15 @@ npm test
 
 Result: **3/3 passed** (formatting, clamping, page-spec normalization).
 
+### Python document-helper tests
+
+```bash
+python3 -m unittest discover -s tests/python -v
+```
+
+Result: **5/5 passed** (text-diff totals/truncation, N-up, booklet, crop,
+attachment extraction).
+
 ### End-to-end (production URL, synthetic data)
 
 ```bash
@@ -38,7 +47,8 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **8/8 passed** (the additional case covers UI-driven N-up imposition):
+Result: **9/9 passed** (the additional cases cover UI-driven N-up imposition and
+persistent editor drafts + trash restoration):
 
 1. public landing and tools pages render; console errors limited to blocked
    Cloudflare-injected analytics/challenge scripts (CSP deliberately blocks them);
@@ -50,7 +60,9 @@ Result: **8/8 passed** (the additional case covers UI-driven N-up imposition):
 6. compression through the tool UI;
 7. redaction through the tool UI: draw an area, submit verification term, confirm
    the exported PDF text layer no longer contains `SECRET-REDACT`;
-8. N-up imposition through the tool UI, including output download.
+8. N-up imposition through the tool UI, including output download;
+9. editor autosave → reload/recover draft → drafts page → trash → restore →
+   permanent deletion.
 
 ### Manual functional matrix
 
@@ -80,6 +92,9 @@ Result: **8/8 passed** (the additional case covers UI-driven N-up imposition):
 | Form inspection/filling | passed via pikepdf |
 | Compare text diff | passed |
 | Dashboard 14-day analytics and format breakdown | passed via authenticated UI |
+| Editor draft autosave/recovery/rename/duplicate/delete | passed |
+| Trash move/restore/permanent delete | passed |
+| Lease-scoped job finalization | passed in production job smoke tests |
 | Signature detection + warning + confirmed transform | passed with self-signed fixture |
 | Password-protected PDF viewer | passed through PDF.js password dialog |
 | TOTP setup/enable/login/disable | passed |

@@ -114,6 +114,28 @@ the visible page. Editor exports flatten page rotation first.
 `GET /documents` supports `q`, `folder`, `tag`, `favorite`, `sort`, `status`,
 `page`, `limit`. `GET /jobs` supports `status`, `page`, `limit`.
 
+## Drafts and trash
+
+- `GET /drafts` — owner-scoped draft summaries.
+- `GET /documents/{id}/drafts` — drafts linked to one document.
+- `POST /documents/{id}/drafts` — create a draft with `{name, payload, page_count}`.
+- `GET /drafts/{id}` — full draft payload.
+- `PATCH /drafts/{id}` — update with `{version, payload?, page_count?, name?}`; a
+  stale version returns `409 draft_conflict`.
+- `POST /drafts/{id}/duplicate` — copy a draft.
+- `DELETE /drafts/{id}` — delete a draft.
+- `DELETE /documents/{id}` — move a document to trash (the row and files remain).
+- `POST /documents/{id}/restore` — restore from trash.
+- `DELETE /documents/{id}/permanent` — permanently remove a trashed document.
+- `POST /documents/trash/empty` — permanently remove all trashed documents for
+  the current user.
+- `GET /documents?trash=true` — list only trashed documents.
+
+Draft payloads are bounded by `max_draft_bytes` (8 MiB) and
+`max_editor_drafts` (20), validated for object types, coordinates and embedded
+image sizes. Drafts are owner-scoped and cascade with the source document or
+account.
+
 ## Administration
 
 All `/admin/*` endpoints require an authenticated browser session with the

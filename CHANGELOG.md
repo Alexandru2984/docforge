@@ -4,6 +4,30 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.2.0 — 2026-12-10
+
+### Added
+
+- Server-side editor drafts with autosave, explicit save, last-saved status,
+  optimistic concurrency, recovery, rename, duplicate and delete.
+- Editor draft library (`/app/drafts`) and document-linked draft recovery.
+- Trash with restore, permanent deletion, empty-trash, retention expiry and a
+  dedicated UI (`/app/trash`).
+- Attempt-scoped worker leases, lease-checked heartbeats/finalization and
+  source-job output attribution for retry cleanup.
+- PostgreSQL migration `002_workspace`.
+- Python helper regression tests for comparison, imposition, crop and attachments.
+- Isolated PostgreSQL + Playwright E2E CI job.
+
+### Fixed
+
+- Comparison aggregate totals are now computed for the whole document even when
+  the returned entry list is truncated, and truncation is reported correctly.
+- Trash listing now correctly selects only trashed documents.
+- Editor drafts survive reloads and browser restarts without storing payloads in
+  localStorage.
+- Document default trash path no longer permanently deletes immediately.
+
 ## 1.1.0 — 2026-12-10
 
 ### Added

@@ -64,7 +64,8 @@ only the loopback listener is reachable from the host.
 | `auth_tokens` | single-use email verification and password reset tokens (hashed) |
 | `invitations` | email-bound invitation tokens (hashed), issuer, expiry |
 | `api_tokens` | hashed bearer tokens, prefix, scopes, revocation |
-| `documents` | ownership, storage key, size/hash, page count, analysis JSONB, status, tags, expiry |
+| `documents` | ownership, storage key, size/hash, page count, analysis JSONB, status, tags, trash timestamp, source job, expiry |
+| `editor_drafts` | owner/document-scoped editable overlay payloads, page count, optimistic version, timestamps |
 | `folders` | per-owner folders |
 | `jobs` | kind, params, status, progress, inputs/outputs, result, cancellation, timestamps |
 | `job_secrets` | transient AES-GCM encrypted document passwords, deleted when claimed |
@@ -102,7 +103,11 @@ stateDiagram-v2
   succeeded --> [*]
 ```
 
-- Claiming increments `attempt`; `max_attempts` defaults to 2.
+- Claiming increments `attempt`, creates a unique `lease_id` and timestamps the
+  attempt; `max_attempts` defaults to 2. Heartbeats and finalization are
+  lease-checked, so a stale attempt cannot complete a newer attempt.
+- Outputs carry `source_job_id`; before a retry, outputs from the interrupted
+  attempt are purged and temporary intermediates are removed.
 - Every running job has a heartbeat thread. Startup recovery requeues jobs whose
   heartbeat is older than twice the job timeout, or fails them if attempts are
   exhausted.
@@ -159,5 +164,6 @@ documented in the deployment report.
   receive stable error codes.
 - Orphaned files are avoided by importing outputs only after successful
   processing and removing registered outputs on failure.
-- Expired documents, jobs, sessions, email, invitations and bundles are cleaned by
-  bounded maintenance timers.
+- Expired documents, trash, jobs, drafts, sessions, email, invitations and
+  bundles are cleaned by bounded maintenance timers. Trashed documents are
+  restorable until `trash_retention_days`.
