@@ -25,6 +25,13 @@ jobs:
             build-essential cmake ninja-build pkg-config \
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev libgtest-dev
+      - name: Build pinned libpqxx
+        run: |
+          git clone --depth 1 --branch 7.10.0 https://github.com/jtv/libpqxx.git /tmp/libpqxx
+          cmake -S /tmp/libpqxx -B /tmp/libpqxx/build -G Ninja             -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TEST=ON             -DCMAKE_INSTALL_PREFIX=/usr/local
+          cmake --build /tmp/libpqxx/build -j2
+          sudo cmake --install /tmp/libpqxx/build
+          sudo ldconfig
       - name: Build pinned Drogon
         run: |
           git clone --depth 1 --branch v1.9.11 --recurse-submodules --shallow-submodules https://github.com/drogonframework/drogon.git /tmp/drogon
