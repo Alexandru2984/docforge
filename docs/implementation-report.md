@@ -228,9 +228,9 @@ on a shared VPS is not claimed.
 - Branch: `main`
 - Code commits before this report: `dbc203b` (backend/worker), `c859ec1`
   (frontend), `236dbfd` (deployment/docs), `0af0f0b`, `6fe3026`, `2e9b2e0`,
-  `fa64c89` and `4a3fcf8` (CI build/dependency fixes). The report was first
-  committed as `04d0e58`; any later documentation-only commit is visible in the
-  repository history.
+  `fa64c89`, `4a3fcf8` (CI build/dependency fixes) and `a4f95ea` (API token scope
+  and tag serialization). The report was first committed as `04d0e58`; later
+  documentation-only commits are visible in the repository history.
 - Push status: pushed to `origin/main`.
 - Working tree: clean at final verification; production test data and test
   sessions were removed after the last E2E run.

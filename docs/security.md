@@ -135,6 +135,7 @@ DocForge is a public-facing document processor. Assets:
 | Redaction canvas intercepted pointer events | UI could not add redaction areas | Canvas made pointer-transparent |
 | Encrypted PDFs were not viewable | Missing password-protected viewer support | Render through PDF.js password dialog |
 | Temporary outputs used upload TTL | Outputs expired too early | Separate output retention setting |
+| Array columns cast with `::text` instead of JSON | API token scopes empty and tags unreadable | Use `to_json(array)::text` |
 
 ## Residual risks and limitations
 
