@@ -1,0 +1,529 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  FilePlus2,
+  FolderPlus,
+  Grid2X2,
+  List,
+  RefreshCw,
+  Search,
+  Star,
+  Trash2,
+  Upload,
+  X,
+  FolderOpen,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { usePageMeta } from '@/lib/hooks';
+import { useI18n } from '@/lib/i18n';
+import { useToast } from '@/lib/toast';
+import type { Capabilities, Doc, DocumentListResponse, Folder } from '@/lib/types';
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  Select,
+  Spinner,
+} from '@/components/ui';
+import {
+  DocumentCard,
+  UploadDialog,
+} from '@/components/documents';
+import { cn, formatBytes, useDebouncedValue } from '@/lib/utils';
+
+export function LibraryPage() {
+  const { t, language } = useI18n();
+  const { refresh: refreshAuth } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [documents, setDocuments] = useState<Doc[]>([]);
+  const [total, setTotal] = useState(0);
+  const [folders, setFolders] = useState<Folder[]>([]);
+  const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 300);
+  const [folder, setFolder] = useState<string>('all');
+  const [sort, setSort] = useState('created_desc');
+  const [favorite, setFavorite] = useState(false);
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [droppedFiles, setDroppedFiles] = useState<File[]>([]);
+  const [dragActive, setDragActive] = useState(false);
+  const [folderDialog, setFolderDialog] = useState(false);
+  const [folderName, setFolderName] = useState('');
+  const [bulkDelete, setBulkDelete] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  usePageMeta({ title: 'Library — DocForge', noindex: true });
+
+  useEffect(() => {
+    if (params.get('upload') === '1') {
+      setUploadOpen(true);
+      const next = new URLSearchParams(params);
+      next.delete('upload');
+      setParams(next, { replace: true });
+    }
+    const presetFolder = params.get('folder');
+    if (presetFolder) setFolder(presetFolder);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const load = async (silent = false) => {
+    if (!silent) setLoading(true);
+    setError('');
+    try {
+      const search = new URLSearchParams();
+      if (debouncedQuery.trim()) search.set('q', debouncedQuery.trim());
+      if (folder !== 'all' && folder !== 'favorites') search.set('folder', folder);
+      if (favorite) search.set('favorite', 'true');
+      search.set('sort', sort);
+      search.set('limit', '60');
+      const response = await api<DocumentListResponse>(`/documents?${search.toString()}`);
+      setDocuments(response.documents);
+      setTotal(response.total);
+      if (!silent) void refreshAuth();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('common.error'));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadFolders = () =>
+    api<{ folders: Folder[] }>('/folders')
+      .then((response) => setFolders(response.folders))
+      .catch(() => undefined);
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQuery, folder, sort, favorite]);
+
+  useEffect(() => {
+    void loadFolders();
+    api<Capabilities>('/capabilities').then(setCapabilities).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!documents.some((doc) => doc.status === 'processing')) return;
+    const timer = window.setInterval(() => {
+      void load(true);
+    }, 2000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documents]);
+
+  const allSelected = documents.length > 0 && selected.size === documents.length;
+  const selectedDocs = useMemo(
+    () => documents.filter((doc) => selected.has(doc.id)),
+    [documents, selected],
+  );
+
+  const toggleAll = () => {
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(documents.map((doc) => doc.id)));
+  };
+
+  const createFolder = async () => {
+    if (!folderName.trim()) return;
+    try {
+      await api('/folders', { method: 'POST', json: { name: folderName.trim() } });
+      toast.success(t('library.folderCreated'));
+      setFolderDialog(false);
+      setFolderName('');
+      void loadFolders();
+    } catch (reason) {
+      toast.error(t('common.error'), reason instanceof Error ? reason.message : undefined);
+    }
+  };
+
+  const deleteSelected = async () => {
+    setBulkBusy(true);
+    let removed = 0;
+    for (const doc of selectedDocs) {
+      try {
+        await api(`/documents/${doc.id}`, { method: 'DELETE' });
+        removed += 1;
+      } catch {
+        // Continue deleting the rest; the final refresh shows the truth.
+      }
+    }
+    setBulkBusy(false);
+    setBulkDelete(false);
+    setSelected(new Set());
+    toast.success(t('library.deleted'), `${removed}`);
+    void load(true);
+  };
+
+  const folderList = [
+    { id: 'all', name: t('library.allFiles'), count: total },
+    ...folders.map((item) => ({
+      id: item.id,
+      name: item.name,
+      count: item.document_count,
+    })),
+  ];
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+            {t('library.title')}
+          </h1>
+          <p className="mt-1 text-sm text-muted">{t('library.subtitle')}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setFolderDialog(true)}>
+            <FolderPlus className="size-4" />
+            {t('library.newFolder')}
+          </Button>
+          <Button onClick={() => setUploadOpen(true)}>
+            <Upload className="size-4" />
+            {t('library.upload')}
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
+        <aside className="space-y-3">
+          <div className="rounded-xl border border-line bg-surface p-2">
+            <button
+              type="button"
+              onClick={() => {
+                setFolder('all');
+                setFavorite(false);
+              }}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
+                folder === 'all' && !favorite ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                <FolderOpen className="size-4" />
+                {t('library.allFiles')}
+              </span>
+              <span className="text-xs">{total}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFavorite(true);
+                setFolder('all');
+              }}
+              className={cn(
+                'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
+                favorite ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+              )}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Star className="size-4" />
+                {t('library.favorites')}
+              </span>
+            </button>
+            <div className="my-2 border-t border-line" />
+            <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+              {t('library.folders')}
+            </p>
+            {folderList.slice(1).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setFolder(item.id);
+                  setFavorite(false);
+                }}
+                className={cn(
+                  'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm',
+                  folder === item.id ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+                )}
+              >
+                <span className="min-w-0 truncate">{item.name}</span>
+                <span className="shrink-0 text-xs">{item.count}</span>
+              </button>
+            ))}
+            {folderList.length === 1 && (
+              <p className="px-3 py-2 text-xs text-muted">{t('library.noFolder')}</p>
+            )}
+          </div>
+          {capabilities && (
+            <div className="rounded-xl border border-line bg-surface p-3 text-xs text-muted">
+              <p className="font-medium text-ink">{t('library.storage')}</p>
+              <p className="mt-1">{formatBytes(capabilities.user_quota_bytes, language)}</p>
+              <p className="mt-2 leading-relaxed">{t('landing.privacyPoint1')}</p>
+            </div>
+          )}
+        </aside>
+
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-48 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={t('library.searchPlaceholder')}
+                className="pl-9"
+                aria-label={t('library.searchPlaceholder')}
+              />
+            </div>
+            <div className="flex items-center gap-1">
+              <Select
+                value={sort}
+                onChange={(event) => setSort(event.target.value)}
+                className="w-44"
+                aria-label={t('common.date')}
+              >
+                <option value="created_desc">{t('library.sortNewest')}</option>
+                <option value="created_asc">{t('library.sortOldest')}</option>
+                <option value="name_asc">{t('library.sortNameAsc')}</option>
+                <option value="name_desc">{t('library.sortNameDesc')}</option>
+                <option value="size_desc">{t('library.sortSizeDesc')}</option>
+                <option value="size_asc">{t('library.sortSizeAsc')}</option>
+              </Select>
+              <div className="flex rounded-lg border border-line p-0.5">
+                <Button
+                  variant={view === 'grid' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  onClick={() => setView('grid')}
+                  aria-label="Grid view"
+                >
+                  <Grid2X2 className="size-4" />
+                </Button>
+                <Button
+                  variant={view === 'list' ? 'secondary' : 'ghost'}
+                  size="icon"
+                  onClick={() => setView('list')}
+                  aria-label="List view"
+                >
+                  <List className="size-4" />
+                </Button>
+              </div>
+              <Button variant="ghost" size="icon" onClick={() => void load()} aria-label={t('common.refresh')}>
+                <RefreshCw className="size-4" />
+              </Button>
+            </div>
+          </div>
+
+          {selected.size > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-sm">
+              <span className="font-medium">
+                {selected.size} {t('common.selected')}
+              </span>
+              <Button variant="ghost" size="sm" onClick={toggleAll}>
+                {allSelected ? t('common.none') : t('common.all')}
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+                <X className="size-3.5" /> {t('common.cancel')}
+              </Button>
+              <div className="ml-auto flex gap-1">
+                <Button variant="danger" size="sm" onClick={() => setBulkDelete(true)}>
+                  <Trash2 className="size-3.5" /> {t('common.delete')}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <div
+            className={cn('relative mt-3 min-h-72', dragActive && 'rounded-xl ring-2 ring-accent/40')}
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes('Files')) {
+                event.preventDefault();
+                setDragActive(true);
+              }
+            }}
+            onDragLeave={(event) => {
+              if (event.currentTarget === event.target) setDragActive(false);
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragActive(false);
+              if (event.dataTransfer.files.length) {
+                setDroppedFiles(Array.from(event.dataTransfer.files));
+                setUploadOpen(true);
+              }
+            }}
+          >
+            {dragActive && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 rounded-xl bg-accent/10 backdrop-blur-[1px]">
+                <FilePlus2 className="size-8 text-accent" />
+                <p className="text-sm font-medium text-accent">{t('library.dropTitle')}</p>
+              </div>
+            )}
+            {loading ? (
+              <div className="flex items-center justify-center py-24">
+                <Spinner className="size-6" />
+              </div>
+            ) : error ? (
+              <div className="rounded-xl border border-danger/30 bg-danger/5 px-4 py-6 text-sm text-danger">
+                {error}
+                <Button variant="ghost" size="sm" onClick={() => void load()} className="ml-2">
+                  {t('common.retry')}
+                </Button>
+              </div>
+            ) : documents.length === 0 ? (
+              <EmptyState
+                icon={<FilePlus2 className="size-6" />}
+                title={t('library.emptyTitle')}
+                description={t('library.emptyBody')}
+                action={
+                  <Button onClick={() => setUploadOpen(true)}>
+                    <Upload className="size-4" />
+                    {t('library.upload')}
+                  </Button>
+                }
+              />
+            ) : view === 'grid' ? (
+              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+                {documents.map((doc) => (
+                  <DocumentCard
+                    key={doc.id}
+                    doc={doc}
+                    folders={folders}
+                    selected={selected.has(doc.id)}
+                    onSelect={(checked) => {
+                      setSelected((current) => {
+                        const next = new Set(current);
+                        if (checked) next.add(doc.id);
+                        else next.delete(doc.id);
+                        return next;
+                      });
+                    }}
+                    onChanged={() => void load(true)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-xl border border-line bg-surface">
+                <div className="hidden grid-cols-[2rem_1fr_7rem_6rem_7rem_9rem] gap-3 border-b border-line bg-surface-2/50 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted sm:grid">
+                  <span />
+                  <span>{t('common.name')}</span>
+                  <span>{t('common.size')}</span>
+                  <span>{t('common.pages')}</span>
+                  <span>{t('common.date')}</span>
+                  <span className="text-right">{t('common.actions')}</span>
+                </div>
+                {documents.map((doc) => (
+                  <div
+                    key={doc.id}
+                    className="grid grid-cols-[2rem_1fr_auto] items-center gap-3 border-b border-line px-3 py-2 text-sm last:border-0 sm:grid-cols-[2rem_1fr_7rem_6rem_7rem_9rem]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected.has(doc.id)}
+                      onChange={(event) => {
+                        setSelected((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) next.add(doc.id);
+                          else next.delete(doc.id);
+                          return next;
+                        });
+                      }}
+                      className="size-4 accent-[var(--accent)]"
+                      aria-label={`${t('common.select')} ${doc.name}`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/app/documents/${doc.id}`)}
+                      className="min-w-0 truncate text-left font-medium hover:text-accent"
+                    >
+                      {doc.name}
+                      {doc.status === 'processing' && (
+                        <span className="ml-2 text-[10px] text-muted">{t('common.processing')}</span>
+                      )}
+                    </button>
+                    <span className="hidden text-xs text-muted sm:block">
+                      {formatBytes(doc.size_bytes, language)}
+                    </span>
+                    <span className="hidden text-xs text-muted sm:block">
+                      {doc.page_count || '—'}
+                    </span>
+                    <span className="hidden text-xs text-muted sm:block">
+                      {new Date(doc.created_at).toLocaleDateString(language === 'ro' ? 'ro-RO' : 'en-GB')}
+                    </span>
+                    <span className="flex justify-end">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => navigate(`/app/documents/${doc.id}`)}
+                      >
+                        {t('common.open')}
+                      </Button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <UploadDialog
+        open={uploadOpen}
+        onClose={() => {
+          setUploadOpen(false);
+          setDroppedFiles([]);
+        }}
+        folders={folders}
+        initialFolder={folder !== 'all' && folder !== 'favorites' ? folder : undefined}
+        initialFiles={droppedFiles}
+        maxBytes={capabilities?.max_upload_bytes}
+        onUploaded={() => void load(true)}
+      />
+
+      <Dialog
+        open={folderDialog}
+        onClose={() => setFolderDialog(false)}
+        title={t('library.newFolder')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setFolderDialog(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void createFolder()} disabled={!folderName.trim()}>
+              {t('common.create')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t('library.folderName')}>
+          <Input
+            value={folderName}
+            onChange={(event) => setFolderName(event.target.value)}
+            autoFocus
+            maxLength={64}
+          />
+        </Field>
+      </Dialog>
+
+      <Dialog
+        open={bulkDelete}
+        onClose={() => setBulkDelete(false)}
+        title={t('library.deleteConfirm')}
+        description={t('library.deleteBody')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setBulkDelete(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="danger" loading={bulkBusy} onClick={() => void deleteSelected()}>
+              {t('common.delete')} ({selected.size})
+            </Button>
+          </>
+        }
+      >
+        <ul className="max-h-48 space-y-1 overflow-y-auto text-sm text-muted">
+          {selectedDocs.map((doc) => (
+            <li key={doc.id} className="truncate">{doc.name}</li>
+          ))}
+        </ul>
+      </Dialog>
+    </div>
+  );
+}

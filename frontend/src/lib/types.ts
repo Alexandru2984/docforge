@@ -1,0 +1,203 @@
+export interface User {
+  id: string;
+  email: string;
+  display_name: string;
+  role: 'user' | 'admin';
+  status: 'active' | 'disabled';
+  email_verified: boolean;
+  totp_enabled: boolean;
+  storage_quota_bytes: number;
+  settings?: Record<string, unknown>;
+}
+
+export interface SessionPayload {
+  user: User;
+  csrf_token: string;
+  storage_used: number;
+  document_count: number;
+  via_api_token?: boolean;
+}
+
+export interface SignatureInfo {
+  field: string;
+  subfilter?: string;
+  has_byterange?: boolean;
+  contents_bytes?: number;
+  signing_time?: string;
+  reason?: string;
+  location?: string;
+}
+
+export interface FormField {
+  name: string;
+  type: 'text' | 'button' | 'choice' | 'signature' | 'unknown';
+  value: string;
+  read_only: boolean;
+}
+
+export interface DocumentAnalysis {
+  type?: 'pdf' | 'image' | 'office' | 'text';
+  encrypted?: boolean;
+  page_count?: number;
+  width?: number;
+  height?: number;
+  metadata?: Record<string, string>;
+  signatures?: SignatureInfo[];
+  signature_verification?: string | Array<{ text: string }>;
+  form_fields?: FormField[];
+  annotation_count?: number;
+  has_javascript?: boolean;
+  warnings?: string[];
+  error?: string;
+  detail?: string;
+  generated?: boolean;
+  source_job?: string;
+}
+
+export interface Doc {
+  id: string;
+  name: string;
+  mime: string;
+  size_bytes: number;
+  kind: 'original' | 'output';
+  parent_id: string;
+  folder_id: string;
+  page_count: number;
+  status: 'processing' | 'ready' | 'error';
+  error: string;
+  is_favorite: boolean;
+  temporary: boolean;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+  has_thumb: boolean;
+  download_url: string;
+  thumb_url?: string;
+  tags: string[];
+  analysis: DocumentAnalysis;
+}
+
+export interface Folder {
+  id: string;
+  name: string;
+  created_at: string;
+  document_count: number;
+}
+
+export interface JobResult {
+  original_size?: number;
+  output_size?: number;
+  ratio?: number;
+  target_met?: boolean;
+  target_total_bytes?: number;
+  target_bytes?: number;
+  files?: Array<{
+    input_id: string;
+    name: string;
+    mode: string;
+    original_size: number;
+    output_size: number;
+    ratio: number;
+    target_bytes?: number;
+    target_met?: boolean;
+  }>;
+  added?: number;
+  removed?: number;
+  changed?: number;
+  identical?: boolean;
+  entries?: Array<{
+    type: 'added' | 'removed' | 'changed';
+    text?: string;
+    before?: string;
+    after?: string;
+  }>;
+  left?: { name: string; page_count: number; size_bytes: number };
+  right?: { name: string; page_count: number; size_bytes: number };
+  page_count_difference?: number;
+  metadata?: { left?: Record<string, string>; right?: Record<string, string> };
+  verification?: { text_checked: boolean; terms_found: string[] };
+  removed_pages?: number;
+  pages_removed?: number[];
+  languages?: string;
+  page_count?: number;
+  decorated_pages?: number;
+  fields_filled?: number;
+  preview?: string;
+}
+
+export interface Job {
+  id: string;
+  kind: string;
+  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled';
+  progress: number;
+  error: string;
+  error_code: string;
+  internal: boolean;
+  created_at: string;
+  started_at: string;
+  finished_at: string;
+  expires_at: string;
+  input_ids: string[];
+  output_ids: string[];
+  result: JobResult;
+  params?: Record<string, unknown>;
+}
+
+export interface Capabilities {
+  name: string;
+  version: string;
+  public_url: string;
+  registration_mode: 'open' | 'invite' | 'closed';
+  require_email_verification: boolean;
+  max_upload_bytes: number;
+  user_quota_bytes: number;
+  max_pages: number;
+  mail_configured: boolean;
+  email_delivery_note: string;
+  features: Record<string, boolean>;
+  tools: Record<string, boolean>;
+  input_formats: string[];
+  ocr_languages: string[];
+}
+
+export interface DocumentListResponse {
+  documents: Doc[];
+  total: number;
+  page: number;
+  limit: number;
+  storage_used: number;
+  storage_quota: number;
+}
+
+export interface JobListResponse {
+  jobs: Job[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface AdminStats {
+  users: { total: number; active: number; verified: number };
+  documents: { count: number; bytes: number };
+  jobs: Record<string, number>;
+  queue: Record<string, number>;
+  email: Record<string, unknown>;
+  features: Record<string, boolean>;
+  settings: Record<string, unknown>;
+  version: string;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: 'user' | 'admin';
+  status: 'active' | 'disabled';
+  email_verified: boolean;
+  totp_enabled: boolean;
+  storage_quota_bytes: number;
+  storage_used: number;
+  document_count: number;
+  created_at: string;
+  last_login_at: string;
+}

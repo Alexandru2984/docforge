@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /$
+Allow: /tools
+Allow: /help
+Allow: /privacy
+Disallow: /app/
+Disallow: /api/
+Disallow: /login
+Disallow: /register
+Disallow: /reset-password
+Disallow: /verify-email
+
+Sitemap: https://docforge.micutu.com/sitemap.xml

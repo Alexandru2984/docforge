@@ -1,0 +1,691 @@
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Mail,
+  RefreshCw,
+  Shield,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import { api } from '@/lib/api';
+import { useI18n, errorMessage } from '@/lib/i18n';
+import { usePageMeta } from '@/lib/hooks';
+import { useToast } from '@/lib/toast';
+import type { AdminStats, AdminUser } from '@/lib/types';
+import {
+  Badge,
+  Button,
+  Card,
+  Checkbox,
+  Dialog,
+  Field,
+  Input,
+  Select,
+  Spinner,
+  Tabs,
+} from '@/components/ui';
+import { cn, copyText, formatBytes, formatDateTime } from '@/lib/utils';
+
+interface Invitation {
+  id: string;
+  email: string;
+  created_at: string;
+  expires_at: string;
+  used: boolean;
+}
+
+interface AdminJob {
+  id: string;
+  owner_id: string;
+  email: string;
+  kind: string;
+  status: string;
+  progress: number;
+  internal: boolean;
+  error_code: string;
+  created_at: string;
+  started_at: string;
+  finished_at: string;
+}
+
+interface AuditEntry {
+  id: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  actor: string;
+  created_at: string;
+}
+
+interface SecurityEntry {
+  kind: string;
+  email: string;
+  ip: string;
+  created_at: string;
+}
+
+export function AdminPage() {
+  const { t, language } = useI18n();
+  const toast = useToast();
+  const [tab, setTab] = useState('overview');
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [jobs, setJobs] = useState<AdminJob[]>([]);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [security, setSecurity] = useState<SecurityEntry[]>([]);
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [loading, setLoading] = useState(true);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [createdLink, setCreatedLink] = useState('');
+  const [linkDialog, setLinkDialog] = useState(false);
+  const [includeInternal, setIncludeInternal] = useState(true);
+  const [userQuery, setUserQuery] = useState('');
+  usePageMeta({ title: 'Administration — DocForge', noindex: true });
+
+  const loadStats = () =>
+    api<AdminStats>('/admin/stats')
+      .then((response) => {
+        setStats(response);
+        setSettings(response.settings ?? {});
+      })
+      .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)));
+  const loadUsers = () =>
+    api<{ users: AdminUser[] }>(`/admin/users?limit=100&q=${encodeURIComponent(userQuery)}`)
+      .then((response) => setUsers(response.users))
+      .catch(() => undefined);
+  const loadInvitations = () =>
+    api<{ invitations: Invitation[] }>('/admin/invitations')
+      .then((response) => setInvitations(response.invitations))
+      .catch(() => undefined);
+  const loadJobs = () =>
+    api<{ jobs: AdminJob[] }>(`/admin/jobs?limit=100&internal=${includeInternal}`)
+      .then((response) => setJobs(response.jobs))
+      .catch(() => undefined);
+  const loadAudit = () =>
+    api<{ entries: AuditEntry[] }>('/admin/audit?limit=100')
+      .then((response) => setAudit(response.entries))
+      .catch(() => undefined);
+  const loadSecurity = () =>
+    api<{ events: SecurityEntry[] }>('/admin/security')
+      .then((response) => setSecurity(response.events))
+      .catch(() => undefined);
+
+  useEffect(() => {
+    Promise.all([
+      loadStats(),
+      loadUsers(),
+      loadInvitations(),
+      loadJobs(),
+      loadAudit(),
+      loadSecurity(),
+    ]).finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    void loadUsers();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userQuery]);
+
+  useEffect(() => {
+    void loadJobs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [includeInternal]);
+
+  const updateUser = async (user: AdminUser, payload: Record<string, unknown>) => {
+    try {
+      await api(`/admin/users/${user.id}`, { method: 'PATCH', json: payload });
+      toast.success(t('admin.userUpdated'));
+      void loadUsers();
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
+
+  const createInvitation = async () => {
+    if (!inviteEmail.trim()) return;
+    try {
+      const response = await api<{ url: string }>('/admin/invitations', {
+        method: 'POST',
+        json: { email: inviteEmail.trim() },
+      });
+      setCreatedLink(response.url);
+      setLinkDialog(true);
+      setInviteEmail('');
+      void loadInvitations();
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
+
+  const resetLink = async (user: AdminUser) => {
+    try {
+      const response = await api<{ url: string }>(`/admin/users/${user.id}/reset-link`, {
+        method: 'POST',
+      });
+      setCreatedLink(response.url);
+      setLinkDialog(true);
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
+
+  const saveSettings = async () => {
+    const payload: Record<string, unknown> = {};
+    const registration = String(settings.registration_mode ?? 'invite');
+    payload.registration_mode = registration;
+    payload.require_email_verification = Boolean(settings.require_email_verification);
+    for (const [key, factor] of [
+      ['max_upload_bytes', 1024 * 1024],
+      ['user_quota_bytes', 1024 * 1024],
+    ] as const) {
+      const raw = Number(settings[key] ?? 0);
+      if (raw > 0) payload[key] = Math.round(raw * factor);
+    }
+    for (const key of [
+      'job_timeout_seconds',
+      'max_pages',
+      'max_image_pixels',
+      'max_active_jobs_per_user',
+      'temporary_upload_ttl_hours',
+      'temporary_output_ttl_hours',
+    ]) {
+      if (settings[key] !== undefined) payload[key] = Number(settings[key]);
+    }
+    payload.features = settings.features ?? {};
+    try {
+      const response = await api<Record<string, unknown>>('/admin/settings', {
+        method: 'PATCH',
+        json: payload,
+      });
+      setSettings(response);
+      toast.success(t('admin.settingsSaved'));
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Spinner />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+            {t('admin.title')}
+          </h1>
+          <p className="mt-1 text-sm text-muted">{t('admin.subtitle')}</p>
+        </div>
+        <Button variant="outline" onClick={() => { void loadStats(); void loadUsers(); void loadJobs(); }}>
+          <RefreshCw className="size-4" /> {t('common.refresh')}
+        </Button>
+      </div>
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { value: 'overview', label: t('admin.overview') },
+          { value: 'users', label: t('admin.users'), count: stats?.users.total },
+          { value: 'invitations', label: t('admin.invitations') },
+          { value: 'jobs', label: t('admin.jobs') },
+          { value: 'settings', label: t('admin.settingsTab') },
+          { value: 'audit', label: t('admin.audit') },
+          { value: 'security', label: t('admin.security') },
+        ]}
+      />
+
+      {tab === 'overview' && stats && (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <AdminStat label={t('admin.userCount')} value={String(stats.users.total)} hint={`${stats.users.active} ${t('common.active')}`} />
+            <AdminStat label={t('admin.documentCount')} value={String(stats.documents.count)} hint={formatBytes(stats.documents.bytes, language)} />
+            <AdminStat label={t('admin.jobsRunning')} value={String(stats.queue.running ?? 0)} hint={`${stats.queue.queued ?? 0} ${t('admin.jobsQueued')}`} />
+            <AdminStat label={t('admin.emailStatus')} value={stats.email.configured ? t('admin.emailConfigured') : t('admin.emailNotConfigured')} hint={`${stats.email.pending ?? 0} ${t('admin.emailPending')}`} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="p-4">
+              <h2 className="font-serif text-lg font-semibold">{t('admin.features')}</h2>
+              <ul className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                {Object.entries(stats.features ?? {}).map(([name, enabled]) => (
+                  <li key={name} className="flex items-center gap-2">
+                    <span className={cn('size-2 rounded-full', enabled ? 'bg-accent' : 'bg-line')} />
+                    {name}
+                    <Badge tone={enabled ? 'success' : 'neutral'}>{enabled ? t('common.enabled') : t('common.disabled')}</Badge>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+            <Card className="p-4">
+              <h2 className="font-serif text-lg font-semibold">{t('admin.emailStatus')}</h2>
+              <p className="mt-2 text-sm text-muted">{t('admin.emailConfiguredHint')}</p>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-lg border border-line p-2">
+                  <p className="font-serif text-xl">{String(stats.email.pending ?? 0)}</p>
+                  <p className="text-muted">{t('admin.emailPending')}</p>
+                </div>
+                <div className="rounded-lg border border-line p-2">
+                  <p className="font-serif text-xl">{String(stats.email.sent_24h ?? 0)}</p>
+                  <p className="text-muted">24h</p>
+                </div>
+                <div className="rounded-lg border border-line p-2">
+                  <p className="font-serif text-xl">{String(stats.email.failed ?? 0)}</p>
+                  <p className="text-muted">{t('common.failed')}</p>
+                </div>
+              </div>
+              <p className="mt-3 text-[11px] text-muted">DocForge {stats.version}</p>
+            </Card>
+          </div>
+        </div>
+      )}
+
+      {tab === 'users' && (
+        <Card className="overflow-hidden">
+          <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
+            <Input
+              value={userQuery}
+              onChange={(event) => setUserQuery(event.target.value)}
+              placeholder={t('common.search')}
+              className="max-w-xs"
+            />
+            <span className="text-xs text-muted">{users.length}</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] text-left text-sm">
+              <thead className="border-b border-line bg-surface-2/50 text-[10px] uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-3 py-2">{t('admin.colEmail')}</th>
+                  <th className="px-3 py-2">{t('admin.colRole')}</th>
+                  <th className="px-3 py-2">{t('admin.colStatus')}</th>
+                  <th className="px-3 py-2">{t('admin.colQuota')}</th>
+                  <th className="px-3 py-2">{t('admin.colDocuments')}</th>
+                  <th className="px-3 py-2">{t('admin.colLastLogin')}</th>
+                  <th className="px-3 py-2 text-right">{t('common.actions')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {users.map((user) => (
+                  <tr key={user.id} className="border-b border-line last:border-0">
+                    <td className="px-3 py-2">
+                      <p className="font-medium">{user.display_name || user.email}</p>
+                      <p className="text-[10px] text-muted">{user.email}</p>
+                      {user.totp_enabled && <Badge tone="success">2FA</Badge>}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone={user.role === 'admin' ? 'info' : 'neutral'}>
+                        {user.role === 'admin' ? t('admin.roleAdmin') : t('admin.roleUser')}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone={user.status === 'active' ? 'success' : 'danger'}>
+                        {user.status}
+                      </Badge>
+                      {!user.email_verified && <Badge tone="warning">unverified</Badge>}
+                    </td>
+                    <td className="px-3 py-2 text-xs">
+                      {formatBytes(user.storage_used, language)} / {formatBytes(user.storage_quota_bytes, language)}
+                    </td>
+                    <td className="px-3 py-2 text-xs">{user.document_count}</td>
+                    <td className="px-3 py-2 text-xs text-muted">
+                      {user.last_login_at ? formatDateTime(user.last_login_at, language) : '—'}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap justify-end gap-1">
+                        {!user.email_verified && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={async () => {
+                              await api(`/admin/users/${user.id}/verify-email`, { method: 'POST' });
+                              toast.success(t('admin.userUpdated'));
+                              void loadUsers();
+                            }}
+                          >
+                            <Check className="size-3.5" />
+                          </Button>
+                        )}
+                        <Button variant="ghost" size="sm" onClick={() => void resetLink(user)}>
+                          <Mail className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void updateUser(user, {
+                              role: user.role === 'admin' ? 'user' : 'admin',
+                            })
+                          }
+                        >
+                          <Shield className="size-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void updateUser(user, {
+                              status: user.status === 'active' ? 'disabled' : 'active',
+                            })
+                          }
+                        >
+                          {user.status === 'active' ? <X className="size-3.5" /> : <Check className="size-3.5" />}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {users.length === 0 && <p className="p-6 text-center text-sm text-muted">{t('admin.noUsers')}</p>}
+        </Card>
+      )}
+
+      {tab === 'invitations' && (
+        <div className="space-y-4">
+          <Card className="p-4">
+            <h2 className="font-serif text-lg font-semibold">{t('admin.createInvite')}</h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Input
+                type="email"
+                value={inviteEmail}
+                onChange={(event) => setInviteEmail(event.target.value)}
+                placeholder={t('admin.inviteEmail')}
+                className="max-w-sm"
+              />
+              <Button onClick={() => void createInvitation()} disabled={!inviteEmail.trim()}>
+                <UserPlus className="size-4" /> {t('admin.createInvite')}
+              </Button>
+            </div>
+            <p className="mt-2 text-[11px] text-muted">{t('admin.emailConfiguredHint')}</p>
+          </Card>
+          <Card className="overflow-hidden">
+            {invitations.length === 0 ? (
+              <p className="p-6 text-center text-sm text-muted">{t('admin.noInvitations')}</p>
+            ) : (
+              invitations.map((invitation) => (
+                <div key={invitation.id} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 last:border-0">
+                  <span className="min-w-0 flex-1 truncate text-sm">{invitation.email}</span>
+                  <Badge tone={invitation.used ? 'success' : 'warning'}>
+                    {invitation.used ? t('admin.inviteUsed') : t('admin.invitePending')}
+                  </Badge>
+                  <span className="text-[10px] text-muted">
+                    {t('admin.inviteExpires')}: {formatDateTime(invitation.expires_at, language)}
+                  </span>
+                  {!invitation.used && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        void api(`/admin/invitations/${invitation.id}`, { method: 'DELETE' }).then(() => {
+                          toast.success(t('common.saved'));
+                          void loadInvitations();
+                        })
+                      }
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  )}
+                </div>
+              ))
+            )}
+          </Card>
+        </div>
+      )}
+
+      {tab === 'jobs' && (
+        <Card className="overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line p-3">
+            <h2 className="font-serif text-lg font-semibold">{t('admin.jobsTitle')}</h2>
+            <label className="flex items-center gap-2 text-xs text-muted">
+              <input
+                type="checkbox"
+                checked={includeInternal}
+                onChange={(event) => setIncludeInternal(event.target.checked)}
+                className="size-4 accent-[var(--accent)]"
+              />
+              {t('admin.internalJobs')}
+            </label>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[700px] text-left text-sm">
+              <thead className="border-b border-line bg-surface-2/50 text-[10px] uppercase tracking-wide text-muted">
+                <tr>
+                  <th className="px-3 py-2">{t('common.name')}</th>
+                  <th className="px-3 py-2">{t('common.status')}</th>
+                  <th className="px-3 py-2">{t('common.date')}</th>
+                  <th className="px-3 py-2">Progress</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {jobs.map((job) => (
+                  <tr key={job.id} className="border-b border-line last:border-0">
+                    <td className="px-3 py-2">
+                      <p className="font-medium">{job.kind}</p>
+                      <p className="text-[10px] text-muted">{job.email}</p>
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge tone={job.status === 'failed' ? 'danger' : job.status === 'running' ? 'info' : 'neutral'}>
+                        {job.status}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2 text-xs text-muted">{formatDateTime(job.created_at, language)}</td>
+                    <td className="px-3 py-2 text-xs">{job.progress}%</td>
+                    <td className="px-3 py-2 text-right">
+                      {['queued', 'running'].includes(job.status) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            void api(`/admin/jobs/${job.id}/cancel`, { method: 'POST' }).then(() => {
+                              toast.success(t('admin.jobCanceled'));
+                              void loadJobs();
+                            })
+                          }
+                        >
+                          {t('admin.cancelJob')}
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {tab === 'settings' && (
+        <Card className="p-4">
+          <h2 className="font-serif text-lg font-semibold">{t('admin.settingsTitle')}</h2>
+          <p className="mt-1 text-xs text-muted">{t('admin.settingsHint')}</p>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <Field label={t('admin.registrationMode')}>
+              <Select
+                value={String(settings.registration_mode ?? 'invite')}
+                onChange={(event) => setSettings({ ...settings, registration_mode: event.target.value })}
+              >
+                <option value="open">{t('admin.regOpen')}</option>
+                <option value="invite">{t('admin.regInvite')}</option>
+                <option value="closed">{t('admin.regClosed')}</option>
+              </Select>
+            </Field>
+            <div className="pt-6">
+              <Checkbox
+                checked={Boolean(settings.require_email_verification)}
+                onChange={(checked) => setSettings({ ...settings, require_email_verification: checked })}
+                label={t('admin.requireVerification')}
+              />
+            </div>
+            <Field label={t('admin.maxUpload')}>
+              <Input
+                type="number"
+                value={Math.round(Number(settings.max_upload_bytes ?? 0) / (1024 * 1024))}
+                onChange={(event) =>
+                  setSettings({ ...settings, max_upload_bytes: Number(event.target.value) * 1024 * 1024 })
+                }
+              />
+            </Field>
+            <Field label={t('admin.userQuota')}>
+              <Input
+                type="number"
+                value={Math.round(Number(settings.user_quota_bytes ?? 0) / (1024 * 1024))}
+                onChange={(event) =>
+                  setSettings({ ...settings, user_quota_bytes: Number(event.target.value) * 1024 * 1024 })
+                }
+              />
+            </Field>
+            <Field label={t('admin.jobTimeout')}>
+              <Input
+                type="number"
+                value={Number(settings.job_timeout_seconds ?? 300)}
+                onChange={(event) => setSettings({ ...settings, job_timeout_seconds: Number(event.target.value) })}
+              />
+            </Field>
+            <Field label={t('admin.maxPages')}>
+              <Input
+                type="number"
+                value={Number(settings.max_pages ?? 2000)}
+                onChange={(event) => setSettings({ ...settings, max_pages: Number(event.target.value) })}
+              />
+            </Field>
+            <Field label={t('admin.maxImagePixels')}>
+              <Input
+                type="number"
+                value={Number(settings.max_image_pixels ?? 50000000)}
+                onChange={(event) => setSettings({ ...settings, max_image_pixels: Number(event.target.value) })}
+              />
+            </Field>
+            <Field label={t('admin.activeJobs')}>
+              <Input
+                type="number"
+                value={Number(settings.max_active_jobs_per_user ?? 3)}
+                onChange={(event) =>
+                  setSettings({ ...settings, max_active_jobs_per_user: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label={t('admin.uploadTtl')}>
+              <Input
+                type="number"
+                value={Number(settings.temporary_upload_ttl_hours ?? 24)}
+                onChange={(event) =>
+                  setSettings({ ...settings, temporary_upload_ttl_hours: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label={t('admin.outputTtl')}>
+              <Input
+                type="number"
+                value={Number(settings.temporary_output_ttl_hours ?? 168)}
+                onChange={(event) =>
+                  setSettings({ ...settings, temporary_output_ttl_hours: Number(event.target.value) })
+                }
+              />
+            </Field>
+          </div>
+          <div className="mt-4">
+            <p className="text-sm font-medium">{t('admin.features')}</p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+              {['ocr', 'office_convert', 'redaction', 'encryption', 'editor', 'comparison', 'signatures'].map((feature) => (
+                <Checkbox
+                  key={feature}
+                  checked={Boolean((settings.features as Record<string, boolean> | undefined)?.[feature] ?? true)}
+                  onChange={(checked) =>
+                    setSettings({
+                      ...settings,
+                      features: {
+                        ...((settings.features as Record<string, boolean>) ?? {}),
+                        [feature]: checked,
+                      },
+                    })
+                  }
+                  label={feature.replaceAll('_', ' ')}
+                />
+              ))}
+            </div>
+          </div>
+          <Button className="mt-4" onClick={() => void saveSettings()}>
+            {t('admin.saveSettings')}
+          </Button>
+        </Card>
+      )}
+
+      {tab === 'audit' && (
+        <Card className="overflow-hidden">
+          {audit.length === 0 ? (
+            <p className="p-6 text-center text-sm text-muted">{t('admin.auditEmpty')}</p>
+          ) : (
+            audit.map((entry) => (
+              <div key={entry.id} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs last:border-0">
+                <span className="font-medium">{entry.action}</span>
+                <span className="text-muted">{entry.actor}</span>
+                <span className="text-muted">
+                  {entry.target_type} {entry.target_id}
+                </span>
+                <span className="ml-auto text-muted">{formatDateTime(entry.created_at, language)}</span>
+              </div>
+            ))
+          )}
+        </Card>
+      )}
+
+      {tab === 'security' && (
+        <Card className="overflow-hidden">
+          {security.length === 0 ? (
+            <p className="p-6 text-center text-sm text-muted">{t('admin.securityEmpty')}</p>
+          ) : (
+            security.map((entry, index) => (
+              <div key={`${entry.created_at}-${index}`} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs last:border-0">
+                <span className="font-medium">{entry.kind.replaceAll('_', ' ')}</span>
+                <span className="text-muted">{entry.email}</span>
+                <span className="text-muted">{entry.ip}</span>
+                <span className="ml-auto text-muted">{formatDateTime(entry.created_at, language)}</span>
+              </div>
+            ))
+          )}
+        </Card>
+      )}
+
+      <Dialog
+        open={linkDialog}
+        onClose={() => setLinkDialog(false)}
+        title={t('admin.resetLinkCreated')}
+        description={t('admin.resetLinkOnce')}
+        footer={<Button onClick={() => setLinkDialog(false)}>{t('common.close')}</Button>}
+      >
+        <div className="flex items-center gap-2">
+          <code className="min-w-0 flex-1 break-all rounded-lg border border-line bg-surface-2 p-2 text-xs">
+            {createdLink}
+          </code>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => void copyText(createdLink).then(() => toast.success(t('common.copied')))}
+            aria-label={t('common.copy')}
+          >
+            <Copy className="size-4" />
+          </Button>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
+
+function AdminStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <Card className="p-4">
+      <p className="text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 font-serif text-2xl font-semibold tracking-tight">{value}</p>
+      {hint && <p className="mt-1 text-[11px] text-muted">{hint}</p>}
+    </Card>
+  );
+}

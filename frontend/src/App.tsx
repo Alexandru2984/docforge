@@ -1,0 +1,120 @@
+import { Component, useEffect, type ReactNode } from 'react';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
+import { AlertTriangle } from 'lucide-react';
+import {
+  AdminRoute,
+  AppShell,
+  ProtectedRoute,
+  PublicLayout,
+} from '@/components/layout';
+import { LandingPage } from '@/pages/LandingPage';
+import { ToolsPage } from '@/pages/ToolsPage';
+import { HelpPage } from '@/pages/HelpPage';
+import { PrivacyPage } from '@/pages/PrivacyPage';
+import { NotFoundPage } from '@/pages/NotFoundPage';
+import {
+  ForgotPasswordPage,
+  LoginPage,
+  RegisterPage,
+  ResetPasswordPage,
+  VerifyEmailPage,
+} from '@/pages/AuthPages';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { LibraryPage } from '@/pages/LibraryPage';
+import { ViewerPage } from '@/pages/ViewerPage';
+import { EditorPage } from '@/pages/EditorPage';
+import { ToolRunnerPage } from '@/pages/ToolRunnerPage';
+import { JobDetailPage, JobsPage } from '@/pages/JobsPages';
+import { SettingsPage, SecurityPage } from '@/pages/SettingsPages';
+import { AdminPage } from '@/pages/AdminPage';
+import { ComparePage } from '@/pages/ComparePage';
+import { Button } from '@/components/ui';
+
+class ErrorBoundary extends Component<
+  { children: ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
+          <div className="max-w-md rounded-xl border border-line bg-surface p-6 text-center">
+            <AlertTriangle className="mx-auto size-8 text-warn" />
+            <h1 className="mt-3 font-serif text-xl font-semibold">
+              Something went wrong
+            </h1>
+            <p className="mt-2 text-sm text-muted">
+              The interface encountered an unexpected error. Reloading usually fixes it.
+            </p>
+            <div className="mt-4 flex justify-center gap-2">
+              <Button onClick={() => window.location.reload()}>Reload</Button>
+              <Link
+                to="/"
+                className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm"
+              >
+                Home
+              </Link>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function ScrollToTop() {
+  const location = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, [location.pathname]);
+  return null;
+}
+
+export function App() {
+  return (
+    <ErrorBoundary>
+      <ScrollToTop />
+      <Routes>
+        <Route element={<PublicLayout />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/help" element={<HelpPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<RegisterPage />} />
+        <Route path="/verify-email" element={<VerifyEmailPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+
+        <Route element={<ProtectedRoute />}>
+          <Route path="/app" element={<AppShell />}>
+            <Route index element={<DashboardPage />} />
+            <Route path="library" element={<LibraryPage />} />
+            <Route path="documents/:id" element={<ViewerPage />} />
+            <Route path="documents/:id/edit" element={<EditorPage />} />
+            <Route path="tools" element={<ToolsPage />} />
+            <Route path="tools/:kind" element={<ToolRunnerPage />} />
+            <Route path="jobs" element={<JobsPage />} />
+            <Route path="jobs/:id" element={<JobDetailPage />} />
+            <Route path="compare/:left/:right" element={<ComparePage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="security" element={<SecurityPage />} />
+            <Route element={<AdminRoute />}>
+              <Route path="admin" element={<AdminPage />} />
+            </Route>
+          </Route>
+        </Route>
+      </Routes>
+    </ErrorBoundary>
+  );
+}
