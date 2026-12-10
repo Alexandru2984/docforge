@@ -226,6 +226,7 @@ described in [SECURITY.md](SECURITY.md).
 - [Third-party components and licensing](docs/third-party-components.md)
 - [API specification](docs/openapi.yaml) and [API notes](docs/api.md)
 - [Roadmap and known gaps](docs/roadmap.md)
+- [Changelog](CHANGELOG.md)
 - [Implementation report](docs/implementation-report.md)
 
 ## Limits and honest caveats
