@@ -1,0 +1,42 @@
+[Unit]
+Description=DocForge document worker
+Documentation=https://docforge.micutu.com
+After=network-online.target postgresql.service
+Wants=network-online.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=docforge
+Group=docforge
+EnvironmentFile=/etc/docforge/docforge.env
+WorkingDirectory=/var/lib/docforge
+ExecStart=/opt/docforge/bin/docforge-worker
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillSignal=SIGTERM
+UMask=0077
+LimitNOFILE=8192
+LimitCORE=0
+MemoryMax=3G
+CPUQuota=250%
+TasksMax=512
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateNetwork=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/docforge
+
+[Install]
+WantedBy=multi-user.target

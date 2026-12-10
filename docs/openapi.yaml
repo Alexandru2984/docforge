@@ -1,0 +1,535 @@
+openapi: 3.1.0
+info:
+  title: DocForge API
+  version: 1.0.0
+  description: >
+    Private document-processing API. Browser sessions use an HttpOnly cookie
+    plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
+    the Authorization: Bearer scheme and cannot manage account security or
+    administration.
+servers:
+  - url: https://docforge.micutu.com/api/v1
+security:
+  - CookieAuth: []
+  - BearerAuth: []
+tags:
+  - name: Authentication
+  - name: Documents
+  - name: Jobs
+  - name: Administration
+components:
+  securitySchemes:
+    CookieAuth:
+      type: apiKey
+      in: cookie
+      name: __Host-df_session
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: object }
+    Document:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        mime: { type: string }
+        size_bytes: { type: integer }
+        kind: { type: string, enum: [original, output] }
+        page_count: { type: integer }
+        status: { type: string, enum: [processing, ready, error] }
+        is_favorite: { type: boolean }
+        temporary: { type: boolean }
+        created_at: { type: string, format: date-time }
+        download_url: { type: string }
+        analysis:
+          type: object
+          properties:
+            encrypted: { type: boolean }
+            metadata: { type: object }
+            signatures: { type: array, items: { type: object } }
+            form_fields: { type: array, items: { type: object } }
+    Job:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string }
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, canceled]
+        progress: { type: integer, minimum: 0, maximum: 100 }
+        input_ids: { type: array, items: { type: string, format: uuid } }
+        output_ids: { type: array, items: { type: string, format: uuid } }
+        result: { type: object }
+        error: { type: string }
+        error_code: { type: string }
+  responses:
+    Unauthorized:
+      description: Authentication is required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+paths:
+  /capabilities:
+    get:
+      tags: [Documents]
+      security: []
+      summary: Public capabilities, limits and feature availability
+      responses:
+        '200': { description: Capability map }
+  /auth/register:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Create an account (invitation may be required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 12 }
+                display_name: { type: string }
+                invite: { type: string }
+      responses:
+        '201': { description: Account created }
+        '409': { description: Email already registered }
+  /auth/login:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Sign in; may return totp_required
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                totp: { type: string }
+      responses:
+        '200': { description: Session cookie set, or TOTP challenge }
+        '401': { description: Invalid credentials }
+  /auth/totp/verify:
+    post:
+      tags: [Authentication]
+      summary: Complete a pending two-factor login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties: { code: { type: string } }
+      responses:
+        '200': { description: Session activated }
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Current user, CSRF token, storage usage
+      responses:
+        '200': { description: Session payload }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /auth/profile:
+    patch:
+      tags: [Authentication]
+      summary: Update display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { display_name: { type: string, maxLength: 80 } }
+      responses:
+        '200': { description: Updated user }
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current session
+      responses:
+        '204': { description: Signed out }
+  /auth/verify-email:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Consume an email verification token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { token: { type: string } }
+      responses:
+        '200': { description: Verified }
+  /auth/forgot-password:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Request a password reset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { email: { type: string, format: email } }
+      responses:
+        '202': { description: Accepted regardless of account existence }
+  /auth/reset-password:
+    post:
+      tags: [Authentication]
+      security: []
+      summary: Set a new password with a reset token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                token: { type: string }
+                password: { type: string, minLength: 12 }
+      responses:
+        '200': { description: Password reset }
+  /auth/change-password:
+    post:
+      tags: [Authentication]
+      summary: Change the current password
+      responses:
+        '200': { description: Password changed }
+  /auth/totp/setup:
+    post:
+      tags: [Authentication]
+      summary: Start TOTP setup
+      responses:
+        '200': { description: Secret and otpauth URI }
+  /auth/totp/enable:
+    post:
+      tags: [Authentication]
+      summary: Enable TOTP with a valid code
+      responses:
+        '200': { description: Enabled }
+  /auth/totp/disable:
+    post:
+      tags: [Authentication]
+      summary: Disable TOTP after password confirmation
+      responses:
+        '200': { description: Disabled }
+  /auth/sessions:
+    get:
+      tags: [Authentication]
+      summary: List active sessions
+      responses:
+        '200': { description: Session list }
+  /auth/sessions/{id}:
+    delete:
+      tags: [Authentication]
+      summary: Revoke a session
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+  /auth/events:
+    get:
+      tags: [Authentication]
+      summary: Recent security events
+      responses:
+        '200': { description: Event list }
+  /auth/api-tokens:
+    get:
+      tags: [Authentication]
+      summary: List API tokens
+      responses:
+        '200': { description: Token list }
+    post:
+      tags: [Authentication]
+      summary: Create an API token (shown once)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { name: { type: string, maxLength: 80 } }
+      responses:
+        '201': { description: Token created }
+  /auth/api-tokens/{id}:
+    delete:
+      tags: [Authentication]
+      summary: Revoke an API token
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+  /auth/account:
+    delete:
+      tags: [Authentication]
+      summary: Permanently delete the account and its documents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { password: { type: string } }
+      responses:
+        '204': { description: Deleted }
+  /documents:
+    get:
+      tags: [Documents]
+      summary: List documents
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+        - { in: query, name: folder, schema: { type: string } }
+        - { in: query, name: tag, schema: { type: string } }
+        - { in: query, name: favorite, schema: { type: boolean } }
+        - { in: query, name: sort, schema: { type: string } }
+        - { in: query, name: status, schema: { type: string } }
+        - { in: query, name: page, schema: { type: integer, default: 1 } }
+        - { in: query, name: limit, schema: { type: integer, default: 30, maximum: 100 } }
+      responses:
+        '200': { description: Paginated document list }
+    post:
+      tags: [Documents]
+      summary: Upload one or more documents (multipart/form-data)
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: array
+                  items: { type: string, format: binary }
+                temporary: { type: string, enum: ['true', 'false'] }
+                folder_id: { type: string, format: uuid }
+      responses:
+        '201': { description: Documents created and queued for analysis }
+        '413': { description: Upload or quota limit exceeded }
+        '415': { description: Unsupported file type }
+  /documents/{id}:
+    get:
+      tags: [Documents]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Document }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Documents]
+      summary: Rename, move, favorite or tag a document
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Updated document }
+    delete:
+      tags: [Documents]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Deleted }
+  /documents/{id}/file:
+    get:
+      tags: [Documents]
+      summary: Download the document as an attachment
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Binary document }
+        '410': { description: File no longer available }
+  /documents/{id}/thumb:
+    get:
+      tags: [Documents]
+      summary: Private thumbnail image
+      responses:
+        '200': { description: PNG thumbnail }
+  /documents/{id}/metadata:
+    get:
+      tags: [Documents]
+      summary: Analysis, metadata, signatures and form fields
+      responses:
+        '200': { description: Metadata payload }
+  /documents/{id}/text:
+    get:
+      tags: [Documents]
+      summary: Read a plain-text document
+      responses:
+        '200': { description: Text content }
+  /folders:
+    get:
+      tags: [Documents]
+      responses:
+        '200': { description: Folder list }
+    post:
+      tags: [Documents]
+      responses:
+        '201': { description: Folder created }
+  /folders/{id}:
+    patch:
+      tags: [Documents]
+      responses:
+        '200': { description: Renamed }
+    delete:
+      tags: [Documents]
+      responses:
+        '204': { description: Deleted }
+  /storage:
+    get:
+      tags: [Documents]
+      summary: Storage usage and quota
+      responses:
+        '200': { description: Storage usage }
+  /jobs:
+    get:
+      tags: [Jobs]
+      summary: List jobs
+      responses:
+        '200': { description: Job list }
+    post:
+      tags: [Jobs]
+      summary: Create a processing job
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, document_ids]
+              properties:
+                kind:
+                  type: string
+                  enum:
+                    [merge, split, extract_pages, remove_pages, reorder_pages,
+                     rotate_pages, reverse_pages, insert_blank, odd_even,
+                     compress, images_to_pdf, pdf_to_images, pdf_to_text,
+                     office_to_pdf, ocr, watermark, page_numbers,
+                     metadata_edit, metadata_strip, sanitize, encrypt, decrypt,
+                     redact, extract_images, remove_blank, compare,
+                     editor_export, fill_forms]
+                document_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+                params: { type: object }
+                temporary: { type: boolean }
+                confirm_signatures: { type: boolean }
+                password:
+                  type: string
+                  description: Document password; stored only for the duration of the job.
+      responses:
+        '201': { description: Job queued }
+        '409': { description: Signature confirmation or readiness issue }
+        '429': { description: Too many active jobs }
+  /jobs/{id}:
+    get:
+      tags: [Jobs]
+      responses:
+        '200': { description: Job }
+  /jobs/{id}/cancel:
+    post:
+      tags: [Jobs]
+      responses:
+        '200': { description: Cancellation status }
+  /jobs/{id}/outputs:
+    get:
+      tags: [Jobs]
+      responses:
+        '200': { description: Output documents }
+  /jobs/{id}/download:
+    get:
+      tags: [Jobs]
+      summary: Download a single output or a ZIP with all outputs
+      responses:
+        '200': { description: Binary result }
+  /admin/stats:
+    get:
+      tags: [Administration]
+      summary: Aggregate platform statistics
+      responses:
+        '200': { description: Statistics }
+  /admin/users:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: User list }
+  /admin/users/{id}:
+    patch:
+      tags: [Administration]
+      summary: Change role, status, verification or quota
+      responses:
+        '200': { description: Updated }
+  /admin/users/{id}/verify-email:
+    post:
+      tags: [Administration]
+      responses:
+        '200': { description: Verified }
+  /admin/users/{id}/reset-link:
+    post:
+      tags: [Administration]
+      summary: Generate a one-hour password reset link
+      responses:
+        '200': { description: Reset URL }
+  /admin/invitations:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: Invitation list }
+    post:
+      tags: [Administration]
+      responses:
+        '201': { description: Invitation URL }
+  /admin/invitations/{id}:
+    delete:
+      tags: [Administration]
+      responses:
+        '204': { description: Deleted }
+  /admin/jobs:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: Job list }
+  /admin/jobs/{id}/cancel:
+    post:
+      tags: [Administration]
+      responses:
+        '200': { description: Cancellation requested }
+  /admin/settings:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: Settings }
+    patch:
+      tags: [Administration]
+      responses:
+        '200': { description: Updated settings }
+  /admin/audit:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: Audit entries }
+  /admin/security:
+    get:
+      tags: [Administration]
+      responses:
+        '200': { description: Security events }

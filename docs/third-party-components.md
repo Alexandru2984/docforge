@@ -1,0 +1,79 @@
+# Third-party components and licensing
+
+DocForge has not selected a project-wide license. This inventory records the
+significant dependencies and how they are used. Verify licences against the
+installed versions before redistributing the application or binaries.
+
+## Backend libraries (linked)
+
+| Component | Version tested | License | Use |
+| --- | --- | --- | --- |
+| Drogon / Trantor | 1.9.11 | MIT | HTTP server, event loop, HTTP client |
+| libpqxx | 7.10.0 | BSD-3-Clause | PostgreSQL access |
+| PostgreSQL client library (`libpq`) | 18.7 | PostgreSQL License | Database driver |
+| OpenSSL | 3.5.x | Apache-2.0 | TLS client, SHA/HMAC, AES-GCM, randomness |
+| Argon2 reference library | 20190702 | CC0-1.0 / Apache-2.0 | Argon2id password hashing |
+| libmagic / file | 5.46 | BSD-2-Clause-like | MIME sniffing |
+| JsonCpp | system | MIT | JSON (Drogon dependency) |
+| zlib | system | Zlib | Compression |
+| GoogleTest | system (tests only) | BSD-3-Clause | Unit tests |
+
+## External document tools (separate processes, not linked)
+
+| Component | Version tested | License | Use |
+| --- | --- | --- | --- |
+| qpdf | 12.3.2 | Apache-2.0 | Page operations, encryption inspection, structural validation |
+| Poppler utilities | 26.01 | GPL-2.0-or-later | pdfinfo, pdftoppm, pdftotext, pdfimages, pdfsig |
+| Ghostscript | 10.06 | AGPL-3.0 | PDF compression/optimization |
+| Tesseract OCR | 5.5.0 | Apache-2.0 | OCR engine |
+| OCRmyPDF | 16.13 | MPL-2.0 | Searchable PDF orchestration |
+| LibreOffice | 26.2 | MPL-2.0 / LGPL-3.0 | Office-to-PDF conversion |
+| img2pdf | 0.6.2 | LGPL-3.0 | Image-to-PDF container |
+| pikepdf | 10.3.0 | MPL-2.0 | PDF structure, metadata, encryption, forms, overlays |
+| ReportLab | 4.4.10 | BSD-3-Clause | Overlay/blank page generation |
+| Pillow | 12.1.1 | HPND | Image processing for thumbnails/redaction |
+| ImageMagick | 7.1.2 | ImageMagick License (Apache-2.0 compatible) | Installed for utility use; not part of the main processing path |
+| Info-ZIP | system | Info-ZIP License | ZIP creation for extracted images |
+| DejaVu fonts | system | Bitstream Vera / public-domain additions | Unicode text in generated PDFs |
+
+GPL/AGPL tools are invoked as separate executables; DocForge does not link against
+or modify them. If you redistribute a bundled image containing these tools, comply
+with their source-offer and notice obligations. Ghostscript's AGPL terms are
+particularly relevant for network distribution. For a purely private, self-hosted
+deployment, these obligations still deserve legal review.
+
+## Frontend libraries
+
+| Component | License |
+| --- | --- |
+| React / React DOM | MIT |
+| React Router | MIT |
+| Vite | MIT |
+| TypeScript | Apache-2.0 |
+| Tailwind CSS | MIT |
+| PDF.js (`pdfjs-dist`) | Apache-2.0 |
+| Lucide icons | ISC |
+| clsx | MIT |
+| Vitest / jsdom / Testing Library / Playwright (dev) | MIT / Apache-2.0 |
+
+## Assets
+
+- Logo and favicon are original SVG assets created for DocForge.
+- No stock photography, third-party icon fonts, external web fonts or tracking
+  scripts are used.
+- Screenshots are generated from the running application with synthetic data.
+
+## SBOM
+
+A full SBOM is not generated automatically. The npm lockfile and the system
+package list are the authoritative version records for deployments. If an SBOM is
+required, generate CycloneDX output from `frontend/package-lock.json` and the
+distribution package database in an isolated build environment.
+
+## Dependency policy
+
+- Pin frontend versions with `package-lock.json`.
+- Use distribution packages for system tools and record installed versions.
+- Run `npm audit` and GitHub dependency review on changes.
+- Re-check licences before adding a new binary dependency, especially GPL/AGPL
+  tools or anything whose licence restricts commercial/network use.

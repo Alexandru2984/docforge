@@ -1,0 +1,129 @@
+# Testing
+
+## Executed results (2026-12-09/10)
+
+Environment: production-like Linux VPS, GCC 15.2, Drogon 1.9.11, PostgreSQL 18,
+Node 24, Chromium 159 via Playwright 1.65.
+
+### Backend unit tests
+
+```bash
+cmake --build build -j4
+./build/docforge-tests
+```
+
+Result: **7/7 passed** in 59 ms. Coverage:
+
+- page selection parsing (`1-3,7`, `z`, reversed lists, out-of-range rejection);
+- filename sanitization and Romanian diacritics;
+- base64 and AES-256-GCM round-trip, tamper detection;
+- UUID and SHA-256;
+- libmagic-based PDF/PNG/text detection;
+- PostgreSQL timestamp conversion;
+- ZIP writer validated with `unzip -t`.
+
+### Frontend unit tests
+
+```bash
+cd frontend
+npm test
+```
+
+Result: **3/3 passed** (formatting, clamping, page-spec normalization).
+
+### End-to-end (production URL, synthetic data)
+
+```bash
+cd frontend
+DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
+```
+
+Result: **7/7 passed** in ~39 s:
+
+1. public landing and tools pages render; console errors limited to blocked
+   Cloudflare-injected analytics/challenge scripts (CSP deliberately blocks them);
+2. mobile landing has no horizontal overflow at 390×844;
+3. login, multipart upload, analysis, PDF.js canvas, compression job and download;
+4. authenticated navigation across dashboard, library, tools, jobs, settings,
+   security and admin with no page errors;
+5. editor: place text overlay through the UI, export, verify job success/download;
+6. compression through the tool UI;
+7. redaction through the tool UI: draw an area, submit verification term, confirm
+   the exported PDF text layer no longer contains `SECRET-REDACT`.
+
+### Manual functional matrix
+
+| Operation | Result |
+| --- | --- |
+| Upload PDF/PNG/JPEG/DOCX | passed |
+| Analysis: pages, metadata, forms, signatures, encryption | passed |
+| Merge (2×100 pages) | passed, 200 pages |
+| Split each page / ranges | passed |
+| Extract, remove, reorder, reverse, rotate | passed |
+| Insert blank, odd/even separation | passed |
+| Compression balanced/custom/target | passed (targets best-effort) |
+| Images → PDF, PDF → images, PDF → text | passed |
+| Office (DOCX) → PDF | passed via LibreOffice |
+| OCR Romanian+English | passed, searchable text extracted |
+| Watermark, page numbers | passed |
+| Metadata edit/strip, sanitize | passed |
+| AES-256 encrypt/decrypt | passed |
+| Area redaction with verification | passed |
+| Embedded image extraction | passed |
+| Blank-page removal | passed |
+| Form inspection/filling | passed via pikepdf |
+| Compare text diff | passed |
+| Signature detection + warning + confirmed transform | passed with self-signed fixture |
+| Password-protected PDF viewer | passed through PDF.js password dialog |
+| TOTP setup/enable/login/disable | passed |
+| Invitation registration and self-deletion | passed |
+| API token create/use/revoke | passed |
+| Account password change, sessions, reset links | passed |
+| Cleanup of test data | passed |
+
+### Sanitizers
+
+A `build-asan` worker with AddressSanitizer + UndefinedBehaviorSanitizer was run.
+It found a libpqxx 7.10 static-destruction double free at process exit, not in
+DocForge code. Normal shutdown now flushes work and calls `_exit(0)`, eliminating
+the misleading core dump. No DocForge memory errors were reported.
+
+### Not run in this environment
+
+- GitHub Actions until the initial push; the workflow is committed for remote
+  verification.
+- Full Playwright suite against a local CI database (the production instance was
+  used with synthetic documents and cleaned up).
+- Load/stress testing against production (intentionally not performed).
+- External certificate trust/revocation validation (signature trust is explicitly
+  out of scope in this release).
+- LibreOffice macro/exploit corpus beyond normal synthetic files.
+
+## Test strategy going forward
+
+- Add fixtures for malformed PDFs, huge page counts, rotated/mixed-size pages,
+  encrypted files, signatures and forms.
+- Run backend integration tests against an ephemeral PostgreSQL database in CI.
+- Add Playwright tests for job cancellation, password reset, TOTP and admin
+  mutations.
+- Keep a small set of synthetic documents in `frontend/e2e/fixtures`; never commit
+  real documents or personal data.
+- Run `npm audit` and dependency review on every change.
+- Re-run ASan/UBSan after changes to subprocess or parser code.
+- Do not treat the absence of findings as proof of zero vulnerabilities.
+
+## Useful commands
+
+```bash
+# Backend sanitizer build
+cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_CXX_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer -O1'
+cmake --build build-asan -j4
+
+# Frontend type check and build
+cd frontend && npm run typecheck && npm run build
+
+# E2E
+cd frontend
+DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
+```

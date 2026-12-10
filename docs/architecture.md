@@ -1,0 +1,163 @@
+# Architecture
+
+## Overview
+
+DocForge is a modular monolith with two processes and one shared C++ core:
+
+1. `docforge-api` — Drogon HTTP API, sessions, CSRF, document lifecycle, job
+   creation, administration, transactional email outbox and maintenance timers.
+2. `docforge-worker` — bounded job execution and subprocess isolation.
+
+PostgreSQL is the system of record and durable queue. Files live in a private
+sharded filesystem. The React SPA is served by NGINX; both processes bind only to
+loopback or use a Unix socket.
+
+```mermaid
+flowchart TB
+  subgraph Edge
+    CF[Cloudflare] --> N[NGINX]
+    N --> SPA[React build]
+    N -->|/api /health| API
+  end
+  subgraph Application
+    API[Drogon API]
+    WORKER[Worker threads x2]
+    DB[(PostgreSQL)]
+    STORE[(Private storage)]
+  end
+  API --> DB
+  API --> STORE
+  WORKER -->|claim jobs| DB
+  WORKER --> STORE
+  WORKER -->|fixed argv| TOOLS[qpdf / Poppler / GS / Tesseract / OCRmyPDF / LibreOffice / Python helpers]
+```
+
+## Backend core
+
+- `core/config` — environment parsing and validation; fails closed on missing
+  session/encryption secrets in production.
+- `core/db` — synchronous libpqxx pool, UTC timezone, statement and idle
+  transaction timeouts. A pool lease is always returned even on failure.
+- `core/auth` — Argon2id hashing, sessions, CSRF synchronizer tokens, API tokens,
+  TOTP, security-event logging, bootstrap administrator.
+- `core/storage` — private sharded objects, atomic imports, thumbnails, per-job
+  directories and cleanup. Keys are validated against traversal.
+- `core/documents` — upload validation, quota enforcement under a user row lock,
+  metadata/tags/folders, analysis state, deletion and expiry cleanup.
+- `core/jobs` — durable queue, per-user active limits, encrypted job secrets,
+  claim/heartbeat/succeed/fail/cancel, stale-worker recovery, expiry.
+- `core/mailer` — Resend delivery with a persistent outbox, retries and status.
+- `core/zip` — minimal store-only ZIP writer used for already-compressed outputs
+  and bundles.
+
+HTTP routes are registered with small synchronous wrappers. Drogon I/O threads
+only perform short local database queries and file streaming; all document work
+is delegated to the worker. Client IPs come from `X-Real-IP` set by NGINX, and
+only the loopback listener is reachable from the host.
+
+## Data model
+
+| Table | Purpose |
+| --- | --- |
+| `users` | identity, role, status, verification, Argon2id hash, encrypted TOTP secret, quota |
+| `sessions` | hashed session token, hashed CSRF token, pending-MFA flag, expiry, revocation |
+| `auth_tokens` | single-use email verification and password reset tokens (hashed) |
+| `invitations` | email-bound invitation tokens (hashed), issuer, expiry |
+| `api_tokens` | hashed bearer tokens, prefix, scopes, revocation |
+| `documents` | ownership, storage key, size/hash, page count, analysis JSONB, status, tags, expiry |
+| `folders` | per-owner folders |
+| `jobs` | kind, params, status, progress, inputs/outputs, result, cancellation, timestamps |
+| `job_secrets` | transient AES-GCM encrypted document passwords, deleted when claimed |
+| `settings` | runtime limits and feature flags |
+| `email_outbox` | queued transactional email if Resend is configured |
+| `security_events` / `audit_log` | security and administrative history |
+
+## Document lifecycle
+
+1. The API streams a multipart upload into a private temporary directory.
+2. Magic bytes are inspected (libmagic plus explicit header checks); MIME,
+   extension, size, image dimensions and quota are validated.
+3. The file is imported atomically under a random key and a row is inserted with
+   status `processing`.
+4. An internal `analyze` job is queued.
+5. The worker validates PDF structure with qpdf, extracts page count/metadata/
+   forms/signatures (pikepdf + pdfsig), enforces page limits, renders a thumbnail
+   and marks the document `ready` or `error`.
+6. User jobs require `ready` inputs. A failed analysis marks the document as
+   failed instead of leaving it stuck in processing.
+
+## Job lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> queued
+  queued --> running: claim (SKIP LOCKED)
+  queued --> canceled: cancel
+  running --> succeeded: outputs registered
+  running --> failed: processing error / timeout
+  running --> canceled: user cancellation
+  running --> queued: worker lost / shutdown (retryable)
+  failed --> [*]
+  canceled --> [*]
+  succeeded --> [*]
+```
+
+- Claiming increments `attempt`; `max_attempts` defaults to 2.
+- Every running job has a heartbeat thread. Startup recovery requeues jobs whose
+  heartbeat is older than twice the job timeout, or fails them if attempts are
+  exhausted.
+- Each job has an independent temporary directory, a 300 s default deadline, and
+  `run_process` enforces per-subprocess timeouts, 2 GiB address space, 1 GiB file
+  size, 512 file descriptors and a sanitized environment.
+- Processes are started in a new session; timeouts and cancellations kill the
+  process group.
+- Outputs are imported as new `documents` rows. `temporary` inputs produce
+  temporary outputs. Quota is checked while registering every output.
+- A partial failure removes already-registered outputs.
+
+## Processing adapters
+
+| Function | Tool |
+| --- | --- |
+| page merge/split/rotate/reverse/ranges/encryption check | qpdf |
+| metadata, signatures, page counts, rendering, text, images | Poppler (`pdfinfo`, `pdfsig`, `pdftoppm`, `pdftotext`, `pdfimages`) |
+| compression and PDF validation | Ghostscript, qpdf |
+| OCR | OCRmyPDF + Tesseract (`ron`, `eng`) |
+| office conversion | LibreOffice headless with a per-job profile |
+| image → PDF | img2pdf |
+| overlay, redaction, sanitization, encryption, forms | Python helpers with pikepdf, ReportLab and Pillow |
+| comparison | Poppler text extraction + Python `difflib` |
+| archives | Info-ZIP for extracted images, internal store-only ZIP for bundles |
+
+No shell is used. Arguments are arrays of strings built from validated internal
+paths and numeric ranges.
+
+## Viewer and editor coordinates
+
+The viewer uses PDF.js with a text layer and links. Pages are lazily rendered by
+`IntersectionObserver`; thumbnails are also lazy. The editor displays the
+rotation-flattened page and stores overlays in normalized coordinates relative to
+the visual page (origin top-left). Export first runs `qpdf --flatten-rotation`,
+then renders overlays with ReportLab at exact page sizes and inserts them with
+pikepdf. Text uses DejaVu fonts to cover Romanian diacritics. Export always
+creates a new PDF.
+
+## Isolation
+
+The production worker runs under systemd with `PrivateNetwork=true`,
+`ProtectSystem=strict`, `ProtectHome=true`, `NoNewPrivileges`, `PrivateTmp`,
+resource limits and a dedicated unprivileged account. The API has no document
+tools installed in its own code path. AppArmor's stock `qpdf` and `gs` profiles
+are extended by project-scoped local rules for `/var/lib/docforge/**`; this is
+documented in the deployment report.
+
+## Failure handling
+
+- Database errors surface as generic 5xx responses; internal details are logged
+  without secrets or document contents.
+- Worker jobs log tool exit codes and sanitized stderr to the journal, while users
+  receive stable error codes.
+- Orphaned files are avoided by importing outputs only after successful
+  processing and removing registered outputs on failure.
+- Expired documents, jobs, sessions, email, invitations and bundles are cleaned by
+  bounded maintenance timers.

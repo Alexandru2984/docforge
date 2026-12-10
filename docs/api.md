@@ -1,0 +1,118 @@
+# API notes
+
+The machine-readable specification is [openapi.yaml](openapi.yaml), also served at
+`https://docforge.micutu.com/api/v1/openapi.yaml`.
+
+Base URL: `https://docforge.micutu.com/api/v1`
+
+## Authentication
+
+### Browser session
+
+- `POST /auth/login` sets an HttpOnly `__Host-df_session` cookie (Secure,
+  SameSite=Lax).
+- The login/`/auth/me` response includes `csrf_token`.
+- Every mutating request authenticated by cookie must send
+  `X-CSRF-Token: <csrf_token>`.
+- Sessions are revoked server-side on logout, password change/reset and account
+  disable.
+
+### API token
+
+- Create one in Settings → API tokens.
+- Send `Authorization: Bearer df_...`.
+- Tokens work for documents/jobs only; profile, account, session, security and
+  administration endpoints reject bearer credentials.
+- Tokens are hashed at rest and shown once.
+
+## Errors
+
+```json
+{
+  "error": {
+    "code": "signature_confirmation_required",
+    "message": "This document contains digital signatures...",
+    "details": { "signed_documents": [{ "id": "...", "name": "contract.pdf" }] }
+  }
+}
+```
+
+Common codes: `authentication_required`, `session_expired`, `csrf_failed`,
+`forbidden`, `not_found`, `rate_limited`, `quota_exceeded`,
+`unsupported_type`, `document_not_ready`, `encrypted`, `password_required`,
+`signature_confirmation_required`, `too_many_jobs`,
+`document_not_ready`, `job_not_ready`.
+
+## Upload
+
+```bash
+curl -b cookies.txt -H "X-CSRF-Token: $CSRF" \
+  -F "file=@contract.pdf" -F "file=@scan.png" \
+  https://docforge.micutu.com/api/v1/documents
+```
+
+Add `-F temporary=true` and/or `-F folder_id=<uuid>`. The response contains
+documents in `processing`; poll `GET /documents/{id}` until `ready` or `error`.
+An `analyze` job is created automatically.
+
+## Jobs
+
+```bash
+curl -b cookies.txt -H "X-CSRF-Token: $CSRF" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "kind": "compress",
+    "document_ids": ["<uuid>"],
+    "params": { "preset": "balanced", "target_bytes": 5242880 }
+  }' \
+  https://docforge.micutu.com/api/v1/jobs
+```
+
+Then poll `GET /jobs/{id}`. Outputs are document UUIDs in `output_ids`;
+download one or all through `GET /jobs/{id}/download`. Cancellation is
+`POST /jobs/{id}/cancel`.
+
+Document passwords for `encrypt`/`decrypt` go in the top-level `password` field
+and are encrypted in `job_secrets` until the worker claims the job. They are not
+written to job params or logs.
+
+## Tool kinds and parameters
+
+| Kind | Key params |
+| --- | --- |
+| `merge` | `name` |
+| `split` | `mode` (`each_page`/`chunks`/`ranges`), `chunk_size`, `ranges[]` |
+| `extract_pages` / `remove_pages` | `pages` (`1-3,7,z`) |
+| `reorder_pages` | `order` (array of page numbers) |
+| `rotate_pages` | `rotations[] {pages, angle}` or `pages`, `angle` |
+| `reverse_pages`, `odd_even`, `extract_images`, `remove_blank`, `pdf_to_text` | none |
+| `insert_blank` | `after_page`, `count` |
+| `compress` | `preset`, `dpi`, `quality`, `target_bytes`, `target_total_bytes` |
+| `images_to_pdf` | `page_size`, `margin_mm`, `name` |
+| `pdf_to_images` | `pages`, `format` (`png`/`jpeg`), `dpi` |
+| `office_to_pdf` | none |
+| `ocr` | `language`, `mode` (`skip`/`redo`/`force`), `deskew`, `rotate_pages` |
+| `watermark` | `text`, `opacity`, `rotation`, `fontSize`, `color` |
+| `page_numbers` | `text`, `position`, `fontSize`, `start`, `color` |
+| `metadata_edit` | `metadata.title/author/subject/keywords/creator/producer` |
+| `metadata_strip`, `sanitize` | sanitize: `remove_forms`, `remove_annotations` |
+| `encrypt` | top-level `password`, `allow_print`, `allow_copy` |
+| `decrypt` | top-level `password` |
+| `redact` | `pages[] {page, rects[{x,y,w,h}]}`, `terms[]`, `sanitize` |
+| `compare` | none; result contains text diff and metadata |
+| `editor_export` | `overlay.pages`, `name` |
+| `fill_forms` | `values` object |
+
+Coordinates for overlays and redactions are normalized 0–1 from the top-left of
+the visible page. Editor exports flatten page rotation first.
+
+## Pagination and filtering
+
+`GET /documents` supports `q`, `folder`, `tag`, `favorite`, `sort`, `status`,
+`page`, `limit`. `GET /jobs` supports `status`, `page`, `limit`.
+
+## Administration
+
+All `/admin/*` endpoints require an authenticated browser session with the
+`admin` role. API tokens are rejected. Admin dashboards do not provide document
+content browsing.
