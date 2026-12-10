@@ -1,0 +1,140 @@
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TOOLS = os.path.join(ROOT, "tools")
+
+
+def run_helper(name, payload):
+    result = subprocess.run(
+        [sys.executable, os.path.join(TOOLS, name)],
+        input=json.dumps(payload),
+        text=True,
+        capture_output=True,
+        timeout=120,
+    )
+    return result
+
+
+class TextDiffTests(unittest.TestCase):
+    def _diff(self, left, right):
+        with tempfile.TemporaryDirectory() as directory:
+            left_path = os.path.join(directory, "left.txt")
+            right_path = os.path.join(directory, "right.txt")
+            with open(left_path, "w", encoding="utf-8") as handle:
+                handle.write(left)
+            with open(right_path, "w", encoding="utf-8") as handle:
+                handle.write(right)
+            result = subprocess.run(
+                [sys.executable, os.path.join(TOOLS, "textdiff.py"),
+                 left_path, right_path],
+                text=True,
+                capture_output=True,
+                timeout=120,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return json.loads(result.stdout)
+
+    def test_identical(self):
+        data = self._diff("a\nb\nc\n", "a\nb\nc\n")
+        self.assertTrue(data["identical"])
+        self.assertEqual(data["added"], 0)
+        self.assertEqual(data["removed"], 0)
+        self.assertEqual(data["changed"], 0)
+        self.assertFalse(data["truncated"])
+
+    def test_change_and_partial(self):
+        data = self._diff("a\nb\nc\n", "a\nx\nc\n")
+        self.assertFalse(data["identical"])
+        self.assertEqual(data["changed"], 1)
+        self.assertFalse(data["truncated"])
+        self.assertEqual(len(data["entries"]), 1)
+
+    def test_large_changed_document_keeps_totals(self):
+        left = "".join(f"left {index}\n" for index in range(2500))
+        right = "".join(f"right {index}\n" for index in range(2500))
+        data = self._diff(left, right)
+        self.assertEqual(data["left_lines"], 2500)
+        self.assertEqual(data["right_lines"], 2500)
+        self.assertGreaterEqual(data["changed"], 2500)
+        self.assertEqual(len(data["entries"]), 2000)
+        self.assertTrue(data["truncated"])
+
+
+class PdfHelperTests(unittest.TestCase):
+    def _pdf(self, path, pages=4):
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
+
+        pdf = canvas.Canvas(path, pagesize=A4)
+        for index in range(1, pages + 1):
+            pdf.setFont("Helvetica", 14)
+            pdf.drawString(50, 750, f"Helper test page {index}")
+            pdf.showPage()
+        pdf.save()
+
+    def test_nup_and_booklet_page_counts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.pdf")
+            nup = os.path.join(directory, "nup.pdf")
+            booklet = os.path.join(directory, "booklet.pdf")
+            self._pdf(source)
+            result = run_helper(
+                "impose.py",
+                {"input": source, "output": nup, "mode": "nup",
+                 "cols": 2, "rows": 2, "page_size": "a4", "landscape": True},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = run_helper(
+                "impose.py",
+                {"input": source, "output": booklet, "mode": "booklet",
+                 "page_size": "a4", "landscape": True},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            import pikepdf
+
+            with pikepdf.open(nup) as pdf:
+                self.assertEqual(len(pdf.pages), 1)
+            with pikepdf.open(booklet) as pdf:
+                self.assertEqual(len(pdf.pages), 2)
+
+    def test_crop_and_attachments(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.pdf")
+            cropped = os.path.join(directory, "cropped.pdf")
+            attached = os.path.join(directory, "attached.pdf")
+            self._pdf(source, pages=2)
+            result = run_helper(
+                "crop.py",
+                {"input": source, "output": cropped, "margin_mm": 10},
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            import pikepdf
+
+            with pikepdf.open(source) as pdf:
+                original = pdf.pages[0].cropbox
+            with pikepdf.open(cropped) as pdf:
+                page = pdf.pages[0]
+                self.assertLess(
+                    float(page.cropbox[2]) - float(page.cropbox[0]),
+                    float(original[2]) - float(original[0]),
+                )
+            with pikepdf.open(source) as pdf:
+                pdf.attachments["note.txt"] = pikepdf.AttachedFileSpec(
+                    pdf, b"attachment", mime_type="text/plain"
+                )
+                pdf.save(attached)
+            target = os.path.join(directory, "files")
+            result = run_helper(
+                "attachments.py", {"input": attached, "output_dir": target}
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(os.path.exists(os.path.join(target, "note.txt")))
+
+
+if __name__ == "__main__":
+    unittest.main()

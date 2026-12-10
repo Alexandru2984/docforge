@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   reporter: [['list']],
   use: {
-    baseURL: process.env.DOCFORGE_BASE_URL ?? 'https://docforge.micutu.com',
+    baseURL: process.env.DOCFORGE_BASE_URL ?? 'http://127.0.0.1:4173',
     headless: true,
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',

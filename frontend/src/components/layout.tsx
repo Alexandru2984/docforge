@@ -15,6 +15,8 @@ import {
   FolderOpen,
   Gauge,
   HelpCircle,
+  FilePenLine,
+  Trash2,
   Languages,
   LayoutGrid,
   LogOut,
@@ -292,6 +294,8 @@ export function PublicLayout() {
 const navItems = [
   { to: '/app', end: true, key: 'nav.dashboard', icon: LayoutGrid },
   { to: '/app/library', key: 'nav.library', icon: FolderOpen },
+  { to: '/app/drafts', key: 'nav.drafts', icon: FilePenLine },
+  { to: '/app/trash', key: 'nav.trash', icon: Trash2 },
   { to: '/app/tools', key: 'nav.tools', icon: Briefcase },
   { to: '/app/jobs', key: 'nav.jobs', icon: Gauge },
   { to: '/app/settings', key: 'nav.settings', icon: Settings },

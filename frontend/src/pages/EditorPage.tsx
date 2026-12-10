@@ -6,11 +6,12 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Circle,
   Copy,
+  FileText,
   Highlighter,
   ImagePlus,
   Minus,
@@ -31,7 +32,7 @@ import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
 import { fileToDataUrl, openPdf } from '@/lib/pdf';
-import type { Doc, Job } from '@/lib/types';
+import type { Doc, DraftSummary, Job } from '@/lib/types';
 import {
   Alert,
   Button,
@@ -346,8 +347,9 @@ function SignatureDialog({
 
 export function EditorPage() {
   const { id = '' } = useParams();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const toast = useToast();
   const [doc, setDoc] = useState<Doc | null>(null);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -369,6 +371,15 @@ export function EditorPage() {
   const [signatureOpen, setSignatureOpen] = useState(false);
   const [imageInput, setImageInput] = useState<HTMLInputElement | null>(null);
   const [signatureWarning, setSignatureWarning] = useState(false);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [draftVersion, setDraftVersion] = useState(1);
+  const [draftName, setDraftName] = useState('');
+  const [draftReady, setDraftReady] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [lastSaved, setLastSaved] = useState('');
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftConflict, setDraftConflict] = useState(false);
+  const savedJson = useRef('{}');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -421,6 +432,210 @@ export function EditorPage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (!doc || doc.status !== 'ready') return;
+    let active = true;
+    savedJson.current = JSON.stringify({ pages: {} });
+    setPages({});
+    setDraftReady(false);
+    setDraftConflict(false);
+    (async () => {
+      try
+      {
+        const response = await api<{ drafts: DraftSummary[] }>(
+          `/documents/${doc.id}/drafts`,
+        );
+        const requested = searchParams.get('draft');
+        const summary = requested
+          ? response.drafts.find((item) => item.id === requested)
+          : response.drafts[0];
+        if (!summary)
+        {
+          if (active) setDraftReady(true);
+          return;
+        }
+        const loaded = await api<{ draft: DraftSummary }>(`/drafts/${summary.id}`);
+        if (!active) return;
+        const payloadPages = loaded.draft.payload?.pages ?? {};
+        setPages(payloadPages as PageObjects);
+        setDraftId(loaded.draft.id);
+        setDraftVersion(loaded.draft.version);
+        setDraftName(loaded.draft.name);
+        setLastSaved(loaded.draft.updated_at);
+        savedJson.current = JSON.stringify({ pages: payloadPages });
+        setDirty(false);
+        setDraftReady(true);
+        toast.info(t('editor.draftRecovered'));
+      }
+      catch (reason)
+      {
+        if (!active) return;
+        setDraftReady(true);
+        toast.error(t('editor.draftLoadFailed'), errorMessage(t, reason));
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.id, searchParams]);
+
+  const currentJson = useMemo(() => JSON.stringify({ pages }), [pages]);
+
+  useEffect(() => {
+    if (draftReady && currentJson !== savedJson.current) setDirty(true);
+  }, [currentJson, draftReady]);
+
+  useEffect(() => {
+    const handler = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
+
+  const persistDraft = useCallback(
+    async (explicit: boolean) => {
+      if (!doc || !draftReady || draftConflict) return;
+      const hasObjects = Object.values(pages).some(
+        (objects) => Array.isArray(objects) && objects.length > 0,
+      );
+      if (!draftId && !hasObjects)
+      {
+        if (explicit) toast.info(t('editor.noObjects'));
+        return;
+      }
+      setSavingDraft(true);
+      try
+      {
+        const payload = { pages };
+        if (draftId)
+        {
+          const response = await api<{ draft: DraftSummary }>(
+            `/drafts/${draftId}`,
+            {
+              method: 'PATCH',
+              json: {
+                version: draftVersion,
+                name: draftName,
+                payload,
+                page_count: numPages,
+              },
+            },
+          );
+          setDraftVersion(response.draft.version);
+          setLastSaved(response.draft.updated_at);
+          setDraftName(response.draft.name);
+        }
+        else
+        {
+          const response = await api<{ draft: DraftSummary }>(
+            `/documents/${doc.id}/drafts`,
+            {
+              method: 'POST',
+              json: {
+                name: draftName || `${doc.name} draft`,
+                payload,
+                page_count: numPages,
+              },
+            },
+          );
+          setDraftId(response.draft.id);
+          setDraftVersion(response.draft.version);
+          setDraftName(response.draft.name);
+          setLastSaved(response.draft.updated_at);
+        }
+        savedJson.current = currentJson;
+        setDirty(false);
+        if (explicit) toast.success(t('editor.draftSaved'));
+      }
+      catch (reason)
+      {
+        const status =
+          reason && typeof reason === 'object' && 'status' in reason
+            ? (reason as { status: number }).status
+            : 0;
+        if (status === 409) setDraftConflict(true);
+        else toast.error(t('common.error'), errorMessage(t, reason));
+      }
+      finally
+      {
+        setSavingDraft(false);
+      }
+    },
+    [
+      doc,
+      draftReady,
+      draftConflict,
+      pages,
+      draftId,
+      draftVersion,
+      draftName,
+      numPages,
+      currentJson,
+      t,
+      toast,
+    ],
+  );
+
+  useEffect(() => {
+    if (!draftReady || !dirty || draftConflict) return;
+    const timer = window.setTimeout(() => void persistDraft(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [currentJson, dirty, draftReady, draftConflict, persistDraft]);
+
+  const reloadDraft = async () => {
+    if (!draftId) return;
+    try
+    {
+      const response = await api<{ draft: DraftSummary }>(`/drafts/${draftId}`);
+      const payloadPages = response.draft.payload?.pages ?? {};
+      setPages(payloadPages as PageObjects);
+      setDraftVersion(response.draft.version);
+      setDraftName(response.draft.name);
+      setLastSaved(response.draft.updated_at);
+      savedJson.current = JSON.stringify({ pages: payloadPages });
+      setDirty(false);
+      setDraftConflict(false);
+    }
+    catch (reason)
+    {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
+
+  const saveAsCopy = async () => {
+    if (!doc) return;
+    try
+    {
+      const response = await api<{ draft: DraftSummary }>(
+        `/documents/${doc.id}/drafts`,
+        {
+          method: 'POST',
+          json: {
+            name: `${draftName || doc.name} copy`,
+            payload: { pages },
+            page_count: numPages,
+          },
+        },
+      );
+      setDraftId(response.draft.id);
+      setDraftVersion(response.draft.version);
+      setDraftName(response.draft.name);
+      setLastSaved(response.draft.updated_at);
+      savedJson.current = currentJson;
+      setDirty(false);
+      setDraftConflict(false);
+      toast.success(t('editor.draftSaved'));
+    }
+    catch (reason)
+    {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    }
+  };
 
   useEffect(() => {
     const node = scrollRef.current;
@@ -901,6 +1116,27 @@ export function EditorPage() {
           <Button variant={fitWidth ? 'secondary' : 'ghost'} size="sm" onClick={() => setFitWidth(true)}>
             {t('editor.fitWidth')}
           </Button>
+          <span className="hidden px-2 text-[10px] text-muted md:inline">
+            {dirty
+              ? t('editor.unsaved')
+              : lastSaved
+                ? t('editor.savedAt', {
+                    time: new Date(lastSaved).toLocaleTimeString(
+                      language === 'ro' ? 'ro-RO' : 'en-GB',
+                      { hour: '2-digit', minute: '2-digit' },
+                    ),
+                  })
+                : ''}
+          </span>
+          <Button
+            variant="outline"
+            onClick={() => void persistDraft(true)}
+            loading={savingDraft}
+            disabled={!draftReady || draftConflict}
+          >
+            <FileText className="size-4" />
+            {t('editor.saveDraft')}
+          </Button>
           <Button onClick={() => void save()} loading={saving} className="ml-1">
             <Save className="size-4" />
             {t('editor.save')}
@@ -912,6 +1148,24 @@ export function EditorPage() {
         <Alert tone="warning">{t('viewer.signatureWarning')}</Alert>
       )}
       <Alert tone="info">{t('editor.existingTextNote')}</Alert>
+      {draftConflict && (
+        <Alert
+          tone="warning"
+          title={t('editor.draftConflict')}
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => void reloadDraft()}>
+                {t('editor.reloadDraft')}
+              </Button>
+              <Button size="sm" onClick={() => void saveAsCopy()}>
+                {t('editor.saveAsCopy')}
+              </Button>
+            </div>
+          }
+        >
+          <span />
+        </Alert>
+      )}
 
       <div className="grid min-h-[600px] gap-3 lg:grid-cols-[132px_1fr_280px]">
         <aside className="hidden max-h-[calc(100dvh-13rem)] overflow-y-auto rounded-xl border border-line bg-surface p-2 lg:block">

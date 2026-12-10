@@ -24,6 +24,8 @@ struct Document
     std::string storage_key;
     std::string kind{"original"};
     std::string parent_id;
+    std::string source_job_id;
+    std::string trashed_at;
     int page_count{0};
     std::string status{"processing"};
     std::string error;
@@ -58,7 +60,8 @@ class Documents
     Document create_output(const std::string &owner_id,
                            const std::string &temp_path,
                            const std::string &name, const std::string &mime,
-                           const std::string &parent_id, bool temporary);
+                           const std::string &parent_id, bool temporary,
+                           const std::string &source_job_id = {});
 
     Document get(const std::string &owner_id, const std::string &id) const;
     Document get_any(const std::string &id) const;
@@ -66,7 +69,8 @@ class Documents
                       const std::string &folder, const std::string &tag,
                       bool favorite, const std::string &sort, int limit,
                       int offset,
-                      const std::string &status = {}) const;
+                      const std::string &status = {},
+                      bool trash = false) const;
 
     void update_metadata(const std::string &owner_id, const std::string &id,
                          const std::optional<std::string> &name,
@@ -80,6 +84,12 @@ class Documents
     void mark_error(const std::string &id, const std::string &message);
 
     void remove(const std::string &owner_id, const std::string &id);
+    void trash(const std::string &owner_id, const std::string &id);
+    void restore(const std::string &owner_id, const std::string &id);
+    void purge(const std::string &owner_id, const std::string &id);
+    void empty_trash(const std::string &owner_id, int limit = 500);
+    void purge_by_source_job(const std::string &owner_id,
+                             const std::string &job_id);
     void cleanup_expired(int limit = 200);
 
     long long usage(const std::string &owner_id) const;
@@ -93,7 +103,8 @@ class Documents
                             const std::string &temp_path,
                             const std::string &name, const std::string &mime,
                             const std::string &parent_id, bool temporary,
-                            const std::string &kind, bool validate_upload);
+                            const std::string &kind, bool validate_upload,
+                            const std::string &source_job_id = {});
     void remove_row_and_files(const Document &doc);
     std::string unique_name(const std::string &owner_id,
                             const std::string &name) const;

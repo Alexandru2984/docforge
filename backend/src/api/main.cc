@@ -14,6 +14,7 @@ using namespace df;
 namespace df {
 void register_auth_routes(AppState &state);
 void register_document_routes(AppState &state);
+void register_draft_routes(AppState &state);
 void register_job_routes(AppState &state);
 void register_admin_routes(AppState &state);
 void register_public_routes(AppState &state);
@@ -81,6 +82,7 @@ int main()
         register_public_routes(state);
         register_auth_routes(state);
         register_document_routes(state);
+        register_draft_routes(state);
         register_job_routes(state);
         register_admin_routes(state);
 

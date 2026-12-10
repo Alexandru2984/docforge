@@ -11,6 +11,7 @@ AppState::AppState()
       auth(config, db, settings),
       mailer(config, db),
       documents(db, storage, settings),
+      drafts(db),
       jobs(config, db, settings)
 {
     config.validate(false);

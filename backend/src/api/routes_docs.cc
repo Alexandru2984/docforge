@@ -137,7 +137,8 @@ void register_document_routes(AppState &state)
                   query_string(req, "folder"), query_string(req, "tag"),
                   lower(query_string(req, "favorite")) == "true",
                   query_string(req, "sort", "created_desc"), limit,
-                  (page - 1) * limit, query_string(req, "status"));
+                  (page - 1) * limit, query_string(req, "status"),
+                  lower(query_string(req, "trash")) == "true");
               Json::Value docs(Json::arrayValue);
               for (const auto &doc : result.items)
                   docs.append(state.documents.to_json(doc));
@@ -173,17 +174,21 @@ void register_document_routes(AppState &state)
                if (req->method() == drogon::Get)
                {
                    auto doc = state.documents.get(ctx->user.id, id);
+                   if (!doc.trashed_at.empty())
+                       throw ApiError(404, "document_missing", "Document not found");
                    return json_response(state.documents.to_json(doc));
                }
                if (req->method() == drogon::Delete)
                {
-                   state.documents.get(ctx->user.id, id);
-                   state.documents.remove(ctx->user.id, id);
-                   audit(state, &*ctx, "document_deleted", "document", id,
+                   state.documents.trash(ctx->user.id, id);
+                   audit(state, &*ctx, "document_trashed", "document", id,
                          Json::Value(Json::objectValue));
                    return empty_response(204);
                }
 
+               auto before = state.documents.get(ctx->user.id, id);
+               if (!before.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                auto body = request_json(req);
                std::optional<std::string> name;
                std::optional<std::string> folder;
@@ -231,6 +236,8 @@ void register_document_routes(AppState &state)
                if (!is_uuid(id))
                    throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                auto source = state.storage.path_for_key(doc.storage_key);
                std::error_code ec;
                if (!fs::exists(source, ec))
@@ -288,6 +295,48 @@ void register_document_routes(AppState &state)
                }
            });
 
+    route1(state, "/api/v1/documents/{1}/restore", {drogon::Post},
+           [&state](const HttpRequestPtr &req, const std::string &id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               state.documents.restore(ctx->user.id, id);
+               audit(state, &*ctx, "document_restored", "document", id);
+               return json_response(Json::Value(Json::objectValue));
+           });
+
+    route1(state, "/api/v1/documents/{1}/permanent", {drogon::Delete},
+           [&state](const HttpRequestPtr &req, const std::string &id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               state.documents.purge(ctx->user.id, id);
+               audit(state, &*ctx, "document_permanently_deleted", "document", id);
+               return empty_response(204);
+           });
+
+    route(state, "/api/v1/documents/trash/empty", {drogon::Post},
+          [&state](const HttpRequestPtr &req) {
+              HttpResponsePtr error;
+              auto ctx = require_auth(state, req, error);
+              if (!ctx)
+                  return error;
+              if (!state.auth.has_scope(*ctx, "documents:write"))
+                  throw ApiError(403, "insufficient_scope",
+                                 "Token lacks documents:write");
+              state.documents.empty_trash(ctx->user.id);
+              audit(state, &*ctx, "trash_emptied", "document", "");
+              return json_response(Json::Value(Json::objectValue));
+          });
+
     route1(state, "/api/v1/documents/{1}/file", {drogon::Get},
            [&state](const HttpRequestPtr &req, const std::string &id) {
                HttpResponsePtr error;
@@ -300,6 +349,8 @@ void register_document_routes(AppState &state)
                if (!is_uuid(id))
                    throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                auto path = state.storage.path_for_key(doc.storage_key);
                std::error_code ec;
                if (!fs::exists(path, ec))
@@ -323,6 +374,8 @@ void register_document_routes(AppState &state)
                if (!is_uuid(id))
                    throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                if (doc.thumb_key.empty())
                    throw ApiError(404, "thumb_missing", "No thumbnail available");
                auto path = state.storage.path_for_key(doc.thumb_key);
@@ -345,6 +398,8 @@ void register_document_routes(AppState &state)
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:read");
                auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                Json::Value analysis(Json::objectValue);
                try
                {
@@ -382,6 +437,8 @@ void register_document_routes(AppState &state)
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:read");
                auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
                if (doc.mime != "text/plain")
                    throw ApiError(400, "not_text",
                                   "This document is not a text file");

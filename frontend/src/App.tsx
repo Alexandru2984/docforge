@@ -21,6 +21,8 @@ import {
 } from '@/pages/AuthPages';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { LibraryPage } from '@/pages/LibraryPage';
+import { DraftsPage } from '@/pages/DraftsPage';
+import { TrashPage } from '@/pages/TrashPage';
 import { ViewerPage } from '@/pages/ViewerPage';
 import { EditorPage } from '@/pages/EditorPage';
 import { ToolRunnerPage } from '@/pages/ToolRunnerPage';
@@ -100,6 +102,8 @@ export function App() {
           <Route path="/app" element={<AppShell />}>
             <Route index element={<DashboardPage />} />
             <Route path="library" element={<LibraryPage />} />
+            <Route path="drafts" element={<DraftsPage />} />
+            <Route path="trash" element={<TrashPage />} />
             <Route path="documents/:id" element={<ViewerPage />} />
             <Route path="documents/:id/edit" element={<EditorPage />} />
             <Route path="tools" element={<ToolsPage />} />

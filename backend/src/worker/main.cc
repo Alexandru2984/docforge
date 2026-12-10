@@ -106,7 +106,8 @@ std::vector<RegisteredOutput> register_outputs(
     for (const auto &file : ctx.outputs)
     {
         auto doc = ctx.documents.create_output(
-            ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary);
+            ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary,
+            ctx.job.id);
         Json::Value analysis(Json::objectValue);
         analysis["generated"] = true;
         analysis["source_job"] = ctx.job.kind;
@@ -133,7 +134,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
     }
     catch (...)
     {
-        jobs.fail(job.id, "invalid_params", "Job parameters are invalid", false);
+        jobs.fail(job.id, job.lease_id, "invalid_params", "Job parameters are invalid", false);
         return;
     }
     std::vector<Document> inputs;
@@ -151,8 +152,8 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
     }
     catch (const std::exception &e)
     {
-        jobs.fail(job.id, "input_missing", "An input document is unavailable",
-                  false);
+        jobs.fail(job.id, job.lease_id, "input_missing",
+                  "An input document is unavailable", false);
         return;
     }
 
@@ -167,7 +168,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         {
             try
             {
-                jobs.heartbeat(job.id, 1);
+                jobs.heartbeat(job.id, job.lease_id, 1);
             }
             catch (...)
             {
@@ -209,14 +210,28 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         std::vector<std::string> ids;
         for (const auto &item : registered)
             ids.push_back(item.id);
-        jobs.succeed(job.id, ids, ctx.result);
+        if (!jobs.succeed(job.id, job.lease_id, ids, ctx.result))
+        {
+            LOG_WARN << "job " << job.id
+                     << " lost its lease before finalization";
+            for (const auto &item : registered)
+            {
+                try
+                {
+                    documents.remove(job.owner_id, item.id);
+                }
+                catch (...)
+                {
+                }
+            }
+        }
     }
     catch (const JobCanceled &e)
     {
         if (e.user_requested)
-            jobs.mark_canceled(job.id);
+            jobs.mark_canceled(job.id, job.lease_id);
         else
-            jobs.fail(job.id, "worker_shutdown", "Worker stopped", true);
+            jobs.fail(job.id, job.lease_id, "worker_shutdown", "Worker stopped", true);
         for (const auto &id : created)
         {
             try
@@ -230,7 +245,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
     }
     catch (const JobTimedOut &)
     {
-        jobs.fail(job.id, "job_timeout", "The operation exceeded its time limit",
+        jobs.fail(job.id, job.lease_id, "job_timeout", "The operation exceeded its time limit",
                   false);
         for (const auto &id : created)
         {
@@ -257,7 +272,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             {
             }
         }
-        jobs.fail(job.id, e.code, e.what(), false);
+        jobs.fail(job.id, job.lease_id, e.code, e.what(), false);
         for (const auto &id : created)
         {
             try
@@ -273,7 +288,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
     {
         LOG_ERROR << "job " << job.id << " database connection lost: "
                   << printable_error(e.what());
-        jobs.fail(job.id, "database_unavailable",
+        jobs.fail(job.id, job.lease_id, "database_unavailable",
                   "Database connection was interrupted", true);
     }
     catch (const std::exception &e)
@@ -290,8 +305,8 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             {
             }
         }
-        jobs.fail(job.id, "internal_error", "Processing failed unexpectedly",
-                  false);
+        jobs.fail(job.id, job.lease_id, "internal_error",
+                  "Processing failed unexpectedly", false);
         for (const auto &id : created)
         {
             try
@@ -360,9 +375,11 @@ int main()
                         }
                         if (job->cancel_requested)
                         {
-                            jobs.mark_canceled(job->id);
+                            jobs.mark_canceled(job->id, job->lease_id);
                             continue;
                         }
+                        if (job->attempt > 1)
+                            documents.purge_by_source_job(job->owner_id, job->id);
                         run_job(config, db, settings, storage, documents, jobs,
                                 *job, name);
                     }

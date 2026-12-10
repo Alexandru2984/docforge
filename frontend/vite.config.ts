@@ -15,6 +15,13 @@ export default defineConfig({
       '/health': 'http://127.0.0.1:18100',
     },
   },
+  preview: {
+    port: 4173,
+    proxy: {
+      '/api': 'http://127.0.0.1:18100',
+      '/health': 'http://127.0.0.1:18100',
+    },
+  },
   build: {
     outDir: 'dist',
     sourcemap: false,

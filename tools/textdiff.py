@@ -38,22 +38,29 @@ def main():
             continue
         if tag == "insert":
             added += j2 - j1
-            for line in right[j1:j2]:
-                entries.append({"type": "added", "text": line})
+            if len(entries) < MAX_LINES:
+                for line in right[j1:j2]:
+                    if len(entries) >= MAX_LINES:
+                        break
+                    entries.append({"type": "added", "text": line})
         elif tag == "delete":
             removed += i2 - i1
-            for line in left[i1:i2]:
-                entries.append({"type": "removed", "text": line})
+            if len(entries) < MAX_LINES:
+                for line in left[i1:i2]:
+                    if len(entries) >= MAX_LINES:
+                        break
+                    entries.append({"type": "removed", "text": line})
         else:
             changed += max(i2 - i1, j2 - j1)
-            for offset in range(max(i2 - i1, j2 - j1)):
-                before = left[i1 + offset] if i1 + offset < i2 else ""
-                after = right[j1 + offset] if j1 + offset < j2 else ""
-                entries.append(
-                    {"type": "changed", "before": before, "after": after}
-                )
-        if len(entries) >= MAX_LINES:
-            break
+            if len(entries) < MAX_LINES:
+                for offset in range(max(i2 - i1, j2 - j1)):
+                    if len(entries) >= MAX_LINES:
+                        break
+                    before = left[i1 + offset] if i1 + offset < i2 else ""
+                    after = right[j1 + offset] if j1 + offset < j2 else ""
+                    entries.append(
+                        {"type": "changed", "before": before, "after": after}
+                    )
     print(
         json.dumps(
             {
@@ -63,8 +70,8 @@ def main():
                 "removed": removed,
                 "changed": changed,
                 "identical": added == 0 and removed == 0 and changed == 0,
-                "entries": entries[:MAX_LINES],
-                "truncated": len(entries) > MAX_LINES,
+                "entries": entries,
+                "truncated": added + removed + changed > len(entries),
             },
             ensure_ascii=False,
         )

@@ -57,7 +57,7 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
 
     for (const auto &doc : inputs)
     {
-        if (doc.owner_id != ctx.user.id)
+        if (doc.owner_id != ctx.user.id || !doc.trashed_at.empty())
             throw ApiError(404, "document_missing", "Document not found");
         if (doc.status != "ready")
             throw ApiError(409, "document_not_ready",

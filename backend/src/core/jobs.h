@@ -29,6 +29,7 @@ struct Job
     int attempt{0};
     int max_attempts{2};
     bool cancel_requested{false};
+    std::string lease_id;
     std::string created_at;
     std::string started_at;
     std::string finished_at;
@@ -64,13 +65,15 @@ class Jobs
 
     // Worker operations
     std::optional<Job> claim(const std::string &worker_id);
-    void heartbeat(const std::string &id, int progress);
+    void heartbeat(const std::string &id, const std::string &lease_id,
+                   int progress);
     bool cancel_requested(const std::string &id);
-    void succeed(const std::string &id, const std::vector<std::string> &output_ids,
+    bool succeed(const std::string &id, const std::string &lease_id,
+                 const std::vector<std::string> &output_ids,
                  const Json::Value &result);
-    void fail(const std::string &id, const std::string &code,
-              const std::string &message, bool retryable);
-    void mark_canceled(const std::string &id);
+    bool fail(const std::string &id, const std::string &lease_id,
+              const std::string &code, const std::string &message, bool retryable);
+    bool mark_canceled(const std::string &id, const std::string &lease_id);
     void recover_stale(int timeout_seconds);
     void cleanup_expired(int limit = 200);
 

@@ -15,7 +15,9 @@ namespace {
 constexpr const char *kColumns =
     "id, owner_id, COALESCE(folder_id::text,'') AS folder_id, name, mime, "
     "size_bytes, sha256, storage_key, kind, COALESCE(parent_id::text,'') AS "
-    "parent_id, page_count, status, COALESCE(error,'') AS error, "
+    "parent_id, COALESCE(source_job_id::text,'') AS source_job_id, "
+    "COALESCE(to_char(trashed_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'') AS trashed_at, "
+    "page_count, status, COALESCE(error,'') AS error, "
     "analysis::text AS analysis_json, COALESCE(thumb_key,'') AS thumb_key, "
     "is_favorite, to_json(tags)::text AS tags_json, temporary, "
     "COALESCE(to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'') AS expires_at, "
@@ -35,6 +37,8 @@ Document from_row(const Row &row)
     doc.storage_key = row["storage_key"];
     doc.kind = row["kind"];
     doc.parent_id = row["parent_id"];
+    doc.source_job_id = row["source_job_id"];
+    doc.trashed_at = row["trashed_at"];
     doc.page_count = static_cast<int>(row.as_i64("page_count"));
     doc.status = row["status"];
     doc.error = row["error"];
@@ -138,12 +142,13 @@ Document Documents::create_output(const std::string &owner_id,
                                   const std::string &temp_path,
                                   const std::string &name,
                                   const std::string &mime,
-                                  const std::string &parent_id, bool temporary)
+                                  const std::string &parent_id, bool temporary,
+                                  const std::string &source_job_id)
 {
     auto clean_name = sanitize_filename(name.empty() ? "output" : name);
     clean_name = ensure_extension(clean_name, mime);
     return insert_checked(owner_id, temp_path, clean_name, mime, parent_id,
-                          temporary, "output", false);
+                          temporary, "output", false, source_job_id);
 }
 
 Document Documents::insert_checked(const std::string &owner_id,
@@ -151,7 +156,8 @@ Document Documents::insert_checked(const std::string &owner_id,
                                    const std::string &name,
                                    const std::string &mime,
                                    const std::string &parent_id, bool temporary,
-                                   const std::string &kind, bool validate_upload)
+                                   const std::string &kind, bool validate_upload,
+                                   const std::string &source_job_id)
 {
     (void)validate_upload;
     std::string digest;
@@ -190,14 +196,15 @@ Document Documents::insert_checked(const std::string &owner_id,
                            : settings_.get_int("temporary_upload_ttl_hours", 24);
             tx.exec(
                 "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, "
-                "storage_key, kind, parent_id, temporary, expires_at) "
+                "storage_key, kind, parent_id, temporary, expires_at, source_job_id) "
                 "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,$10, "
-                "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END)",
+                "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END, "
+                "NULLIF($12,'')::uuid)",
                 pqxx::params{id, owner_id, final_name, mime,
                              std::to_string(size), digest, key,
                              kind == "output" ? "output" : "original",
                              parent_id, temporary,
-                             std::to_string(ttl)});
+                             std::to_string(ttl), source_job_id});
         });
     }
     catch (...)
@@ -235,12 +242,14 @@ DocumentList Documents::list(const std::string &owner_id,
                              const std::string &folder,
                              const std::string &tag, bool favorite,
                              const std::string &sort, int limit,
-                             int offset, const std::string &status) const
+                             int offset, const std::string &status,
+                             bool trash_only) const
 {
     limit = std::clamp(limit, 1, 100);
     offset = std::max(0, offset);
     pqxx::params params;
-    std::string where = "owner_id=$1";
+    std::string where = trash_only ? "owner_id=$1 AND trashed_at IS NOT NULL"
+                              : "owner_id=$1 AND trashed_at IS NULL";
     params.append(owner_id);
     int index = 1;
     if (!query.empty())
@@ -399,6 +408,68 @@ void Documents::remove(const std::string &owner_id, const std::string &id)
     remove_row_and_files(doc);
 }
 
+void Documents::trash(const std::string &owner_id, const std::string &id)
+{
+    get(owner_id, id);
+    auto changed = db_.execute(
+        "UPDATE documents SET trashed_at=now(), updated_at=now() "
+        "WHERE id=$1 AND owner_id=$2 AND trashed_at IS NULL",
+        pqxx::params{id, owner_id});
+    if (changed == 0)
+        throw ApiError(404, "document_missing", "Document not found");
+}
+
+void Documents::restore(const std::string &owner_id, const std::string &id)
+{
+    get(owner_id, id);
+    auto changed = db_.execute(
+        "UPDATE documents SET trashed_at=NULL, updated_at=now() "
+        "WHERE id=$1 AND owner_id=$2 AND trashed_at IS NOT NULL",
+        pqxx::params{id, owner_id});
+    if (changed == 0)
+        throw ApiError(404, "document_missing", "Document not found");
+}
+
+void Documents::purge(const std::string &owner_id, const std::string &id)
+{
+    auto doc = get(owner_id, id);
+    db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
+                pqxx::params{id, owner_id});
+    remove_row_and_files(doc);
+}
+
+void Documents::empty_trash(const std::string &owner_id, int limit)
+{
+    auto rows = db_.query(
+        std::string("SELECT ") + kColumns +
+            " FROM documents WHERE owner_id=$1 AND trashed_at IS NOT NULL "
+            "ORDER BY trashed_at LIMIT $2::int",
+        pqxx::params{owner_id, std::to_string(std::clamp(limit, 1, 2000))});
+    for (const auto &row : rows)
+    {
+        auto doc = from_row(row);
+        db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
+                    pqxx::params{doc.id, owner_id});
+        remove_row_and_files(doc);
+    }
+}
+
+void Documents::purge_by_source_job(const std::string &owner_id,
+                                    const std::string &job_id)
+{
+    auto rows = db_.query(
+        std::string("SELECT ") + kColumns +
+            " FROM documents WHERE owner_id=$1 AND source_job_id=$2::uuid",
+        pqxx::params{owner_id, job_id});
+    for (const auto &row : rows)
+    {
+        auto doc = from_row(row);
+        db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
+                    pqxx::params{doc.id, owner_id});
+        remove_row_and_files(doc);
+    }
+}
+
 void Documents::cleanup_expired(int limit)
 {
     auto rows = db_.query(
@@ -417,6 +488,26 @@ void Documents::cleanup_expired(int limit)
         catch (const std::exception &e)
         {
             LOG_WARN << "expired document cleanup failed for " << doc.id;
+        }
+    }
+    auto retention = settings_.get_int("trash_retention_days", 30);
+    auto trash_rows = db_.query(
+        std::string("SELECT ") + kColumns +
+            " FROM documents WHERE trashed_at IS NOT NULL AND trashed_at < "
+            "now() - ($1 || ' days')::interval ORDER BY trashed_at LIMIT $2::int",
+        pqxx::params{std::to_string(std::max(1, static_cast<int>(retention))),
+                     std::to_string(limit)});
+    for (const auto &row : trash_rows)
+    {
+        auto doc = from_row(row);
+        try
+        {
+            db_.execute("DELETE FROM documents WHERE id=$1", pqxx::params{doc.id});
+            remove_row_and_files(doc);
+        }
+        catch (const std::exception &)
+        {
+            LOG_WARN << "trash cleanup failed for " << doc.id;
         }
     }
 }
@@ -452,6 +543,9 @@ Json::Value Documents::to_json(const Document &doc, bool include_analysis) const
     out["error"] = doc.error;
     out["is_favorite"] = doc.is_favorite;
     out["temporary"] = doc.temporary;
+    out["is_trashed"] = !doc.trashed_at.empty();
+    out["trashed_at"] = doc.trashed_at;
+    out["source_job_id"] = doc.source_job_id;
     out["expires_at"] = doc.expires_at;
     out["created_at"] = doc.created_at;
     out["updated_at"] = doc.updated_at;

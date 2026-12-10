@@ -1579,7 +1579,7 @@ int ProcessorContext::remaining_seconds(int requested) const
 
 void ProcessorContext::set_progress(int value)
 {
-    jobs.heartbeat(job.id, value);
+    jobs.heartbeat(job.id, job.lease_id, value);
 }
 
 void ProcessorContext::add_output(const std::string &path,

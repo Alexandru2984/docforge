@@ -11,6 +11,7 @@
 #include "core/config.h"
 #include "core/db.h"
 #include "core/documents.h"
+#include "core/drafts.h"
 #include "core/jobs.h"
 #include "core/mailer.h"
 #include "core/settings.h"
@@ -64,6 +65,7 @@ struct AppState
     Auth auth;
     Mailer mailer;
     Documents documents;
+    Drafts drafts;
     Jobs jobs;
     RateLimiter limiter;
     std::atomic<bool> stopping{false};

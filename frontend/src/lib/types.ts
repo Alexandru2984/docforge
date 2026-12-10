@@ -67,6 +67,9 @@ export interface Doc {
   error: string;
   is_favorite: boolean;
   temporary: boolean;
+  is_trashed?: boolean;
+  trashed_at: string;
+  source_job_id?: string;
   expires_at: string;
   created_at: string;
   updated_at: string;
@@ -209,4 +212,17 @@ export interface OverviewStats {
   jobs: Record<string, number>;
   activity: Array<{ day: string; documents: number; jobs: number }>;
   types: Record<string, { count: number; bytes: number }>;
+}
+
+export interface DraftSummary {
+  id: string;
+  document_id: string;
+  document_name: string;
+  name: string;
+  page_count: number;
+  version: number;
+  created_at: string;
+  updated_at: string;
+  payload_bytes: number;
+  payload?: { pages: Record<string, unknown[]> };
 }

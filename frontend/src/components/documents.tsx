@@ -153,7 +153,7 @@ export function DocumentCard({
     setBusy(true);
     try {
       await api(`/documents/${doc.id}`, { method: 'DELETE' });
-      toast.success(t('library.deleted'));
+      toast.success(t('library.trashed'));
       setDeleteOpen(false);
       onChanged();
     } catch (error) {
