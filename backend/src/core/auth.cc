@@ -207,7 +207,7 @@ std::optional<AuthContext> Auth::authenticate(const drogon::HttpRequestPtr &req,
     if (!token.empty())
     {
         auto rows = db_.query(
-            "SELECT t.id AS token_id, t.scopes::text AS scopes, "
+            "SELECT t.id AS token_id, to_json(t.scopes)::text AS scopes, "
             "u.id, u.email, u.display_name, u.role, u.status, u.email_verified, "
             "u.totp_enabled, u.storage_quota_bytes "
             "FROM api_tokens t JOIN users u ON u.id=t.user_id "

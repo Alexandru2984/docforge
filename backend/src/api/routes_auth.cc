@@ -524,7 +524,7 @@ void register_auth_routes(AppState &state)
               if (req->method() == drogon::Get)
               {
                   auto rows = state.db.query(
-                      "SELECT id::text AS id, name, prefix, scopes::text AS scopes, "
+                      "SELECT id::text AS id, name, prefix, to_json(scopes)::text AS scopes, "
                       "to_char(created_at AT TIME ZONE 'UTC',"
                       "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at, "
                       "COALESCE(to_char(last_used_at AT TIME ZONE 'UTC',"

@@ -17,7 +17,7 @@ constexpr const char *kColumns =
     "size_bytes, sha256, storage_key, kind, COALESCE(parent_id::text,'') AS "
     "parent_id, page_count, status, COALESCE(error,'') AS error, "
     "analysis::text AS analysis_json, COALESCE(thumb_key,'') AS thumb_key, "
-    "is_favorite, tags::text AS tags_json, temporary, "
+    "is_favorite, to_json(tags)::text AS tags_json, temporary, "
     "COALESCE(to_char(expires_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'') AS expires_at, "
     "to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at, "
     "to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS updated_at";
