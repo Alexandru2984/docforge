@@ -27,7 +27,7 @@ jobs:
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev libgtest-dev
       - name: Build pinned Drogon
         run: |
-          git clone --depth 1 --branch v1.9.11 https://github.com/drogonframework/drogon.git /tmp/drogon
+          git clone --depth 1 --branch v1.9.11 --recurse-submodules --shallow-submodules https://github.com/drogonframework/drogon.git /tmp/drogon
           cmake -S /tmp/drogon -B /tmp/drogon/build -G Ninja             -DCMAKE_BUILD_TYPE=Release             -DBUILD_POSTGRESQL=ON -DBUILD_MYSQL=OFF -DBUILD_SQLITE=OFF             -DBUILD_REDIS=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF             -DBUILD_CTL=OFF
           cmake --build /tmp/drogon/build -j2
           sudo cmake --install /tmp/drogon/build
