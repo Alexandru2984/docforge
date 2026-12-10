@@ -1,0 +1,203 @@
+#!/usr/bin/env python3
+"""Read PDF structure and metadata without modifying the document.
+
+Usage: pdfinspect.py <input.pdf>
+Writes a JSON object to stdout. Designed to run as an isolated subprocess.
+"""
+import json
+import sys
+
+import pikepdf
+
+MAX_FIELDS = 500
+
+
+def pdf_string(value):
+    try:
+        text = str(value)
+    except Exception:
+        return ""
+    # Signature dictionaries contain raw CMS bytes in /Contents. Form field
+    # values must never include binary payloads.
+    text = "".join(
+        ch for ch in text if ch in "\n\r\t" or ord(ch) >= 0x20
+    )
+    return text[:4000]
+
+
+def field_type(field):
+    obj = field
+    seen = 0
+    while seen < 8:
+        if "/FT" in obj:
+            return str(obj["/FT"])
+        parent = obj.get("/Parent")
+        if parent is None:
+            break
+        obj = parent
+        seen += 1
+    return ""
+
+
+def collect_fields(fields, out, depth=0):
+    if depth > 12 or len(out) >= MAX_FIELDS:
+        return
+    for field in fields:
+        try:
+            name = pdf_string(field.get("/T", ""))
+            ft = field_type(field)
+            value = field.get("/V")
+            if ft == "/Btn":
+                kind = "button"
+            elif ft == "/Tx":
+                kind = "text"
+            elif ft == "/Ch":
+                kind = "choice"
+            elif ft == "/Sig":
+                kind = "signature"
+            else:
+                kind = "unknown"
+            if ft:
+                out.append(
+                    {
+                        "name": name,
+                        "type": kind,
+                        "value": ""
+                        if kind == "signature" or value is None
+                        else pdf_string(value),
+                        "read_only": bool(field.get("/Ff", 0) & 1),
+                    }
+                )
+            kids = field.get("/Kids")
+            if kids is not None:
+                collect_fields(kids, out, depth + 1)
+        except Exception:
+            continue
+
+
+def collect_signatures(fields, out, depth=0):
+    if depth > 12:
+        return
+    for field in fields:
+        try:
+            ft = field_type(field)
+            if ft == "/Sig":
+                value = field.get("/V")
+                if value is not None:
+                    contents = value.get("/Contents")
+                    byterange = value.get("/ByteRange")
+                    size = 0
+                    try:
+                        size = len(bytes(contents)) if contents is not None else 0
+                    except Exception:
+                        size = 0
+                    out.append(
+                        {
+                            "field": pdf_string(field.get("/T", "")),
+                            "subfilter": pdf_string(value.get("/SubFilter", "")),
+                            "has_byterange": byterange is not None,
+                            "contents_bytes": size,
+                            "signing_time": pdf_string(value.get("/M", "")),
+                            "reason": pdf_string(value.get("/Reason", "")),
+                            "location": pdf_string(value.get("/Location", "")),
+                        }
+                    )
+            kids = field.get("/Kids")
+            if kids is not None:
+                collect_signatures(kids, out, depth + 1)
+        except Exception:
+            continue
+
+
+def main():
+    if len(sys.argv) != 2:
+        print(json.dumps({"error": "usage"}))
+        return 2
+    path = sys.argv[1]
+    result = {
+        "encrypted": False,
+        "page_count": 0,
+        "pages": [],
+        "metadata": {},
+        "has_xmp": False,
+        "attachments": [],
+        "form_fields": [],
+        "signatures": [],
+        "has_javascript": False,
+        "annotation_count": 0,
+        "linearized": False,
+        "pdf_version": "",
+    }
+    try:
+        with pikepdf.open(path) as pdf:
+            result["encrypted"] = bool(pdf.is_encrypted)
+            result["page_count"] = len(pdf.pages)
+            result["pdf_version"] = str(pdf.pdf_version)
+            for page in pdf.pages:
+                try:
+                    box = page.mediabox
+                    width = float(box[2]) - float(box[0])
+                    height = float(box[3]) - float(box[1])
+                    rotation = int(page.obj.get("/Rotate", 0)) % 360
+                    result["pages"].append(
+                        {
+                            "width": round(width, 2),
+                            "height": round(height, 2),
+                            "rotation": rotation,
+                        }
+                    )
+                except Exception:
+                    result["pages"].append({"width": 0, "height": 0, "rotation": 0})
+            try:
+                for key, value in pdf.docinfo.items():
+                    result["metadata"][str(key).lstrip("/")] = pdf_string(value)
+            except Exception:
+                pass
+            try:
+                result["has_xmp"] = "/Metadata" in pdf.Root
+            except Exception:
+                pass
+            try:
+                names = pdf.Root.get("/Names")
+                if names is not None:
+                    embedded = names.get("/EmbeddedFiles")
+                    if embedded is not None:
+                        result["attachments"].append("embedded-files-present")
+                if names is not None and names.get("/JavaScript") is not None:
+                    result["has_javascript"] = True
+            except Exception:
+                pass
+            try:
+                if "/OpenAction" in pdf.Root or "/AA" in pdf.Root:
+                    result["has_javascript"] = True
+            except Exception:
+                pass
+            try:
+                acro = pdf.Root.get("/AcroForm")
+                if acro is not None and acro.get("/Fields") is not None:
+                    collect_fields(acro["/Fields"], result["form_fields"])
+                    collect_signatures(acro["/Fields"], result["signatures"])
+            except Exception:
+                pass
+            try:
+                result["annotation_count"] = sum(
+                    len(page.obj.get("/Annots", [])) for page in pdf.pages
+                )
+            except Exception:
+                pass
+            try:
+                result["linearized"] = "/Linearized" in pdf.Root
+            except Exception:
+                pass
+    except pikepdf.PasswordError:
+        result["encrypted"] = True
+        result["error"] = "password_required"
+    except Exception as exc:
+        result["error"] = "invalid_pdf"
+        result["detail"] = str(exc)[:200]
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

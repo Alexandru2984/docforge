@@ -1,0 +1,38 @@
+# build
+build/
+build-*/
+cmake-build-*/
+CMakeCache.txt
+CMakeFiles/
+compile_commands.json
+*.o
+*.a
+*.so
+
+# frontend
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# runtime / secrets
+.env
+.env.*
+!.env.example
+deploy/docforge.env
+*.pem
+*.key
+*.p12
+*.pfx
+
+# temp
+tmp/
+*.tmp
+*.log
+.DS_Store
+
+# local tooling
+.vscode/
+.idea/
+__pycache__/
+*.pyc

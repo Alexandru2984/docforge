@@ -1,0 +1,106 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <json/json.h>
+
+#include "core/db.h"
+#include "core/settings.h"
+#include "core/storage.h"
+
+namespace df {
+
+struct Document
+{
+    std::string id;
+    std::string owner_id;
+    std::string folder_id;
+    std::string name;
+    std::string mime;
+    long long size_bytes{0};
+    std::string sha256;
+    std::string storage_key;
+    std::string kind{"original"};
+    std::string parent_id;
+    int page_count{0};
+    std::string status{"processing"};
+    std::string error;
+    std::string analysis_json{"{}"};
+    std::string thumb_key;
+    bool is_favorite{false};
+    std::string tags_json{"[]"};
+    bool temporary{false};
+    std::string expires_at;
+    std::string created_at;
+    std::string updated_at;
+};
+
+struct DocumentList
+{
+    std::vector<Document> items;
+    long long total{0};
+};
+
+class Documents
+{
+  public:
+    Documents(Db &db, Storage &storage, Settings &settings);
+
+    Document create_from_upload(const std::string &owner_id,
+                                const std::string &temp_path,
+                                const std::string &original_name,
+                                bool temporary,
+                                const std::string &parent_id = {},
+                                const std::string &kind = "original");
+
+    Document create_output(const std::string &owner_id,
+                           const std::string &temp_path,
+                           const std::string &name, const std::string &mime,
+                           const std::string &parent_id, bool temporary);
+
+    Document get(const std::string &owner_id, const std::string &id) const;
+    Document get_any(const std::string &id) const;
+    DocumentList list(const std::string &owner_id, const std::string &query,
+                      const std::string &folder, const std::string &tag,
+                      bool favorite, const std::string &sort, int limit,
+                      int offset,
+                      const std::string &status = {}) const;
+
+    void update_metadata(const std::string &owner_id, const std::string &id,
+                         const std::optional<std::string> &name,
+                         const std::optional<std::string> &folder_id,
+                         std::optional<bool> favorite,
+                         const std::optional<Json::Value> &tags);
+
+    void set_analysis(const std::string &id, const std::string &analysis_json,
+                      int page_count, const std::string &thumb_key,
+                      const std::string &status, const std::string &error);
+    void mark_error(const std::string &id, const std::string &message);
+
+    void remove(const std::string &owner_id, const std::string &id);
+    void cleanup_expired(int limit = 200);
+
+    long long usage(const std::string &owner_id) const;
+    long long count(const std::string &owner_id) const;
+
+    Json::Value to_json(const Document &doc, bool include_analysis = true) const;
+    static std::vector<std::string> normalize_tags(const Json::Value &tags);
+
+  private:
+    Document insert_checked(const std::string &owner_id,
+                            const std::string &temp_path,
+                            const std::string &name, const std::string &mime,
+                            const std::string &parent_id, bool temporary,
+                            const std::string &kind, bool validate_upload);
+    void remove_row_and_files(const Document &doc);
+    std::string unique_name(const std::string &owner_id,
+                            const std::string &name) const;
+
+    Db &db_;
+    Storage &storage_;
+    Settings &settings_;
+};
+
+}  // namespace df
