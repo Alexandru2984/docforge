@@ -10,6 +10,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Circle,
+  Copy,
   Highlighter,
   ImagePlus,
   Minus,
@@ -508,6 +509,17 @@ export function EditorPage() {
     setSelectedId(null);
   }, [pages, pageNumber, pageObjects, selectedId, commit]);
 
+  const duplicateSelected = useCallback(() => {
+    if (!selected) return;
+    const copy: EditorObject = {
+      ...structuredClone(selected),
+      id: uid(),
+      x: clamp(selected.x + 0.025, 0, Math.max(0, 1 - selected.w)),
+      y: clamp(selected.y + 0.025, 0, Math.max(0, 1 - selected.h)),
+    };
+    addObject(copy);
+  }, [selected, addObject]);
+
   const undo = () => {
     if (history.length === 0) return;
     const previous = history[history.length - 1];
@@ -535,11 +547,33 @@ export function EditorPage() {
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
+      } else if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === 'd'
+      ) {
+        event.preventDefault();
+        duplicateSelected();
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         if (selectedId) {
           event.preventDefault();
           deleteSelected();
         }
+      } else if (
+        selected &&
+        ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
+      ) {
+        event.preventDefault();
+        const amount = event.shiftKey ? 0.02 : 0.005;
+        const dx = event.key === 'ArrowLeft' ? -amount : event.key === 'ArrowRight' ? amount : 0;
+        const dy = event.key === 'ArrowUp' ? -amount : event.key === 'ArrowDown' ? amount : 0;
+        updateObject(
+          {
+            ...selected,
+            x: clamp(selected.x + dx, 0, Math.max(0, 1 - selected.w)),
+            y: clamp(selected.y + dy, 0, Math.max(0, 1 - selected.h)),
+          },
+          true,
+        );
       } else if (event.key === 'Escape') {
         setSelectedId(null);
         setTool('select');
@@ -1271,10 +1305,16 @@ export function EditorPage() {
                   />
                 </Field>
               </div>
-              <Button variant="danger" size="sm" className="w-full" onClick={deleteSelected}>
-                <Trash2 className="size-3.5" />
-                {t('editor.delete')}
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" onClick={duplicateSelected}>
+                  <Copy className="size-3.5" />
+                  {t('editor.duplicate')}
+                </Button>
+                <Button variant="danger" size="sm" onClick={deleteSelected}>
+                  <Trash2 className="size-3.5" />
+                  {t('editor.delete')}
+                </Button>
+              </div>
             </div>
           )}
           <div className="mt-4 border-t border-line pt-3 text-[10px] leading-relaxed text-muted">

@@ -46,6 +46,7 @@ document access goes through authenticated API endpoints.
 - [x] Phase 12: benchmarks on synthetic fixtures.
 - [x] Phase 13: CI, SEO, documentation.
 - [x] Phase 14: production deployment, smoke tests, final report.
+- [x] Phase 15: advanced imposition/crop/attachments, duplicate, dashboard analytics, UX polish.
 
 ## Resource limits (defaults, DB-configurable)
 

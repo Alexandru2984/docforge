@@ -722,6 +722,20 @@ export function ToolRunnerPage() {
         params.allow_print = Boolean(options.allow_print ?? true);
         params.allow_copy = Boolean(options.allow_copy ?? false);
       }
+      if (tool.kind === 'nup' || tool.kind === 'booklet') {
+        params.page_size = options.page_size ?? 'a4';
+        params.landscape = Boolean(options.landscape ?? true);
+        params.margin_mm = Number(options.margin_mm ?? 8);
+        params.gap_mm = Number(options.gap_mm ?? 6);
+        if (tool.kind === 'nup') {
+          params.cols = Number(options.cols ?? 2);
+          params.rows = Number(options.rows ?? 2);
+        }
+      }
+      if (tool.kind === 'crop_pages') {
+        params.margin_mm = Number(options.margin_mm ?? 10);
+        params.pages = options.pages ?? '1-z';
+      }
       if (tool.kind === 'merge' && options.name) params.name = options.name;
       if (tool.kind === 'pdf_to_text') {
         params.confirm_signatures = confirmSignatures;
@@ -1095,6 +1109,104 @@ export function ToolRunnerPage() {
                     </Field>
                   </div>
                 </>
+              )}
+              {(tool.kind === 'nup' || tool.kind === 'booklet') && (
+                <>
+                  {tool.kind === 'nup' && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label={t('tool.columns')}>
+                        <Select
+                          value={String(options.cols ?? 2)}
+                          onChange={(event) =>
+                            setOptions({ ...options, cols: Number(event.target.value) })
+                          }
+                        >
+                          {[1, 2, 3, 4].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </Select>
+                      </Field>
+                      <Field label={t('tool.rows')}>
+                        <Select
+                          value={String(options.rows ?? 2)}
+                          onChange={(event) =>
+                            setOptions({ ...options, rows: Number(event.target.value) })
+                          }
+                        >
+                          {[1, 2, 3, 4].map((value) => (
+                            <option key={value} value={value}>{value}</option>
+                          ))}
+                        </Select>
+                      </Field>
+                    </div>
+                  )}
+                  <Field label={t('tool.pageSize')}>
+                    <Select
+                      value={String(options.page_size ?? 'a4')}
+                      onChange={(event) => setOptions({ ...options, page_size: event.target.value })}
+                    >
+                      <option value="a4">A4</option>
+                      <option value="letter">Letter</option>
+                      <option value="auto">{t('tool.auto')}</option>
+                    </Select>
+                  </Field>
+                  <Checkbox
+                    checked={Boolean(options.landscape ?? true)}
+                    onChange={(checked) => setOptions({ ...options, landscape: checked })}
+                    label={t('tool.landscape')}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t('tool.margin')}>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={40}
+                        value={Number(options.margin_mm ?? 8)}
+                        onChange={(event) =>
+                          setOptions({ ...options, margin_mm: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                    <Field label={t('tool.gap')}>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={40}
+                        value={Number(options.gap_mm ?? 6)}
+                        onChange={(event) =>
+                          setOptions({ ...options, gap_mm: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Alert tone="info">
+                    {tool.kind === 'booklet' ? t('tool.bookletHint') : t('tool.nupHint')}
+                  </Alert>
+                </>
+              )}
+              {tool.kind === 'crop_pages' && (
+                <>
+                  <Field label={t('tool.cropMargin')}>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={Number(options.margin_mm ?? 10)}
+                      onChange={(event) =>
+                        setOptions({ ...options, margin_mm: Number(event.target.value) })
+                      }
+                    />
+                  </Field>
+                  <Field label={t('tool.cropPages')} hint={t('tool.pagesHint')}>
+                    <Input
+                      value={String(options.pages ?? '1-z')}
+                      onChange={(event) => setOptions({ ...options, pages: event.target.value })}
+                    />
+                  </Field>
+                </>
+              )}
+              {tool.kind === 'extract_attachments' && (
+                <Alert tone="info">{t('tool.extract_attachmentsDesc')}</Alert>
               )}
               {tool.kind === 'watermark' && (
                 <>

@@ -61,6 +61,11 @@ Result: **7/7 passed** in ~39 s:
 | Split each page / ranges | passed |
 | Extract, remove, reorder, reverse, rotate | passed |
 | Insert blank, odd/even separation | passed |
+| N-up (2×2 A4 landscape) | passed, 4 pages → 1 sheet |
+| Saddle-stitch booklet | passed, 4 pages → 2 sides |
+| Margin cropping | passed, CropBox reduced |
+| Attachment extraction | passed (1 embedded file) |
+| Document duplication | passed, copied bytes/metadata |
 | Compression balanced/custom/target | passed (targets best-effort) |
 | Images → PDF, PDF → images, PDF → text | passed |
 | Office (DOCX) → PDF | passed via LibreOffice |
@@ -73,6 +78,7 @@ Result: **7/7 passed** in ~39 s:
 | Blank-page removal | passed |
 | Form inspection/filling | passed via pikepdf |
 | Compare text diff | passed |
+| Dashboard 14-day analytics and format breakdown | passed via authenticated UI |
 | Signature detection + warning + confirmed transform | passed with self-signed fixture |
 | Password-protected PDF viewer | passed through PDF.js password dialog |
 | TOTP setup/enable/login/disable | passed |

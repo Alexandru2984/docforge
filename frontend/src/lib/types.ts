@@ -201,3 +201,12 @@ export interface AdminUser {
   created_at: string;
   last_login_at: string;
 }
+
+export interface OverviewStats {
+  document_count: number;
+  storage_used: number;
+  storage_quota: number;
+  jobs: Record<string, number>;
+  activity: Array<{ day: string; documents: number; jobs: number }>;
+  types: Record<string, { count: number; bytes: number }>;
+}

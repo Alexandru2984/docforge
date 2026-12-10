@@ -4,6 +4,7 @@ import {
   FilePlus2,
   FolderPlus,
   Grid2X2,
+  Pencil,
   List,
   RefreshCw,
   Search,
@@ -18,6 +19,7 @@ import { useAuth } from '@/lib/auth';
 import { usePageMeta } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
+import { errorMessage } from '@/lib/i18n';
 import type { Capabilities, Doc, DocumentListResponse, Folder } from '@/lib/types';
 import {
   Button,
@@ -58,6 +60,8 @@ export function LibraryPage() {
   const [dragActive, setDragActive] = useState(false);
   const [folderDialog, setFolderDialog] = useState(false);
   const [folderName, setFolderName] = useState('');
+  const [folderEdit, setFolderEdit] = useState<{ id: string; name: string } | null>(null);
+  const [folderDelete, setFolderDelete] = useState<Folder | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   usePageMeta({ title: 'Library — DocForge', noindex: true });
@@ -232,21 +236,50 @@ export function LibraryPage() {
               {t('library.folders')}
             </p>
             {folderList.slice(1).map((item) => (
-              <button
+              <div
                 key={item.id}
-                type="button"
-                onClick={() => {
-                  setFolder(item.id);
-                  setFavorite(false);
-                }}
                 className={cn(
-                  'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm',
+                  'group flex items-center gap-1 rounded-lg px-1 text-sm',
                   folder === item.id ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
                 )}
               >
-                <span className="min-w-0 truncate">{item.name}</span>
-                <span className="shrink-0 text-xs">{item.count}</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFolder(item.id);
+                    setFavorite(false);
+                  }}
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-2 text-left"
+                >
+                  <span className="min-w-0 truncate">{item.name}</span>
+                  <span className="shrink-0 text-xs">{item.count}</span>
+                </button>
+                <div className="hidden shrink-0 items-center group-hover:flex focus-within:flex">
+                  <button
+                    type="button"
+                    className="rounded p-1 hover:bg-surface hover:text-ink"
+                    aria-label={t('library.renameFolder')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setFolderEdit({ id: item.id, name: item.name });
+                    }}
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded p-1 hover:bg-surface hover:text-danger"
+                    aria-label={t('library.deleteFolder')}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      const found = folders.find((entry) => entry.id === item.id);
+                      if (found) setFolderDelete(found);
+                    }}
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </div>
+              </div>
             ))}
             {folderList.length === 1 && (
               <p className="px-3 py-2 text-xs text-muted">{t('library.noFolder')}</p>
@@ -500,6 +533,87 @@ export function LibraryPage() {
             maxLength={64}
           />
         </Field>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(folderEdit)}
+        onClose={() => setFolderEdit(null)}
+        title={t('library.renameFolder')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setFolderEdit(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => {
+                if (!folderEdit) return;
+                void api(`/folders/${folderEdit.id}`, {
+                  method: 'PATCH',
+                  json: { name: folderEdit.name },
+                })
+                  .then(() => {
+                    toast.success(t('library.folderRenamed'));
+                    setFolderEdit(null);
+                    void loadFolders();
+                  })
+                  .catch((reason) =>
+                    toast.error(t('common.error'), errorMessage(t, reason)),
+                  );
+              }}
+              disabled={!folderEdit?.name.trim()}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t('library.folderName')}>
+          <Input
+            value={folderEdit?.name ?? ''}
+            onChange={(event) =>
+              setFolderEdit((current) =>
+                current ? { ...current, name: event.target.value } : current,
+              )
+            }
+            autoFocus
+            maxLength={64}
+          />
+        </Field>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(folderDelete)}
+        onClose={() => setFolderDelete(null)}
+        title={t('library.deleteFolder')}
+        description={t('library.deleteFolderBody')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setFolderDelete(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              onClick={() => {
+                if (!folderDelete) return;
+                void api(`/folders/${folderDelete.id}`, { method: 'DELETE' })
+                  .then(() => {
+                    toast.success(t('library.folderDeleted'));
+                    if (folder === folderDelete.id) setFolder('all');
+                    setFolderDelete(null);
+                    void loadFolders();
+                    void load(true);
+                  })
+                  .catch((reason) =>
+                    toast.error(t('common.error'), errorMessage(t, reason)),
+                  );
+              }}
+            >
+              {t('common.delete')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">{folderDelete?.name}</p>
       </Dialog>
 
       <Dialog

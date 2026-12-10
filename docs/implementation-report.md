@@ -23,7 +23,8 @@ React/TypeScript SPA with PDF.js, a durable job system and production deployment
   ink, visual signatures, selection/move/resize, layers, properties, undo/redo,
   keyboard shortcuts and real PDF export.
 - Page operations: merge, split by page/chunk/range, extract, remove, reorder,
-  reverse, rotate, odd/even, insert blank pages.
+  reverse, rotate, odd/even, insert blank pages, N-up imposition, saddle-stitch
+  booklets, margin cropping.
 - Compression: lossless, balanced, high, custom DPI/quality, per-file target and
   combined multi-file target, with honest `target_met` reporting.
 - Conversion: images→PDF, PDF→PNG/JPEG, PDF→text, office/text→PDF through
@@ -33,8 +34,10 @@ React/TypeScript SPA with PDF.js, a durable job system and production deployment
 - Security/privacy: metadata inspection/edit/removal, sanitization, AES-256
   encryption/decryption, area redaction with post-export term verification,
   signature detection and mandatory confirmation before transformations.
-- Forms and analysis: AcroForm inspection/filling, blank-page detection/removal,
-  document comparison, side-by-side synchronized viewer.
+- Forms and analysis: AcroForm inspection/filling, metadata/font inspection,
+  embedded attachment extraction, blank-page detection/removal, document
+  comparison, side-by-side synchronized viewer, document duplication, 14-day
+  dashboard activity and format analytics.
 - Jobs: PostgreSQL queue, progress, cancellation, worker-loss recovery, timeouts,
   per-user limits, ZIP bundles, expiry.
 - Administration: users, invitations, reset links, job control, limits, features,

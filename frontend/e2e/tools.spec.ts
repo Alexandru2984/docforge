@@ -121,3 +121,34 @@ test.describe('DocForge tool workflows', () => {
     }
   });
 });
+
+test.describe('DocForge advanced imposition', () => {
+  test.skip(!email || !password, 'credentials not configured');
+
+  test('N-up through the tool UI', async ({ page }) => {
+    const request = page.context().request;
+    await login(page);
+    const me = await (await request.get('/api/v1/auth/me')).json();
+    const csrf = me.csrf_token as string;
+    const docId = await upload(request, csrf, 'sample.pdf', `nup-${Date.now()}.pdf`);
+    await waitReady(page, request, docId);
+
+    await page.goto(`/app/tools/nup?doc=${docId}`);
+    await page.getByRole('button', { name: /Run tool|Rulează instrumentul/i }).click();
+    await page.waitForURL(/\/app\/jobs\/[0-9a-f-]+/);
+    const jobId = page.url().split('/').pop()!;
+    const job = await waitJob(page, request, jobId);
+    expect(job.status).toBe('succeeded');
+    const result = job.result as Record<string, unknown>;
+    expect(result.output_pages).toBe(1);
+    const outputs = (job.output_ids as string[]) ?? [];
+    expect(outputs.length).toBe(1);
+    const download = await request.get(`/api/v1/jobs/${jobId}/download`);
+    expect(download.ok()).toBeTruthy();
+    for (const id of [docId, ...outputs]) {
+      await request.delete(`/api/v1/documents/${id}`, {
+        headers: { 'X-CSRF-Token': csrf },
+      });
+    }
+  });
+});

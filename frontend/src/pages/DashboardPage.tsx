@@ -14,7 +14,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { usePageMeta } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
-import type { Doc, DocumentListResponse, Job, JobListResponse } from '@/lib/types';
+import type { Doc, DocumentListResponse, Job, JobListResponse, OverviewStats } from '@/lib/types';
 import { popularTools, toolByKind } from '@/lib/tools';
 import { Badge, ButtonLink, Card, Progress } from '@/components/ui';
 import { DocumentStatus, DocumentThumb } from '@/components/documents';
@@ -25,6 +25,7 @@ export function DashboardPage() {
   const { user, storageUsed, documentCount, refresh } = useAuth();
   const [documents, setDocuments] = useState<Doc[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
+  const [stats, setStats] = useState<OverviewStats | null>(null);
   usePageMeta({ title: 'Overview — DocForge', noindex: true });
 
   const load = () => {
@@ -33,6 +34,9 @@ export function DashboardPage() {
       .catch(() => undefined);
     void api<JobListResponse>('/jobs?limit=5')
       .then((response) => setJobs(response.jobs))
+      .catch(() => undefined);
+    void api<OverviewStats>('/stats/overview')
+      .then(setStats)
       .catch(() => undefined);
     void refresh();
   };
@@ -50,8 +54,10 @@ export function DashboardPage() {
   }, [jobs]);
 
   const activeJobs = jobs.filter((job) => ['queued', 'running'].includes(job.status));
-  const quota = user?.storage_quota_bytes ?? 1;
-  const usedPercent = Math.min(100, (storageUsed / quota) * 100);
+  const quota = stats?.storage_quota ?? user?.storage_quota_bytes ?? 1;
+  const effectiveStorage = stats?.storage_used ?? storageUsed;
+  const effectiveDocuments = stats?.document_count ?? documentCount;
+  const usedPercent = Math.min(100, (effectiveStorage / quota) * 100);
 
   return (
     <div className="space-y-6">
@@ -80,16 +86,16 @@ export function DashboardPage() {
         <Metric
           icon={<FileText className="size-4" />}
           label={t('app.metricsDocuments')}
-          value={String(documentCount)}
+          value={String(effectiveDocuments)}
           hint={t('library.allFiles')}
           href="/app/library"
         />
         <Metric
           icon={<HardDrive className="size-4" />}
           label={t('app.metricsStorage')}
-          value={formatBytes(storageUsed, language)}
+          value={formatBytes(effectiveStorage, language)}
           hint={t('settings.usedOf', {
-            used: formatBytes(storageUsed, language),
+            used: formatBytes(effectiveStorage, language),
             quota: formatBytes(quota, language),
           })}
           href="/app/settings"
@@ -188,6 +194,11 @@ export function DashboardPage() {
         </Card>
       </div>
 
+      <div className="grid gap-5 lg:grid-cols-[1.35fr_0.65fr]">
+        <ActivityChart stats={stats} />
+        <FormatBreakdown stats={stats} />
+      </div>
+
       <Card className="p-4 sm:p-5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-serif text-lg font-semibold">{t('app.recentDocuments')}</h2>
@@ -230,6 +241,158 @@ export function DashboardPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+function ActivityChart({ stats }: { stats: OverviewStats | null }) {
+  const { t, language } = useI18n();
+  const activity = stats?.activity ?? [];
+  const max = Math.max(
+    1,
+    ...activity.map((entry) => Math.max(entry.documents, entry.jobs)),
+  );
+  const width = 620;
+  const height = 170;
+  const chartHeight = 112;
+  const step = activity.length > 0 ? width / activity.length : width;
+  const barWidth = Math.min(18, step * 0.28);
+  const hasActivity = activity.some((entry) => entry.documents + entry.jobs > 0);
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-serif text-lg font-semibold">{t('app.activity')}</h2>
+        <div className="flex items-center gap-3 text-[10px] text-muted">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-accent" />
+            {t('app.documentsAdded')}
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2 rounded-full bg-warn" />
+            {t('app.jobsStarted')}
+          </span>
+        </div>
+      </div>
+      {!hasActivity ? (
+        <p className="mt-8 text-sm text-muted">{t('app.noActivity')}</p>
+      ) : (
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="mt-4 w-full"
+          role="img"
+          aria-label={t('app.activity')}
+        >
+          {[0.25, 0.5, 0.75, 1].map((fraction) => (
+            <line
+              key={fraction}
+              x1={0}
+              x2={width}
+              y1={chartHeight * fraction + 12}
+              y2={chartHeight * fraction + 12}
+              stroke="var(--line)"
+              strokeDasharray="2 4"
+            />
+          ))}
+          {activity.map((entry, index) => {
+            const x = index * step + step / 2;
+            const docsHeight = (entry.documents / max) * chartHeight;
+            const jobsHeight = (entry.jobs / max) * chartHeight;
+            return (
+              <g key={entry.day}>
+                <rect
+                  x={x - barWidth - 2}
+                  y={chartHeight - docsHeight + 12}
+                  width={barWidth}
+                  height={docsHeight}
+                  rx={3}
+                  fill="var(--accent)"
+                  opacity={0.85}
+                />
+                <rect
+                  x={x + 2}
+                  y={chartHeight - jobsHeight + 12}
+                  width={barWidth}
+                  height={jobsHeight}
+                  rx={3}
+                  fill="var(--warn)"
+                  opacity={0.7}
+                />
+                {index % 2 === 0 && (
+                  <text
+                    x={x}
+                    y={height - 8}
+                    textAnchor="middle"
+                    fill="var(--muted)"
+                    fontSize="9"
+                  >
+                    {new Intl.DateTimeFormat(
+                      language === 'ro' ? 'ro-RO' : 'en-GB',
+                      { day: '2-digit', month: 'short' },
+                    ).format(new Date(`${entry.day}T00:00:00Z`))}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      )}
+    </Card>
+  );
+}
+
+function FormatBreakdown({ stats }: { stats: OverviewStats | null }) {
+  const { t, language } = useI18n();
+  const types = [
+    { key: 'pdf', label: t('app.pdf'), color: 'var(--accent)' },
+    { key: 'image', label: t('app.images'), color: '#b45309' },
+    { key: 'office', label: t('app.office'), color: '#6366f1' },
+    { key: 'text', label: t('app.text'), color: '#64748b' },
+  ];
+  const totalBytes = Math.max(
+    1,
+    types.reduce((total, type) => total + (stats?.types?.[type.key]?.bytes ?? 0), 0),
+  );
+  const totalCount = types.reduce(
+    (total, type) => total + (stats?.types?.[type.key]?.count ?? 0),
+    0,
+  );
+  return (
+    <Card className="p-4 sm:p-5">
+      <h2 className="font-serif text-lg font-semibold">{t('app.byType')}</h2>
+      {totalCount === 0 ? (
+        <p className="mt-8 text-sm text-muted">{t('app.noRecent')}</p>
+      ) : (
+        <>
+          <div className="mt-4 flex h-3 overflow-hidden rounded-full bg-surface-2">
+            {types.map((type) => {
+              const bytes = stats?.types?.[type.key]?.bytes ?? 0;
+              return bytes > 0 ? (
+                <span
+                  key={type.key}
+                  style={{ width: `${(bytes / totalBytes) * 100}%`, background: type.color }}
+                  title={`${type.label}: ${formatBytes(bytes, language)}`}
+                />
+              ) : null;
+            })}
+          </div>
+          <ul className="mt-4 space-y-2">
+            {types.map((type) => {
+              const count = stats?.types?.[type.key]?.count ?? 0;
+              const bytes = stats?.types?.[type.key]?.bytes ?? 0;
+              return (
+                <li key={type.key} className="flex items-center gap-2 text-xs">
+                  <span className="size-2 rounded-full" style={{ background: type.color }} />
+                  <span className="flex-1">{type.label}</span>
+                  <span className="text-muted">{count}</span>
+                  <span className="w-20 text-right text-muted">
+                    {formatBytes(bytes, language)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Card>
   );
 }
 

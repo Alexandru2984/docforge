@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Download,
+  Copy,
   FileImage,
   FileSpreadsheet,
   FileText,
@@ -20,6 +21,7 @@ import {
 import { api, downloadDocument, uploadDocuments } from '@/lib/api';
 import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
+import { errorMessage } from '@/lib/i18n';
 import type { Doc, Folder } from '@/lib/types';
 import { cn, formatBytes, formatDate } from '@/lib/utils';
 import {
@@ -275,6 +277,22 @@ export function DocumentCard({
                     }}
                   >
                     {t('common.download')}
+                  </MenuItem>
+                  <MenuItem
+                    icon={<Copy className="size-4" />}
+                    onClick={() => {
+                      close();
+                      void api(`/documents/${doc.id}/duplicate`, { method: 'POST' })
+                        .then(() => {
+                          toast.success(t('library.duplicated'));
+                          onChanged();
+                        })
+                        .catch((reason) =>
+                          toast.error(t('common.error'), errorMessage(t, reason)),
+                        );
+                    }}
+                  >
+                    {t('library.duplicate')}
                   </MenuItem>
                   <MenuItem
                     icon={<Info className="size-4" />}

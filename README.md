@@ -25,12 +25,12 @@ only for account messages, if configured.
 | Documents | Drag-and-drop upload, private library, previews, search, sorting, folders, favorites, tags, quotas, temporary processing, downloads |
 | Viewer | PDF.js rendering, lazy multi-page rendering, thumbnails, outline, text layer, selection, search with highlights, links, zoom, fit width/page, rotation, fullscreen, continuous/single page, password-protected PDFs |
 | Editor | Text, images, rectangles, ellipses, lines, highlights, ink, visual signatures, move/resize, properties, layers, undo/redo, keyboard shortcuts, overlay PDF export |
-| Page tools | Merge, split (each page/chunks/ranges), extract, remove, reorder, rotate, reverse, odd/even separation, insert blank pages |
+| Page tools | Merge, split (each page/chunks/ranges), extract, remove, reorder, rotate, reverse, odd/even separation, insert blank pages, N-up imposition, saddle-stitch booklets, margin cropping |
 | Compression | Lossless optimization, balanced/high/custom presets, image downsampling, JPEG quality, per-file target size, combined target for multiple files |
 | Conversion | Images to PDF, PDF to images, PDF to text, office documents to PDF (LibreOffice headless), raster exports |
 | OCR | OCRmyPDF/Tesseract, Romanian + English, searchable PDFs, deskew, auto-rotate, skip/redo/force modes |
 | Security tools | Metadata editing/removal, sanitization, AES-256 encryption/decryption, area redaction with verification, signature detection and modification warnings |
-| Forms & analysis | AcroForm field inspection/filling, metadata inspection, embedded image extraction, blank-page detection/removal, document comparison |
+| Forms & analysis | AcroForm field inspection/filling, metadata and font inspection, embedded image/attachment extraction, blank-page detection/removal, document comparison, document duplication |
 | Jobs | PostgreSQL-backed durable queue, bounded worker concurrency, progress, cancellation, retries after worker loss, timeouts, quotas, output ZIP bundles |
 | Administration | Users, invitations, jobs, limits, feature flags, storage/queue/email statistics, audit log, security events |
 | Platform | REST API with OpenAPI, scoped API tokens, EN/RO interface, light/dark/system theme, responsive layout, accessibility-oriented components |
