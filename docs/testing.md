@@ -90,8 +90,8 @@ the misleading core dump. No DocForge memory errors were reported.
 
 ### Not run in this environment
 
-- GitHub Actions until the initial push; the workflow is committed for remote
-  verification.
+- GitHub Actions on the first push (the workflow was iterated until green; see
+  [implementation-report.md](implementation-report.md) for the final run).
 - Full Playwright suite against a local CI database (the production instance was
   used with synthetic documents and cleaned up).
 - Load/stress testing against production (intentionally not performed).
