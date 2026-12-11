@@ -51,10 +51,15 @@ Default output: `/var/backups/docforge/<UTC timestamp>/` containing:
 - `database.dump` — PostgreSQL custom-format dump via owner role
 - `storage.tar` — objects and thumbnails (temporary work excluded)
 - `config.tar` — DocForge env files and project-specific service/NGINX config
-- `sha256sums`
+- `sha256sums` — checksums verified before publication
+- `manifest.json` — document count, storage/database sizes and timestamps
 
-The directory is 0700 because it contains secrets. Backups are not uploaded
-anywhere. A project-scoped systemd timer is installed:
+Backups are built in `.partial-<stamp>` and renamed to the timestamped directory
+only after archive validation and checksum verification. The script compares a
+document-count/storage-key summary before and after the dump and retries a
+bounded number of times when documents change during the copy.
+
+A project-scoped systemd timer is installed:
 
 - `docforge-backup.timer` runs daily at 03:30 with a randomized delay.
 - `docforge-backup.service` executes `scripts/backup.sh` as root with idle I/O
@@ -62,9 +67,28 @@ anywhere. A project-scoped systemd timer is installed:
 - Retention defaults to 14 days; adjust `RETENTION_DAYS` in the script
   environment if needed.
 
-Monitor disk usage and journal failures; no notification integration is installed.
+The script checks available disk space before writing (two complete copies plus
+a safety margin), uses a non-blocking lock to prevent concurrent runs, and writes
+the latest status to `/var/lib/docforge/backup-status.json` (root:docforge 0640).
+The administration overview reads this status.
 
-`BACKUP_ROOT`, `RETENTION_DAYS` and the config paths can be overridden through the
+Optional encrypted offsite backup uses the existing rclone configuration:
+
+```bash
+# /etc/docforge/backup.env
+RCLONE_CONFIG=/home/micu/.config/rclone/rclone.conf
+BACKUP_RCLONE_REMOTE=gdrive-vps-crypt:docforge
+BACKUP_RCLONE_RETENTION_DAYS=7
+```
+
+Only timestamped folders under the DocForge-scoped remote prefix are pruned.
+The remote is an encrypted rclone crypt remote; the configuration is read from
+the interactive account and is not copied into the repository. If offsite upload
+or verification fails, the local backup remains valid and the status becomes
+`local_only` (the service exits non-zero for visibility).
+
+`BACKUP_ROOT`, `RETENTION_DAYS`, `STATUS_FILE`, `BACKUP_RCLONE_REMOTE`,
+`BACKUP_RCLONE_RETENTION_DAYS` and the config paths can be overridden through the
 environment.
 
 ## Restore verification (isolated)

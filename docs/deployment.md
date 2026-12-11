@@ -269,6 +269,7 @@ Created outside the repository:
 - database `docforge`, roles `docforge_owner` and `docforge`
 - systemd units `docforge-api.service`, `docforge-worker.service`,
   `docforge-backup.service` and `docforge-backup.timer`
+- optional `/etc/docforge/backup.env` for encrypted rclone offsite backup
 - NGINX vhost, security snippet and rate-limit zone
 - Let's Encrypt certificate for `docforge.micutu.com`
 - AppArmor local qpdf/gs rules
