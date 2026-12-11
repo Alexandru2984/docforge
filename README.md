@@ -27,14 +27,16 @@ only for account messages, if configured.
 | Viewer | PDF.js rendering, lazy multi-page rendering, thumbnails, outline, text layer, selection, search with highlights, links, zoom, fit width/page, rotation, fullscreen, continuous/single page, password-protected PDFs |
 | Editor | Text, images, rectangles, ellipses, lines, highlights, ink, visual signatures, move/resize, duplicate, keyboard nudging, properties, layers, undo/redo, keyboard shortcuts, overlay PDF export and persistent drafts |
 | Page tools | Merge, split (each page/chunks/ranges), extract, remove, reorder, rotate, reverse, odd/even separation, insert blank pages, N-up imposition, saddle-stitch booklets, margin cropping, attachment extraction |
-| Page organizer | Dedicated drag-and-drop organizer (`/app/organize/{id}`) applying reorder, duplicate, delete, blank insertion, per-page rotation and crop margins in one declarative job |
-| Versions | Owner-scoped lineage of source and derived documents, quick open and comparison from the viewer |
+| Workflows | Saved, validated multi-step workflows with templates, per-step modes, execution history, cancellation and owner-scoped definitions |
+| Batch | Independent processing of up to ten documents with partial success, per-document errors, folder output and ZIP download |
+| Page organizer | Multi-source drag-and-drop organizer (`/app/organize/{id}`) with selection, undo/redo, reorder, duplicate, delete, blank insertion, per-page rotation and four-side crop margins; autosaved drafts |
+| Versions | Stable version groups, revision numbers/names/notes, operation attribution, restore-as-new-version, duplicate and comparison |
 | Public SEO | Static per-tool landing pages, canonical/Open Graph/JSON-LD metadata, generated sitemap and noindex for private routes |
 | Compression | Lossless optimization, balanced/high/custom presets, image downsampling, JPEG quality, per-file target size, combined target for multiple files |
 | Conversion | Images to PDF, PDF to images, PDF to text, office documents to PDF (LibreOffice headless), raster exports |
 | OCR | OCRmyPDF/Tesseract, Romanian + English, searchable PDFs, deskew, auto-rotate, skip/redo/force modes |
 | Security tools | Metadata editing/removal, sanitization, AES-256 encryption/decryption, area redaction with verification, signature detection and modification warnings |
-| Forms & analysis | AcroForm field inspection/filling, metadata and font inspection, embedded image/attachment extraction, blank-page detection/removal, document comparison, document duplication |
+| Forms & analysis | Hierarchical AcroForm inspection/filling with validation, embedded-font appearance generation, flattening, metadata/font inspection, native annotation inspection/removal, embedded image/attachment extraction, blank-page removal, visual/text comparison, document duplication |
 | Jobs | PostgreSQL-backed durable queue, attempt-scoped worker leases, heartbeats, progress, cancellation, retries after worker loss, source-job output attribution, timeouts, quotas, output ZIP bundles |
 | Administration | Users, invitations, jobs, limits, feature flags, storage/queue/email statistics, audit log, security events |
 | Platform | REST API with OpenAPI, scoped API tokens, EN/RO interface, light/dark/system theme, responsive layout, accessibility-oriented components |

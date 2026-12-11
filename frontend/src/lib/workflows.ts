@@ -264,8 +264,8 @@ export function workflowFields(kind: string): WorkflowField[] {
 export const workflowTemplates: WorkflowTemplate[] = [
   {
     id: 'prepare-scans',
-    nameKey: 'workflow.templatePrepScans',
-    descriptionKey: 'workflow.templatePrepScansDesc',
+    nameKey: 'workflows.templatePrepScans',
+    descriptionKey: 'workflows.templatePrepScansDesc',
     steps: [
       { kind: 'ocr', mode: 'each', params: { language: 'ron+eng', mode: 'skip', deskew: true, rotate_pages: true } },
       { kind: 'remove_blank', mode: 'each', params: {} },
@@ -274,8 +274,8 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'email',
-    nameKey: 'workflow.templateEmail',
-    descriptionKey: 'workflow.templateEmailDesc',
+    nameKey: 'workflows.templateEmail',
+    descriptionKey: 'workflows.templateEmailDesc',
     steps: [
       { kind: 'merge', mode: 'combined', params: {} },
       { kind: 'compress', mode: 'each', params: { preset: 'high', dpi: 120, quality: 70 } },
@@ -283,8 +283,8 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'merge-number',
-    nameKey: 'workflow.templateMergeNumber',
-    descriptionKey: 'workflow.templateMergeNumberDesc',
+    nameKey: 'workflows.templateMergeNumber',
+    descriptionKey: 'workflows.templateMergeNumberDesc',
     steps: [
       { kind: 'merge', mode: 'combined', params: {} },
       { kind: 'page_numbers', mode: 'each', params: { text: 'Page {n} of {total}', position: 'bottom-center', fontSize: 10, start: 1 } },
@@ -292,22 +292,22 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'compress-batch',
-    nameKey: 'workflow.templateCompressBatch',
-    descriptionKey: 'workflow.templateCompressBatchDesc',
+    nameKey: 'workflows.templateCompressBatch',
+    descriptionKey: 'workflows.templateCompressBatchDesc',
     steps: [
       { kind: 'compress', mode: 'each', params: { preset: 'balanced', dpi: 150, quality: 80 } },
     ],
   },
   {
     id: 'strip-metadata',
-    nameKey: 'workflow.templateStripMetadata',
-    descriptionKey: 'workflow.templateStripMetadataDesc',
+    nameKey: 'workflows.templateStripMetadata',
+    descriptionKey: 'workflows.templateStripMetadataDesc',
     steps: [{ kind: 'metadata_strip', mode: 'each', params: {} }],
   },
   {
     id: 'archive',
-    nameKey: 'workflow.templateArchive',
-    descriptionKey: 'workflow.templateArchiveDesc',
+    nameKey: 'workflows.templateArchive',
+    descriptionKey: 'workflows.templateArchiveDesc',
     steps: [
       { kind: 'ocr', mode: 'each', params: { language: 'ron+eng', mode: 'skip', deskew: true } },
       { kind: 'metadata_strip', mode: 'each', params: {} },
@@ -316,8 +316,8 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'print-booklet',
-    nameKey: 'workflow.templateBooklet',
-    descriptionKey: 'workflow.templateBookletDesc',
+    nameKey: 'workflows.templateBooklet',
+    descriptionKey: 'workflows.templateBookletDesc',
     steps: [
       { kind: 'merge', mode: 'combined', params: {} },
       { kind: 'booklet', mode: 'each', params: { page_size: 'a4' } },
@@ -325,8 +325,8 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'office-merge',
-    nameKey: 'workflow.templateOfficeMerge',
-    descriptionKey: 'workflow.templateOfficeMergeDesc',
+    nameKey: 'workflows.templateOfficeMerge',
+    descriptionKey: 'workflows.templateOfficeMergeDesc',
     steps: [
       { kind: 'office_to_pdf', mode: 'each', params: {} },
       { kind: 'merge', mode: 'combined', params: {} },
@@ -334,8 +334,8 @@ export const workflowTemplates: WorkflowTemplate[] = [
   },
   {
     id: 'searchable',
-    nameKey: 'workflow.templateSearchable',
-    descriptionKey: 'workflow.templateSearchableDesc',
+    nameKey: 'workflows.templateSearchable',
+    descriptionKey: 'workflows.templateSearchableDesc',
     steps: [
       { kind: 'ocr', mode: 'each', params: { language: 'ron+eng', mode: 'skip', deskew: true, rotate_pages: true } },
       { kind: 'compress', mode: 'each', params: { preset: 'balanced', dpi: 150, quality: 80 } },

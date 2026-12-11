@@ -105,7 +105,11 @@ written to job params or logs.
 | `extract_attachments` | none |
 | `compare` | none; result contains text diff and metadata |
 | `editor_export` | `overlay.pages`, `name` |
-| `fill_forms` | `values` object |
+| `fill_forms` | `values` object, keyed by the full hierarchical field name |
+| `flatten_forms` | none; renders appearances and removes form widgets |
+| `delete_annotations` | `items[] {page, index}` for non-widget native annotations |
+| `workflow` | internal job kind created by `/workflows/{id}/run` |
+| `batch` | internal job kind created by `/batch` |
 
 Coordinates for overlays and redactions are normalized 0–1 from the top-left of
 the visible page. Editor exports flatten page rotation first.
@@ -115,14 +119,50 @@ duplicates it, omitting a page deletes it, and a blank entry inserts a page.
 Rotation accepts multiples of 90 degrees; crop is a uniform margin in
 millimetres per page. The worker rebuilds the PDF from the plan in one job.
 
+## Workflows and batch processing
+
+- `GET /workflows` and `POST /workflows` manage saved, owner-scoped workflows.
+- `PATCH`/`DELETE /workflows/{id}` update or remove a definition.
+- `POST /workflows/{id}/duplicate` copies a definition.
+- `POST /workflows/validate` validates an ordered plan against selected
+  documents without executing it.
+- `POST /workflows/{id}/run` snapshots the definition and selected documents into
+  one durable `workflow` job. The job result records every step, its mode and
+  output names. A failed step names the step index and kind.
+- `GET /workflows/{id}/runs` returns execution history.
+- `GET /workflows/capabilities` lists operations allowed in workflows and batch
+  mode (including whether `each` or `combined` is supported).
+- `POST /batch` applies one `each`-capable operation independently to up to ten
+  documents. Successful items are registered even when another item fails; the
+  result contains `items`, `succeeded`, `failed` and `partial`.
+
+Workflow step parameters are validated against an explicit allowlist. Arbitrary
+commands, passwords, executable paths and unsupported job kinds are rejected.
+The plan is simulated before execution; a step with `each` applies to every
+current document and a `combined` step consumes the current set and produces one
+document. Workflow intermediates stay inside the job directory and are cleaned
+up with it.
+
 ## Versions
 
 `GET /documents/{id}/versions` returns the owner-scoped lineage for a document:
 the root source, the current document and any documents derived from the root
 through jobs or other supported operations. Each entry includes the normal
 document fields plus `is_current` and `is_root`. The endpoint never returns
-another user's documents. Version history is lineage-based; it is not yet an
-immutable snapshot/restore system.
+another user's documents. Version history is lineage-based; it is not an immutable
+snapshot/archive system. `POST /documents/{id}/versions/{version_id}/restore`
+creates a new version in the same group without overwriting later history, and
+`.../duplicate` creates an independent document. Version names and revision notes
+are editable through `PATCH /documents/{id}` with `version_name`/`version_note`.
+
+## Organizer drafts and native annotations
+
+- `GET/PUT/DELETE /documents/{id}/organizer-draft` stores the ordered page plan
+  and source document ids. Drafts are owner-scoped and validated against the
+  caller's documents.
+- Native annotations are returned in the document analysis (`annotations[]`).
+  `delete_annotations` removes selected non-widget annotations; form widgets must
+  be flattened with the form tool instead. The original file is preserved.
 
 ## Pagination and filtering
 

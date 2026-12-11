@@ -4,6 +4,45 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.4.0 — 2026-12-11
+
+### Added
+
+- Workflow Studio: owner-scoped saved workflows, templates, validation, ordered
+  each/combined steps, execution history, cancellation and bounded operation
+  budgets.
+- Independent batch processing with per-document results, partial success,
+  folder output and ZIP downloads.
+- Multi-source page organizer with selection, range selection, undo/redo,
+  per-page rotation, duplicate/delete/reverse, custom blank pages, four-side crop
+  margins and persistent server-side organizer drafts.
+- Stable document version groups with revision names/notes, operation
+  attribution, restore-as-new-version, duplicate and configurable retention.
+- Hierarchical AcroForm inspection/filling, required/read-only/choice/max-length
+  validation, embedded-font appearance generation and form flattening.
+- Native annotation inspection and deletion for non-widget annotations.
+- Page-level comparison summary, changed-page navigation, visual overlay with
+  adjustable opacity and bounded canvas release.
+- Optional encrypted rclone offsite backup with staged publication, consistency
+  retries, archive validation and administrator-visible status.
+
+### Changed
+
+- Backup script now publishes only verified backups, checks disk space, guards
+  against concurrent runs and records status in
+  `/var/lib/docforge/backup-status.json`.
+- CI applies all migrations in order instead of hard-coding the initial two.
+- Version metadata reports 1.4.0.
+
+### Known limitations
+
+- PDF/A conversion/validation remains deferred because no independent validator
+  is installed.
+- Native annotation creation/moving/property editing remains deferred; deletion
+  and inspection are implemented.
+- PDF-to-editable-DOCX and spreadsheet table extraction remain deferred.
+- Resend remains unconfigured without a DocForge-specific credential.
+
 ## 1.3.0 — 2026-12-11
 
 ### Added

@@ -171,3 +171,41 @@ DocForge is a public-facing document processor. Assets:
 
 See [SECURITY.md](../SECURITY.md). Never include real documents or secrets in a
 report.
+
+## Workflow, batch and version authorization
+
+- Workflows are owner-scoped rows; every read, update, duplicate and run checks
+  the authenticated owner.
+- Workflow definitions are snapshotted into the job. The API and worker reject
+  unsupported step kinds, unsafe parameter names, excessive step/operation counts
+  and incompatible each/combined modes. No shell commands or arbitrary paths are
+  accepted.
+- Batch and workflow jobs use the existing attempt lease, heartbeat, cancellation
+  and output-registration rules; stale attempts cannot finalize newer attempts.
+- Version lineage, restore and duplicate queries include the owner id. Restoring
+  creates a new version and never overwrites later history.
+- Organizer drafts are owner/document scoped and validated against the caller's
+  documents and page plan limits.
+
+## Form and annotation handling
+
+- Form values are validated against actual field types, read-only/required flags,
+  choice options and maximum lengths. Unknown fields are rejected rather than
+  silently ignored.
+- Appearance generation uses an embedded local font and does not fetch remote
+  fonts or resources. PDF JavaScript is never executed.
+- Flattening removes form interactivity; non-widget annotations are preserved
+  where the PDF library supports it. It is not a signature, certification or
+  redaction operation.
+- Native annotation deletion only accepts non-widget annotations and is
+  confirmed through the normal signed-document warning path.
+
+## Backup confidentiality
+
+- Local backups remain 0700 and include secret-bearing configuration. Offsite
+  copies use the existing encrypted rclone crypt remote under the DocForge-scoped
+  prefix. The rclone configuration is read from the interactive account and is
+  not copied into the repository or logs.
+- The backup status file is root:docforge 0640 and exposes only timestamps,
+  counts, sizes, status and paths, never document contents or credentials.
+

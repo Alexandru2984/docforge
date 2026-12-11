@@ -40,7 +40,7 @@ test.describe('DocForge workflow studio', () => {
 
     await page.goto('/app/workflows');
     await expect(page.getByRole('heading', { name: /workflows|fluxuri/i }).first()).toBeVisible();
-    await page.getByRole('button', { name: /new workflow|flux nou/i }).click();
+    await page.getByRole('button', { name: /new workflow|flux nou/i }).first().click();
     await expect(page.getByRole('heading', { name: /workflow editor|editor de fluxuri/i })).toBeVisible();
 
     const nameInput = page.locator('input').first();

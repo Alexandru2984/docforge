@@ -186,22 +186,83 @@ is bounded but not a streaming parser end-to-end.
   framework.
 - Reusable multi-step workflows remain unimplemented.
 
+## 1.4.0 automation, workspace and advanced forms
+
+### New functionality
+
+- Workflow Studio (`/app/workflows`) with templates, owner-scoped CRUD,
+  validation, ordered `each`/`combined` steps, execution history and cancellation.
+- Durable `workflow` jobs execute all steps under one attempt lease, with bounded
+  progress slices, a 30-operation budget and no permanent intermediate files.
+- Independent `batch` jobs apply one operation to up to ten documents and return
+  per-item success/error details with partial results.
+- Multi-source organizer plan validation (up to 20 PDFs), custom blank-page
+  dimensions, four-side crop margins, persistent organizer drafts and a rewritten
+  UI with selection, undo/redo, touch-friendly controls and keyboard shortcuts.
+- Version groups and revision metadata in migration `004_versioning`; restore
+  creates a new version, duplicate creates an independent document, and old
+  versions beyond the configured retention are moved to trash.
+- Hierarchical AcroForm inspection and typed filling with required/read-only,
+  choice and maximum-length validation.
+- Embedded DejaVu Sans appearance generation for text, multiline, choice,
+  checkbox and radio widgets; form flattening renders values into page content and
+  preserves non-widget annotations where supported.
+- Native annotation inspection in document analysis and deletion of selected
+  non-widget annotations; form widgets are rejected and directed to flattening.
+- Comparison jobs now include page-level text summaries; the compare UI adds
+  changed-page navigation and a bounded visual overlay with adjustable opacity.
+- OCR supports selected pages and optional sidecar text export.
+- Backup staging, consistency checks, disk-space guard, archive validation,
+  encrypted rclone offsite copies and administrator status visibility.
+
+### Confirmed defects and corrections
+
+- Workflow editor initially requested an unwrapped workflow response; the API now
+  returns `{"workflow": ...}` consistently.
+- Organizer helper blank-page dimensions were interpreted as points; the helper
+  now converts millimetres to PDF points.
+- Form appearance generation previously relied on `NeedAppearances` and lost
+  Romanian diacritics; appearances are now generated with an embedded Unicode font.
+- Organizer source index selection could mix source documents; the plan now
+  records explicit document ids and the worker resolves them to input indexes.
+- Version groups were previously inferred only from parent traversal; stable
+  group ids and monotonic revision numbers are now stored and migrated.
+
+### Limits and honest scope
+
+- PDF/A conversion was not activated: Ghostscript conversion is available, but no
+  independent validator (for example veraPDF) is installed. Conversion success is
+  not presented as PDF/A conformance.
+- Native annotation creation, moving and property editing are not implemented;
+  only inspection and deletion are exposed.
+- Workflow intermediate outputs are temporary and are not listed in the library.
+- Workflow execution is bounded to 10 steps, 20 selected documents and 30
+  operations. Batch is limited to 10 documents.
+- Version retention trashes old versions; it is not a tamper-proof archive and
+  does not deduplicate storage.
+- Table extraction and PDF-to-editable-DOCX remain deferred.
+- Comparison page summaries are text-based; visual-only changes require the
+  overlay and are not claimed to be pixel-identical analysis.
+
 ## Testing
 
 ### Executed
 
-- Backend unit tests: **9/9 passed**.
-- Frontend unit tests: **7/7 passed**.
-- Python helper tests: **7/7 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **12/12
+- Backend unit tests: **12/12 passed**.
+- Frontend unit tests: **10/10 passed**.
+- Python helper tests: **10/10 passed**.
+- Playwright E2E against the production URL with synthetic fixtures: **14/14
   passed** (public desktop/mobile/tool-page SEO, login, upload, analysis, viewer,
   compress, editor export, redaction UI + verification, N-up UI, persistent
   editor draft recovery, trash/restore, organizer batch, version lineage,
-  navigation, cleanup). The suite now logs in once via a shared storage state to
-  avoid rate-limit pressure.
-- SEO/static build check: **passed** for 35 sitemap URLs and 31 tool pages
+  Workflow Studio, independent batch, navigation, cleanup). The suite logs in
+  once via a shared storage state to avoid rate-limit pressure.
+- SEO/static build check: **passed** for 36 sitemap URLs and 32 tool pages
   (canonical, robots, Open Graph, JSON-LD, no-script fallback, private-route
   exclusion).
+- Backup restore drill: latest verified backup restored into an isolated database,
+  migrations 003–005 applied successfully, and storage archive extracted without
+  touching production data.
 - Manual API/functional matrix: merge, split, page operations, insert blank,
   odd/even, compression, OCR, office conversion, metadata, encryption/decryption,
   redaction, form fill, comparison, image extraction, blank removal, signatures,
@@ -275,7 +336,7 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 ## Deployment
 
 - Public URL: **https://docforge.micutu.com** — HTTPS verified, HTTP/2 via
-  Cloudflare; deployed version **1.3.0**.
+  Cloudflare; deployed version **1.4.0**.
 - API: `docforge-api.service`, `127.0.0.1:18100`, healthy.
 - Worker: `docforge-worker.service`, private network namespace, active.
 - Database: `docforge`, roles `docforge_owner` (migrations) and `docforge`
@@ -299,9 +360,14 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 - Health checks: `/health` returns database/storage ok; login, upload, viewer,
   editor draft recovery, trash/restore, organizer batch processing, version
   lineage and processing jobs were smoke-tested.
-- Production synthetic documents, jobs, drafts, trash and test sessions were
-  removed after verification; only the administrator account remains. Final
-  state: `documents=0`, `editor_drafts=0`, `jobs=0`, `sessions=0`, `users=1`.
+- Migrations `003_workflows`, `004_versioning` and `005_organizer_drafts` were
+  applied to production.
+- Production synthetic documents, workflows, jobs, drafts, trash and test
+  sessions were removed after verification; only the administrator account
+  remains. Final state: `documents=0`, `workflows=0`, `jobs=0`, `sessions=0`,
+  `users=1`.
+- A verified local backup was created before the migration and uploaded to the
+  encrypted `gdrive-vps-crypt:docforge` prefix.
 - Project-scoped backup timer installed and a backup/restore verification was
   performed.
 - Rollback: restore previous binaries/static files and matching DB backup; revert

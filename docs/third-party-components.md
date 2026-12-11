@@ -77,3 +77,11 @@ distribution package database in an isolated build environment.
 - Run `npm audit` and GitHub dependency review on changes.
 - Re-check licences before adding a new binary dependency, especially GPL/AGPL
   tools or anything whose licence restricts commercial/network use.
+
+## Fonts
+
+DocForge form appearance generation embeds the system DejaVu Sans font
+(`/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`) into generated appearance
+streams so Romanian diacritics and supported Unicode text remain visible. DejaVu
+fonts are distributed under the Bitstream Vera/DejaVu license; the font is not
+copied into this repository.

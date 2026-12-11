@@ -12,7 +12,7 @@ cmake --build build -j4
 ./build/docforge-tests
 ```
 
-Result: **9/9 passed** in 17 ms. Coverage:
+Result: **12/12 passed** in 23 ms. Coverage:
 
 - page selection parsing (`1-3,7`, `z`, reversed lists, out-of-range rejection);
 - filename sanitization and Romanian diacritics;
@@ -21,8 +21,11 @@ Result: **9/9 passed** in 17 ms. Coverage:
 - libmagic-based PDF/PNG/text detection;
 - PostgreSQL timestamp conversion;
 - ZIP writer validated with `unzip -t`;
-- organizer page-plan parsing, duplicate/blank ordering, rotation normalization and
-  invalid source/rotation/crop rejection.
+- organizer page-plan parsing, duplicate/blank ordering, rotation normalization,
+  multi-source indexes, custom blank dimensions, four-side crop margins and
+  invalid source/rotation/crop rejection;
+- workflow plan simulation, each/combined modes, operation bounds and rejection
+  of unsupported or secret-bearing steps.
 
 ### Frontend unit tests
 
@@ -31,8 +34,8 @@ cd frontend
 npm test
 ```
 
-Result: **7/7 passed** (formatting, clamping, page-spec normalization and SEO
-catalog coverage/uniqueness).
+Result: **10/10 passed** (formatting, clamping, page-spec normalization, SEO
+catalog coverage, workflow templates/defaults and nested parameter helpers).
 
 ### Python document-helper tests
 
@@ -40,9 +43,10 @@ catalog coverage/uniqueness).
 python3 -m unittest discover -s tests/python -v
 ```
 
-Result: **7/7 passed** (text-diff totals/truncation, N-up, booklet, crop,
-attachment extraction, organizer ordering/duplicates/blanks/rotation/crop and
-invalid-plan rejection).
+Result: **10/10 passed** (text-diff totals/truncation, N-up, booklet, crop,
+attachment extraction, organizer multi-source ordering/duplicates/blanks/
+rotation/crop, form fill validation, Unicode appearance generation, flattening
+and invalid-plan rejection).
 
 ### End-to-end (production URL, synthetic data)
 
@@ -51,7 +55,7 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **12/12 passed** (shared authenticated storage state avoids repeated
+Result: **14/14 passed** (shared authenticated storage state avoids repeated
 login rate-limit pressure):
 
 1. public landing and tools pages render; console errors limited to blocked
@@ -70,7 +74,10 @@ login rate-limit pressure):
 10. public tool page exposes indexable canonical, robots and JSON-LD metadata;
 11. unknown tool slugs are noindex;
 12. organizer UI applies duplicate, rotate, delete and blank insertion in one
-    job, verifies the five-page output and the viewer version lineage.
+    job, verifies the five-page output and the viewer version lineage;
+13. Workflow Studio creates/saves a workflow, selects documents, runs it and
+    verifies step results;
+14. batch UI processes independent documents and shows batch results.
 
 ### Manual functional matrix
 
@@ -105,6 +112,12 @@ login rate-limit pressure):
 | Lease-scoped job finalization | passed in production job smoke tests |
 | Page organizer (duplicate/rotate/delete/blank) | passed via UI, 4 → 5 pages |
 | Version lineage and compare link | passed via viewer after organizer output |
+| Workflow CRUD, validation and ordered execution | passed via API and Workflow Studio UI |
+| Batch partial results and per-document errors | passed via API/UI |
+| Organizer multi-source, four-side crop, custom blank | passed via API and Python helper |
+| Form fill validation, Unicode appearances, flattening | passed via helper and API |
+| Native annotation inspection/deletion | passed via analysis and helper |
+| Visual comparison summary and overlay | passed in UI; page summary from comparison job |
 | Signature detection + warning + confirmed transform | passed with self-signed fixture |
 | Password-protected PDF viewer | passed through PDF.js password dialog |
 | TOTP setup/enable/login/disable | passed |
@@ -121,7 +134,7 @@ npm run build
 npm run check:seo
 ```
 
-Result: **passed** for 35 sitemap URLs (31 tool pages), with unique titles and
+Result: **passed** for 36 sitemap URLs (32 tool pages), with unique titles and
 descriptions, correct canonical URLs, `index, follow` robots, parseable JSON-LD,
 no-script fallbacks, no private routes and a complete sitemap. The production
 domain was also checked with `curl`: `/tools/merge-pdf` returns the static page
@@ -129,9 +142,7 @@ directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
 `/login`, `/register` and API responses carry noindex directives, including
 after the `try_files` internal redirect to `/index.html`.
 
-CI runs **48803784269**, **48804969845** and **48806617590** were green for
-backend, frontend and isolated PostgreSQL + Playwright E2E jobs; the frontend job
-includes the SEO/static-page check.
+The 1.4 CI run is recorded in the implementation report after the release push.
 
 ### Sanitizers
 

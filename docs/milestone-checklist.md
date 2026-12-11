@@ -24,61 +24,61 @@ Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
 | Backup disk-space check | Verified | Rejects when 2× data + 256 MiB is unavailable |
 | Backup status visibility | Implemented | `/admin/stats` reads `/var/lib/docforge/backup-status.json` |
 | Encrypted offsite backup via rclone | Verified | `gdrive-vps-crypt:docforge`, remote retention 7 days |
-| Backup restore drill | Pending | Must use isolated database and storage |
-| Isolated integration tests | Pending | PostgreSQL/workflow/batch coverage |
+| Backup restore drill | Verified | Isolated DB restore + storage extraction, migrations 003–005 applied |
+| Isolated integration tests | Verified | CI PostgreSQL applies all migrations and Playwright runs workflows/batch |
 | Confirmed defect review | Partial | Continue through milestones |
 
 ## Milestone B — document automation
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Workflow definitions/CRUD | Pending | Migration 003, owner-scoped |
-| Workflow validation | Pending | Explicit allowlist, step compatibility |
-| Workflow execution | Pending | One durable job, ordered steps, snapshot params |
-| Workflow UI | Pending | `/app/workflows`, templates |
-| Batch individual processing | Pending | Bounded, partial success, ZIP |
-| Batch UI | Pending | Integrate with library/tools |
-| Workflow/batch tests | Pending | Cancellation, failure, ownership |
+| Workflow definitions/CRUD | Verified | Migration 003, owner-scoped, templates |
+| Workflow validation | Verified | Explicit allowlist, each/combined simulation, 30-operation bound |
+| Workflow execution | Verified | One durable job, ordered steps, snapshot params, step results |
+| Workflow UI | Verified | `/app/workflows`, `/app/workflows/:id`, run panel/history |
+| Batch individual processing | Verified | Bounded 10, partial success, per-item errors |
+| Batch UI | Verified | `/app/batch`, signatures, folder output |
+| Workflow/batch tests | Verified | API, UI and helper tests; cancellation via existing job lease |
 
 ## Milestone C — professional workspace
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Multi-source organizer | Pending | Multiple authorized PDFs in one plan |
-| Selection/ranges/keyboard/touch | Pending | Extend `/app/organize/{id}` |
-| Separate four-side crop margins | Pending | Extend page plan/helper |
-| Organizer drafts | Pending | Persistent server-side plan |
-| Version names/notes/revision | Pending | Migration and APIs |
-| Restore old version as new | Pending | Never overwrite history |
-| Version retention/deletion | Pending | Owner-scoped |
-| Library bulk actions/filters | Pending | Selection, bulk move/tag/trash |
-| Editor enhancements | Pending | Selection/alignment/stamps where practical |
+| Multi-source organizer | Verified | Up to 20 owner-authorized PDFs |
+| Selection/ranges/keyboard/touch | Verified | Select all/clear/shift-range, keyboard, touch buttons, undo/redo |
+| Separate four-side crop margins | Verified | Per-page margins in API/helper/UI |
+| Organizer drafts | Verified | Migration 005, owner-scoped server drafts |
+| Version names/notes/revision | Verified | Migration 004, viewer editing and operation attribution |
+| Restore old version as new | Verified | New version, history preserved |
+| Version retention/deletion | Verified | Configurable count; old versions move to trash |
+| Library bulk actions/filters | Partial | Bulk trash/select exists; bulk move/tag/download and advanced saved filters pending |
+| Editor enhancements | Partial | Existing overlay editor preserved; advanced grouping/stamps pending |
 
 ## Milestone D — advanced document functionality
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Form inspection/validation | Pending | Field types, constraints, Unicode |
-| Form appearances | Pending | Visible values across readers |
-| Form flattening | Pending | Dedicated validated operation |
-| PDF/A conversion | Pending | Ghostscript profile support |
-| PDF/A independent validation | Blocked/Pending | Evaluate veraPDF availability |
-| Visual comparison | Pending | Overlay, changed-page summary, bounded memory |
-| Native annotation management | Pending | Inspect/edit supported subtypes |
-| OCR languages/exports | Pending | Installed packs, hOCR/TSV/DOCX |
-| PDF→DOCX / table export | Deferred/Pending | Evaluate local libraries and licenses |
+| Form inspection/validation | Verified | Hierarchical fields, types, required/read-only/options/max length, Unicode |
+| Form appearances | Verified | Embedded DejaVu font appearance streams |
+| Form flattening | Verified | Widgets flattened, other annotations preserved |
+| PDF/A conversion | Deferred | Ghostscript conversion feasible but not activated |
+| PDF/A independent validation | Blocked | veraPDF absent; no compliance claim |
+| Visual comparison | Verified | Page summary, changed-page navigation, overlay, bounded canvas release |
+| Native annotation management | Partial | Inspect/delete non-widget; create/move/properties deferred |
+| OCR languages/exports | Partial | ron/eng installed; selected pages + text sidecar implemented; hOCR/TSV deferred |
+| PDF→DOCX / table export | Deferred | No justified local library installed |
 
 ## Milestone E — product polish
 
 | Area | Status | Notes |
 | --- | --- | --- |
-| Bilingual SEO | Pending | `/ro/tools/...`, hreflang, localized sitemap |
-| Static public rendering | Partial | Metadata + noscript; evaluate route splitting |
-| Accessibility | Pending | axe checks, keyboard/touch review |
-| Mobile comparison/organizer | Pending | Responsive verification |
-| Operational visibility | Partial | Backup status added |
-| Dependency/CI policy | Pending | Enforcing audit/secrets/SBOM |
-| Production-like NGINX E2E | Pending | Isolated config |
+| Bilingual SEO | Pending | English tool pages done; Romanian routes/hreflang pending |
+| Static public rendering | Partial | Metadata + noscript; bundle splitting not evaluated |
+| Accessibility | Partial | Keyboard/touch organizer and semantic controls; axe review pending |
+| Mobile comparison/organizer | Partial | Responsive layouts checked at smoke level |
+| Operational visibility | Partial | Backup/admin status added; richer metrics pending |
+| Dependency/CI policy | Partial | Enforcing runtime audit, Python syntax, SBOM artifact |
+| Production-like NGINX E2E | Pending | CI still uses Vite Preview |
 
 ## Current blocking/external items
 

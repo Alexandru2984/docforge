@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DocForge API
-  version: 1.3.0
+  version: 1.4.0
   description: >
     Private document-processing API. Browser sessions use an HttpOnly cookie
     plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
@@ -50,6 +50,13 @@ components:
         updated_at: { type: string, format: date-time }
         payload:
           type: object
+    WorkflowStep:
+      type: object
+      required: [kind, mode]
+      properties:
+        kind: { type: string }
+        mode: { type: string, enum: [each, combined] }
+        params: { type: object }
     Document:
       type: object
       properties:
@@ -387,6 +394,36 @@ paths:
                     items:
                       type: object
                       additionalProperties: true
+  /documents/{id}/organizer-draft:
+    get:
+      tags: [Documents]
+      summary: Read the current organizer draft
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Draft or empty object }
+    put:
+      tags: [Documents]
+      summary: Save an organizer draft
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                payload: { type: object }
+      responses:
+        '200': { description: Draft saved }
+    delete:
+      tags: [Documents]
+      summary: Delete an organizer draft
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Draft deleted }
   /documents/{id}/file:
     get:
       tags: [Documents]
@@ -420,6 +457,26 @@ paths:
       summary: Permanently delete every trashed document owned by the user
       responses:
         '200': { description: Trash emptied }
+  /documents/{id}/versions/{version_id}/restore:
+    post:
+      tags: [Documents]
+      summary: Create a new version from a historical revision
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: version_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: New version created }
+        '404': { description: Version not found in this group }
+  /documents/{id}/versions/{version_id}/duplicate:
+    post:
+      tags: [Documents]
+      summary: Duplicate a historical revision as an independent document
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: path, name: version_id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Copy created }
+        '404': { description: Version not found in this group }
   /documents/{id}/restore:
     post:
       tags: [Documents]
@@ -566,7 +623,8 @@ paths:
                      metadata_edit, metadata_strip, sanitize, encrypt, decrypt,
                      redact, extract_images, remove_blank, compare,
                      editor_export, fill_forms, nup, booklet, crop_pages,
-                     extract_attachments, organize]
+                     extract_attachments, organize, flatten_forms,
+                     delete_annotations]
                 document_ids:
                   type: array
                   items: { type: string, format: uuid }
@@ -606,6 +664,154 @@ paths:
       summary: Download a single output or a ZIP with all outputs
       responses:
         '200': { description: Binary result }
+  /workflows:
+    get:
+      tags: [Workflows]
+      summary: List the current user's workflows
+      responses:
+        '200': { description: Workflow list }
+    post:
+      tags: [Workflows]
+      summary: Create a workflow
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, steps]
+              properties:
+                name: { type: string, maxLength: 120 }
+                description: { type: string, maxLength: 2000 }
+                steps:
+                  type: array
+                  items: { $ref: '#/components/schemas/WorkflowStep' }
+      responses:
+        '201': { description: Workflow created }
+        '400': { description: Invalid workflow }
+  /workflows/capabilities:
+    get:
+      tags: [Workflows]
+      summary: List operations supported by workflows and batch processing
+      responses:
+        '200': { description: Step capabilities }
+  /workflows/validate:
+    post:
+      tags: [Workflows]
+      summary: Validate a workflow against selected documents without executing it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps, document_ids]
+              properties:
+                steps:
+                  type: array
+                  items: { $ref: '#/components/schemas/WorkflowStep' }
+                document_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { description: Validation summary }
+        '400': { description: Incompatible workflow }
+  /workflows/{id}:
+    get:
+      tags: [Workflows]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: Workflow }
+    patch:
+      tags: [Workflows]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                description: { type: string }
+                steps:
+                  type: array
+                  items: { $ref: '#/components/schemas/WorkflowStep' }
+      responses:
+        '200': { description: Workflow updated }
+    delete:
+      tags: [Workflows]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Workflow deleted }
+  /workflows/{id}/duplicate:
+    post:
+      tags: [Workflows]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201': { description: Workflow duplicated }
+  /workflows/{id}/run:
+    post:
+      tags: [Workflows]
+      description: Snapshot the workflow and run all steps as one durable job.
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document_ids]
+              properties:
+                document_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: string, format: uuid }
+                folder_id: { type: string, format: uuid }
+                confirm_signatures: { type: boolean }
+      responses:
+        '201': { description: Workflow job queued }
+        '400': { description: Invalid plan or input count }
+        '409': { description: Signature confirmation required }
+  /workflows/{id}/runs:
+    get:
+      tags: [Workflows]
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+        - { in: query, name: limit, schema: { type: integer, default: 20 } }
+        - { in: query, name: page, schema: { type: integer, default: 1 } }
+      responses:
+        '200': { description: Execution history }
+  /batch:
+    post:
+      tags: [Jobs]
+      summary: Apply one supported operation independently to up to ten documents
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, document_ids]
+              properties:
+                kind: { type: string, description: An each-capable workflow operation }
+                document_ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { type: string, format: uuid }
+                params: { type: object }
+                folder_id: { type: string, format: uuid }
+                confirm_signatures: { type: boolean }
+      responses:
+        '201': { description: Batch job queued }
+        '400': { description: Unsupported operation or input count }
+        '409': { description: Signature confirmation required }
   /admin/stats:
     get:
       tags: [Administration]

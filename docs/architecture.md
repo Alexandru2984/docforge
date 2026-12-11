@@ -45,7 +45,11 @@ flowchart TB
 - `core/documents` — upload validation, quota enforcement under a user row lock,
   metadata/tags/folders, analysis state, version lineage, deletion and expiry
   cleanup.
-- `core/page_plan` — validated declarative page plans for the organizer job.
+- `core/page_plan` — validated multi-source page plans, rotations, blank-page
+  dimensions and four-side crop margins for the organizer.
+- `core/workflow_spec` — explicit workflow/batch capability catalog and plan
+  simulation (modes, input counts, operation budget).
+- `core/workflows` — owner-scoped saved workflow definitions.
 - `core/jobs` — durable queue, per-user active limits, encrypted job secrets,
   claim/heartbeat/succeed/fail/cancel, stale-worker recovery, expiry.
 - `core/mailer` — Resend delivery with a persistent outbox, retries and status.
@@ -96,10 +100,44 @@ job in `source_job_id`. `GET /documents/{id}/versions` walks this owner-scoped
 relationship to the root and lists the descendants. It is a practical lineage
 view, not an immutable snapshot store.
 
-The organizer accepts one ordered plan and one output. The worker validates the
-plan against the current page count, builds the new PDF with pikepdf (copying,
-duplicating and inserting blank pages), applies per-page rotation and crop boxes,
-then validates the resulting PDF with qpdf before registering it.
+The organizer accepts one ordered plan and one output. The plan may reference up
+to twenty owner-authorized PDFs. The worker validates each source page against
+the current page count, builds the new PDF with pikepdf (copying, duplicating and
+inserting blank pages), applies per-page rotation and four-side crop boxes, then
+validates the resulting PDF with qpdf before registering it. Persistent organizer
+drafts are stored separately and never modify the source documents.
+
+### Workflows and batch
+
+A saved workflow is a validated ordered list of supported operations. Execution
+snapshots the definition into a single `workflow` job. Each step runs in a
+sub-context with the same attempt lease, a bounded progress slice and a private
+job directory. `each` steps run once per current document; `combined` steps run
+once over the current set. Intermediate files are never imported into the
+library; only final outputs are registered as documents. A failure names the
+step and leaves already-completed steps in the result.
+
+Batch processing uses the same step execution primitives but runs exactly one
+operation independently per selected document. It bounds inputs to ten and
+continues after a per-document failure, returning partial-success details and
+registering only successful outputs.
+
+### Form processing
+
+`secure.py` resolves hierarchical AcroForm fields, validates read-only, required,
+maximum-length and choice constraints, sets typed values, and generates
+appearance streams with an embedded DejaVu Sans font. Flattening generates those
+appearances, converts widget annotations into page content, removes AcroForm
+interactivity and preserves non-widget annotations where the library supports it.
+The original document is never modified.
+
+### Versions
+
+Every document has a stable version group and a monotonic version number. Derived
+outputs join the parent group and record the operation that produced them.
+Restoration copies a historical file into a new version; duplication creates a new
+independent group. The configured per-group retention trashes old versions rather
+than deleting them immediately.
 
 ## Job lifecycle
 

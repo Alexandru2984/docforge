@@ -46,8 +46,12 @@ jobs:
         run: cmake --build build -j2
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
-      - name: Python helper tests
-        run: python3 -m unittest discover -s tests/python -v
+      - name: Python syntax and helper tests
+        run: |
+          python3 -m compileall -q tools tests/python
+          python3 -m unittest discover -s tests/python -v
+      - name: Backup script syntax
+        run: bash -n scripts/backup.sh
 
   frontend:
     name: Frontend checks and build
@@ -72,9 +76,15 @@ jobs:
         run: npm run build
       - name: SEO and static page checks
         run: npm run check:seo
-      - name: Production dependency audit (informational)
-        continue-on-error: true
+      - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
+      - name: Generate frontend SBOM
+        run: npm sbom --sbom-format=spdx > sbom-frontend.spdx.json
+      - name: Upload SBOM
+        uses: actions/upload-artifact@v4
+        with:
+          name: docforge-sbom
+          path: frontend/sbom-frontend.spdx.json
 
 
   e2e:
