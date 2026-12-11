@@ -145,7 +145,8 @@ directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
 `/login`, `/register` and API responses carry noindex directives, including
 after the `try_files` internal redirect to `/index.html`.
 
-The 1.5 CI run is recorded in the implementation report after the release push.
+CI run **48843510986** was green for backend, frontend and isolated PostgreSQL +
+Playwright E2E jobs, including PDF/A/veraPDF and LibreOffice conversion tests.
 
 ### Sanitizers
 

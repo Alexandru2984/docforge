@@ -342,9 +342,9 @@ Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
 distribution's older libpqxx API; those were corrected. Final verified run
-**48826363273** was green for backend, frontend (including the SEO/static-page
-check, enforcing production dependency audit and SPDX SBOM artifact) and the
-isolated PostgreSQL + Playwright E2E job.
+**48843510986** was green for backend, frontend and the isolated PostgreSQL +
+Playwright E2E job, including LibreOffice DOCX/table tests, PDF/A conversion and
+independent veraPDF validation, the SEO check, enforcing npm audit and SBOM.
 
 ### Not executed
 
@@ -395,7 +395,7 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 ## Deployment
 
 - Public URL: **https://docforge.micutu.com** — HTTPS verified, HTTP/2 via
-  Cloudflare; deployed version **1.4.0**.
+  Cloudflare; deployed version **1.5.0**.
 - API: `docforge-api.service`, `127.0.0.1:18100`, healthy.
 - Worker: `docforge-worker.service`, private network namespace, active.
 - Database: `docforge`, roles `docforge_owner` (migrations) and `docforge`
@@ -420,11 +420,15 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
   editor draft recovery, trash/restore, organizer batch processing, version
   lineage and processing jobs were smoke-tested.
 - Migrations `003_workflows`, `004_versioning` and `005_organizer_drafts` were
-  applied to production.
+  applied to production. Version 1.5 introduced no new database migration.
+- veraPDF 1.30.4 is installed project-scoped at `/opt/docforge/verapdf`; production
+  PDF/A validation passed for a synthetic fixture. LibreOffice is used locally for
+  DOCX reconstruction.
 - Production synthetic documents, workflows, jobs, drafts, trash and test
   sessions were removed after verification; only the administrator account
   remains. Final state: `documents=0`, `workflows=0`, `jobs=0`, `sessions=0`,
-  `users=1`.
+  `users=1`. Version 1.5 synthetic PDF/A, DOCX, XLSX, bookmark and annotation
+  artifacts were also removed after verification.
 - A verified local backup was created before the migration and uploaded to the
   encrypted `gdrive-vps-crypt:docforge` prefix.
 - Project-scoped backup timer installed and a backup/restore verification was
@@ -470,9 +474,10 @@ on a shared VPS is not claimed.
   `6895cf6`, `3417dce`, `36cd98a`, `7176598` (SEO, organizer, versions),
   `d662d1d`, `c58109d` (backup reliability), `82ebb41` (workflows/batch/versions),
   `f3e6662` (organizer/forms/comparison), `e6adc49` (1.4 documentation),
-  `48fc135` (verification results) and `224d5ed` (bulk library operations). The
-  report was first committed as `04d0e58`; later documentation-only commits are
-  visible in the repository history.
+  `48fc135` (verification results), `224d5ed` (bulk library operations) and
+  `ed31219` (1.5 conversions/PDF-A/annotations/bookmarks). The report was first
+  committed as `04d0e58`; later documentation-only commits are visible in the
+  repository history.
 - Push status: pushed to `origin/main`.
 - Working tree: clean at final code verification; production test data,
   workflows and test sessions were removed after the last E2E run.
