@@ -83,39 +83,44 @@ def metadata_set(payload):
     return {"ok": True}
 
 
+def strip_metadata(pdf):
+    if "/Info" in pdf.trailer:
+        del pdf.trailer["/Info"]
+    for location in [pdf.Root, *(page.obj for page in pdf.pages)]:
+        for key in ("/Metadata", "/PieceInfo"):
+            if key in location:
+                del location[key]
+
+
+def metadata_strip(payload):
+    with open_pdf(payload["input"]) as pdf:
+        strip_metadata(pdf)
+        save(pdf, payload["output"])
+    return {"ok": True}
+
+
 def sanitize(payload):
     with open_pdf(payload["input"]) as pdf:
-        try:
-            pdf.docinfo.clear()
-        except Exception:
-            pass
-        for key in ("/Metadata", "/PieceInfo", "/OpenAction", "/AA", "/AF",
-                    "/Names", "/Perms", "/Outlines"):
-            try:
-                if key in pdf.Root:
-                    del pdf.Root[key]
-            except Exception:
-                pass
-        if payload.get("remove_forms", True):
-            try:
-                if "/AcroForm" in pdf.Root:
-                    del pdf.Root["/AcroForm"]
-            except Exception:
-                pass
-        if payload.get("remove_annotations", False):
-            for page in pdf.pages:
-                try:
-                    if "/Annots" in page.obj:
-                        del page.obj["/Annots"]
-                except Exception:
-                    pass
+        strip_metadata(pdf)
+        for key in ("/OpenAction", "/AA", "/AF", "/Names", "/Perms", "/Outlines"):
+            if key in pdf.Root:
+                del pdf.Root[key]
+        remove_forms = payload.get("remove_forms", True)
+        remove_annotations = payload.get("remove_annotations", False)
+        if remove_forms and "/AcroForm" in pdf.Root:
+            del pdf.Root["/AcroForm"]
         for page in pdf.pages:
-            for key in ("/Metadata", "/PieceInfo"):
-                try:
-                    if key in page.obj:
-                        del page.obj[key]
-                except Exception:
-                    pass
+            annots = page.obj.get("/Annots")
+            if annots is None or not (remove_forms or remove_annotations):
+                continue
+            kept = [
+                item for item in annots
+                if not (remove_forms if str(item.get("/Subtype")) == "/Widget" else remove_annotations)
+            ]
+            if kept:
+                page.obj["/Annots"] = pikepdf.Array(kept)
+            else:
+                del page.obj["/Annots"]
         save(pdf, payload["output"])
     return {"ok": True}
 
@@ -531,6 +536,7 @@ def flatten_forms(payload):
 
 COMMANDS = {
     "metadata_set": metadata_set,
+    "metadata_strip": metadata_strip,
     "sanitize": sanitize,
     "encrypt": encrypt,
     "decrypt": decrypt,

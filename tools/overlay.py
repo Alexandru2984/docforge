@@ -91,11 +91,15 @@ def color(value, fallback="#111111"):
         return HexColor(fallback)
 
 
-def set_alpha(c, value):
+def opacity_value(value):
     try:
-        alpha = max(0.0, min(1.0, float(value)))
+        return max(0.0, min(1.0, float(value)))
     except Exception:
-        alpha = 1.0
+        return 1.0
+
+
+def set_alpha(c, value):
+    alpha = opacity_value(value)
     c.setFillAlpha(alpha)
     c.setStrokeAlpha(alpha)
 
@@ -139,8 +143,8 @@ def draw_text(c, obj, pw, ph):
     line_height = max(0.8, float(obj.get("lineHeight", 1.25) or 1.25))
     leading = size * line_height
     lines = wrap_text(text, font, size, max(4.0, w - 8))
+    opacity = opacity_value(obj.get("opacity", 1))
     c.saveState()
-    set_alpha(c, obj.get("opacity", 1))
     c.translate(x + w / 2.0, ph - y_top - h / 2.0)
     if rotation:
         c.rotate(-rotation)
@@ -148,15 +152,15 @@ def draw_text(c, obj, pw, ph):
     top = h / 2.0
     background = obj.get("background")
     if background:
-        c.setFillColor(color(background, "#ffffff"))
+        c.setFillColor(color(background, "#ffffff"), alpha=opacity)
         c.rect(left, -h / 2.0, w, h, stroke=0, fill=1)
     border = obj.get("borderColor")
     if border:
-        c.setStrokeColor(color(border))
+        c.setStrokeColor(color(border), alpha=opacity)
         c.setLineWidth(max(0.3, float(obj.get("borderWidth", 1) or 1)))
         c.rect(left, -h / 2.0, w, h, stroke=1, fill=0)
     c.setFont(font, size)
-    c.setFillColor(color(obj.get("color")))
+    c.setFillColor(color(obj.get("color")), alpha=opacity)
     y = top - size
     for line in lines:
         line_width = pdfmetrics.stringWidth(line, font, size)
@@ -229,10 +233,10 @@ def draw_shape(c, obj, pw, ph):
     line_width = max(0.3, float(obj.get("strokeWidth", 1) or 1))
     rotation = float(obj.get("rotation", 0) or 0)
     c.saveState()
-    set_alpha(c, obj.get("opacity", 1))
     c.setLineWidth(line_width)
     c.setFillColor(fill_color)
     c.setStrokeColor(stroke_color)
+    set_alpha(c, obj.get("opacity", 1))
     if rotation and kind in ("rect", "highlight", "ellipse"):
         c.translate(x + w / 2.0, y + h / 2.0)
         c.rotate(-rotation)
@@ -262,16 +266,22 @@ def draw_shape(c, obj, pw, ph):
 def draw_watermark(c, obj, pw, ph):
     text = str(obj.get("text", "CONFIDENTIAL"))
     size = float(obj.get("fontSize", 56) or 56)
-    rotation = float(obj.get("rotation", 45) or 45)
-    opacity = float(obj.get("opacity", 0.18) or 0.18)
+    rotation = float(obj.get("rotation", 45))
+    opacity = opacity_value(obj.get("opacity", 0.18))
+    font = font_for(obj.get("fontFamily"), True)
+    width = pdfmetrics.stringWidth(text, font, size)
+    ascent, descent = pdfmetrics.getAscentDescent(font, size)
+    height = ascent - descent
+    sine = abs(math.sin(math.radians(rotation)))
+    cosine = abs(math.cos(math.radians(rotation)))
+    scale = min(1.0, 0.9 * pw / max(1.0, width * cosine + height * sine),
+                0.9 * ph / max(1.0, width * sine + height * cosine))
     c.saveState()
-    set_alpha(c, opacity)
-    c.setFillColor(color(obj.get("color", "#6b7280")))
-    c.setFont(font_for(obj.get("fontFamily"), True), size)
+    c.setFillColor(color(obj.get("color", "#6b7280")), alpha=opacity)
+    c.setFont(font, size * scale)
     c.translate(pw / 2.0, ph / 2.0)
     c.rotate(rotation)
-    width = pdfmetrics.stringWidth(text, font_for(obj.get("fontFamily"), True), size)
-    c.drawString(-width / 2.0, -size / 3.0, text)
+    c.drawString(-width * scale / 2.0, -(ascent + descent) * scale / 2.0, text)
     c.restoreState()
 
 

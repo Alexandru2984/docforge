@@ -35,6 +35,8 @@ Historical results are kept in the original milestone and implementation reports
 | Reliability concern | Connection recreation could lose a pool slot. Database work now releases a slot after transaction destruction and preserves it when reconnect fails. Output TTL lookup no longer recursively leases inside the quota transaction. Sustained outage/reconnect under load remains open. |
 | Reliability concern | Exceptions escaping worker finalization could unwind past a joinable thread. The heartbeat is scope-bound. Subprocess stdin can no longer block a job before its timeout starts, and exceptions in cancellation checks terminate and reap the child. |
 | Data-integrity concern | A rejected replacement password consumed the reset token. Token consumption, password change and browser-session revocation now commit together, with other reset links invalidated. An isolated invitation/reset/login workflow verified the fix. |
+| Confirmed functional defect | Metadata stripping silently left the Info dictionary intact. The stripping operation now removes descriptive metadata while preserving document structures such as attachments. Sanitization uses the same metadata removal alongside its own structure-removal options. |
+| Confirmed functional defect | Watermarks could ignore a horizontal angle, overflow small pages and lose opacity during color assignment. The new fixture checks complete extracted text and rendered opacity on a small page. |
 | Confirmed functional defect | Redaction used the media box for a selection made against the visible viewport. A rotated, cropped, non-zero-origin fixture checks exact raster dimensions, pixels in and out of the selected area and text verification. Crop and overlay now use the visible box. |
 | Confirmed functional defect | Native annotation deletion applied ascending indices after the array had shifted. Multi-delete operates on original indices, in reverse order. Square/text edits update the selected annotation reference. Independent inspection checked identity, rectangle, opacity, appearance stream, Unicode and widget preservation. |
 | Confirmed functional defect | Text comparisons shortened lines before comparison and large reports shared a bounded subprocess output buffer. Full lines are compared, and bounded excerpts are read from a report file. The visual report identifies partial coverage and page-size differences. |
@@ -49,25 +51,25 @@ Historical results are kept in the original milestone and implementation reports
 
 | Tools | Evidence and remaining coverage |
 | --- | --- |
-| Merge, split, extract pages, remove pages, reorder, reverse, rotate, insert blank, odd/even | Organizer helper checks explicit source order, duplicates, blank pages and rotation. Browser organizer verifies a generated version. Standalone tools still need independent output checks. |
-| Crop, overlay, watermark, numbering | Crop helper and editor export exercised. Redaction has a rotated CropBox fixture. Watermark, page numbering, and every overlay type on rotated and mixed-size pages remain open. |
+| Merge, split, extract pages, remove pages, reorder, reverse, rotate, insert blank, odd/even | The isolated API matrix checked output page counts, extracted marker order, blank locations and the selected page rotation. Organizer helper and browser tests cover multi-source and version output. |
+| Crop, overlay, watermark, numbering | Crop helper, editor export, visible watermarks and page numbering tested. The redaction fixture covers a rotated CropBox. Full overlay coverage on rotated and mixed-size pages remains open. |
 | Compress, target-size compression | Browser compression and download passed. Target-size reporting, text/image comparison and quality at different target sizes remain open. |
-| OCR, PDF-to-image, PDF-to-text, images-to-PDF | Existing code and browser entry points reviewed. Representative OCR, output quality, image order and pixel fidelity still need independent fixtures. |
-| Office-to-PDF, PDF-to-DOCX | DOCX test reads editable paragraphs and Romanian Unicode from the package. OCR-assisted DOCX, complex tables/columns and the wider Office-to-PDF format matrix remain open. |
+| OCR, PDF-to-image, PDF-to-text, images-to-PDF | Independent readers checked extracted text, a 72 DPI image's dimensions, image-to-PDF page count and OCR text on a synthetic English scan. Romanian OCR, multi-image order and pixel fidelity need additional fixtures. |
+| Office-to-PDF, PDF-to-DOCX | DOCX test reads editable paragraphs and Romanian Unicode from the package. A DOCX-to-PDF API round trip preserved extracted text. OCR-assisted DOCX, complex tables/columns and the wider Office-to-PDF format matrix remain open. |
 | Table extraction, CSV, XLSX | Tests check recognized rows, CSV text handling and XLSX package XML. Scanned and ambiguous layouts require visual review. |
-| Metadata edit/removal, sanitization, encrypt, decrypt, signatures | Entry points and available guards reviewed. Diverse metadata, permission, encryption and signature fixtures remain open. Signature inspection does not establish certificate trust, revocation or qualification. |
+| Metadata edit/removal, sanitization, encrypt, decrypt, signatures | Independent readers checked metadata changes/removal, preservation of attachments under metadata-only stripping, sanitization and encrypted/decrypted PDFs with an authorized synthetic password. Permission and signature fixtures remain open. Signature inspection does not establish certificate trust, revocation or qualification. |
 | Redaction | Browser test extracts output text. Independent cropped/rotated synthetic file checks blacked-out and unaffected pixels. Affected pages are rasterized and lose searchable text, annotation interactivity and vector quality. The source remains available. |
 | Form inspection, filling, flattening | Tests cover Unicode appearance streams, choices, hierarchy and removal of interactive widgets after flattening. Independent visual checks for rotated pages, multiline fields, radio buttons and inherited properties remain open. |
 | Text and visual comparison | Tests cover text changes, long common prefixes, bounded report entries and a changed visual region. Full PDF comparison fixture coverage, including all page geometries and scan cases, remains open. |
 | Native annotation creation, inspection, editing, deletion | Independent inspection covers highlight/free text creation, square editing and multiple deletion with widgets preserved. Square and text-note annotations can be moved, resized and styled in the workspace. Other types are excluded from direct editing. |
-| Bookmark editing, attachment extraction, image extraction | Browser bookmark generation and helper attachment extraction passed. Image-extraction fidelity and varied attachment relationships remain open. |
-| Blank-page removal, N-up, booklet, repair, linearization | N-up browser and helper layouts passed, and the booklet helper checks output page counts. Blank-page classification, repair and linearization require additional independent fixtures. |
+| Bookmark editing, attachment extraction, image extraction | Browser bookmark generation, API extraction of a byte-matched attachment and archive integrity for embedded-image extraction passed. Image-extraction fidelity and varied attachment relationships remain open. |
+| Blank-page removal, N-up, booklet, repair, linearization | N-up browser and booklet page-count tests passed. The isolated API matrix verified blank-page removal, preservation of extracted markers during repair, and qpdf linearization. Repair of diverse damaged inputs and scan-based blank-page classification remain open. |
 | PDF/A conversion and validation | Ghostscript conversion and veraPDF 1.30.4 independently passed for a small synthetic document in 1b, 2b and 3b. Validator unavailability produces an explicit report, and timeout has a separate status. Negative conformance, signed/encrypted input and color-profile edge cases remain open. |
 | Technical inspection | Existing independent parsers read metadata and generated annotations. Complete preflight coverage for page boxes, fonts, layers and complex resources remains open. |
 
 ## Checks and measurements
 
-- Fresh PostgreSQL schema applied migrations 001–005 in isolation. Lifecycle
+- Fresh PostgreSQL schema applied migrations 001–005 in isolation. A fixture upgraded from 003 to 005 and preserved document sizes, group identity and revision ordering. Lifecycle
   and subprocess CTest targets passed. The PostgreSQL test reproduced the
   allocator failure during normal static shutdown after assertions passed.
   The existing application mitigation was retained.
@@ -101,7 +103,7 @@ comparable observation. These are laboratory measurements from a shared host.
 CI budgets use median LCP 2500 ms, CLS 0.10 and 220000 transferred bytes. TBT
 warns at 350 ms while runner variance is characterized. JS and CSS gzip budgets
 remain enforced. The recorded build transferred approximately 164.5 KiB gzip of
-initial JavaScript and 11.2 KiB gzip of CSS. PDF.js is still lazy-loaded.
+initial JavaScript and 11.7 KiB gzip of CSS. PDF.js is still lazy-loaded.
 
 ## Dependencies and unresolved checks
 
@@ -116,9 +118,9 @@ wider advisory review and upstream action provenance review remain open.
 - Job outputs are still registered individually before finalization. Terminal
   orphan reconciliation and multi-output atomic publication remain open.
   A database commit whose outcome is unknown retains its file for reconciliation.
-- Fresh schema creation passed. Upgrade fixtures preserving an older dataset,
-  repeated DB interruption, version/quota benchmarks and a concurrent backup
-  restore drill remain open.
+- Fresh schema creation and a synthetic lineage upgrade passed. Repeated DB
+  interruption, version/quota benchmarks and a concurrent backup restore drill
+  remain open.
 - Signing, qualification, advanced PDF/X and nested editor groups remain
   deferred. Resend requires a DocForge-specific API key and verified sender
   configuration. Manual invitation and reset links continue to operate.

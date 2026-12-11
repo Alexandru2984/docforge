@@ -61,10 +61,8 @@ def page_pdf(image_path, width, height, output_path):
 
 
 def sanitize_document(pdf):
-    try:
-        pdf.docinfo.clear()
-    except Exception:
-        pass
+    if "/Info" in pdf.trailer:
+        del pdf.trailer["/Info"]
     for key in ("/Metadata", "/PieceInfo", "/OpenAction", "/AA", "/Names", "/AF"):
         try:
             if key in pdf.Root:

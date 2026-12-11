@@ -1233,9 +1233,7 @@ void do_metadata_strip(ProcessorContext &ctx)
     Json::Value payload(Json::objectValue);
     payload["input"] = ctx.input_path(0);
     payload["output"] = ctx.work_path("stripped.pdf");
-    payload["remove_forms"] = false;
-    payload["remove_annotations"] = false;
-    run_helper(ctx, "secure.py", payload, 120, {"sanitize"});
+    run_helper(ctx, "secure.py", payload, 120, {"metadata_strip"});
     ctx.add_output(payload["output"].asString(),
                    stem_of(doc.name) + "-metadata-removed.pdf",
                    "application/pdf");

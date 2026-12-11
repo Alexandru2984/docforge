@@ -73,6 +73,61 @@ class TextDiffTests(unittest.TestCase):
 
 
 class PdfHelperTests(unittest.TestCase):
+    def test_strip_removes_metadata_and_keeps_attachments(self):
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            original, source, output, sanitized = [
+                os.path.join(directory, name + ".pdf")
+                for name in ("original", "source", "stripped", "sanitized")
+            ]
+            self._pdf(original, pages=1)
+            with pikepdf.open(original) as pdf:
+                pdf.docinfo["/Title"] = "Synthetic private metadata"
+                pdf.attachments["fixture.txt"] = b"fixture attachment"
+                pdf.save(source)
+            for operation, target in (("metadata_strip", output), ("sanitize", sanitized)):
+                result = subprocess.run(
+                    [sys.executable, os.path.join(TOOLS, "secure.py"), operation],
+                    input=json.dumps({"input": source, "output": target}),
+                    text=True, capture_output=True, timeout=30,
+                )
+                self.assertEqual(result.returncode, 0, result.stdout)
+                with pikepdf.open(target) as pdf:
+                    self.assertNotIn("/Info", pdf.trailer)
+                    self.assertEqual(len(pdf.pages), 1)
+                    self.assertEqual("fixture.txt" in pdf.attachments, operation == "metadata_strip")
+            with pikepdf.open(source) as pdf:
+                self.assertEqual(str(pdf.docinfo["/Title"]), "Synthetic private metadata")
+
+    def test_watermark_fits_a_small_page_at_zero_degrees(self):
+        from PIL import Image
+        from reportlab.pdfgen import canvas
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "small.pdf")
+            output = os.path.join(directory, "watermarked.pdf")
+            drawing = canvas.Canvas(source, pagesize=(160, 110))
+            drawing.showPage()
+            drawing.save()
+            label = "WATERMARKTEST"
+            result = run_helper("overlay.py", {
+                "input": source, "output": output, "all": [
+                    {"type": "watermark", "text": label, "fontSize": 80,
+                     "rotation": 0, "opacity": .25, "color": "#000000"},
+                ],
+            })
+            self.assertEqual(result.returncode, 0, result.stdout)
+            text = subprocess.check_output(["pdftotext", output, "-"], text=True, timeout=30)
+            self.assertIn(label, text)
+            prefix = os.path.join(directory, "render")
+            subprocess.run(["pdftoppm", "-r", "72", "-png", "-singlefile", output, prefix],
+                           check=True, timeout=30)
+            with Image.open(prefix + ".png") as image:
+                darkest, lightest = image.convert("L").getextrema()
+            self.assertLess(darkest, lightest)
+            self.assertGreater(darkest, 175)
+
     def test_redaction_uses_rotated_visible_page_coordinates(self):
         import pikepdf
         from PIL import Image
