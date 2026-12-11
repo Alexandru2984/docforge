@@ -222,9 +222,9 @@ typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
 Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; those were corrected. Earlier verified run
-**48557240830** was green; the final run for this increment is recorded after the
-push.
+distribution's older libpqxx API; those were corrected. Final verified run
+**48803784269** was green for backend, frontend (including the SEO/static-page
+check) and the isolated PostgreSQL + Playwright E2E job.
 
 ### Not executed
 
@@ -300,7 +300,8 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
   editor draft recovery, trash/restore, organizer batch processing, version
   lineage and processing jobs were smoke-tested.
 - Production synthetic documents, jobs, drafts, trash and test sessions were
-  removed after verification; only the administrator account remains.
+  removed after verification; only the administrator account remains. Final
+  state: `documents=0`, `editor_drafts=0`, `jobs=0`, `sessions=0`, `users=1`.
 - Project-scoped backup timer installed and a backup/restore verification was
   performed.
 - Rollback: restore previous binaries/static files and matching DB backup; revert

@@ -125,8 +125,12 @@ Result: **passed** for 35 sitemap URLs (31 tool pages), with unique titles and
 descriptions, correct canonical URLs, `index, follow` robots, parseable JSON-LD,
 no-script fallbacks, no private routes and a complete sitemap. The production
 domain was also checked with `curl`: `/tools/merge-pdf` returns the static page
-directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app/`,
-auth and API responses carry noindex directives.
+directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
+`/login`, `/register` and API responses carry noindex directives, including
+after the `try_files` internal redirect to `/index.html`.
+
+CI run **48803784269** was green for backend, frontend and isolated PostgreSQL +
+Playwright E2E jobs; the frontend job includes the SEO/static-page check.
 
 ### Sanitizers
 
@@ -137,9 +141,6 @@ the misleading core dump. No DocForge memory errors were reported.
 
 ### Not run in this environment
 
-- Final GitHub Actions run after this increment (see
-  [implementation-report.md](implementation-report.md) for the verified run).
-- Production load/soak testing against live services.
 - Load/stress testing against production (intentionally not performed).
 - External certificate trust/revocation validation (signature trust is explicitly
   out of scope in this release).
