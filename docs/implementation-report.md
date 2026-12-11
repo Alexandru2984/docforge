@@ -222,10 +222,9 @@ typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
 Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; those were corrected. Final code run
-**48803784269** and final HEAD/docs run **48804969845** were green for backend,
-frontend (including the SEO/static-page check) and the isolated PostgreSQL +
-Playwright E2E job.
+distribution's older libpqxx API; those were corrected. Code run **48803784269**, docs-only run **48804969845** and the latest code run
+**48806617590** were green for backend, frontend (including the SEO/static-page
+check) and the isolated PostgreSQL + Playwright E2E job.
 
 ### Not executed
 

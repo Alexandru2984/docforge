@@ -129,7 +129,7 @@ directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
 `/login`, `/register` and API responses carry noindex directives, including
 after the `try_files` internal redirect to `/index.html`.
 
-CI runs **48803784269** (code) and **48804969845** (final HEAD) were green for
+CI runs **48803784269**, **48804969845** and **48806617590** were green for
 backend, frontend and isolated PostgreSQL + Playwright E2E jobs; the frontend job
 includes the SEO/static-page check.
 
