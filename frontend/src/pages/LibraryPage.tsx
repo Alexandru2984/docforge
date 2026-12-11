@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Download,
   FilePlus2,
   FolderPlus,
   Grid2X2,
@@ -14,7 +15,7 @@ import {
   X,
   FolderOpen,
 } from 'lucide-react';
-import { api } from '@/lib/api';
+import { api, downloadDocuments } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { usePageMeta } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
@@ -64,6 +65,8 @@ export function LibraryPage() {
   const [folderDelete, setFolderDelete] = useState<Folder | null>(null);
   const [bulkDelete, setBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkFolder, setBulkFolder] = useState('');
+  const [bulkTag, setBulkTag] = useState('');
   usePageMeta({ title: 'Library — DocForge', noindex: true });
 
   useEffect(() => {
@@ -144,6 +147,61 @@ export function LibraryPage() {
       void loadFolders();
     } catch (reason) {
       toast.error(t('common.error'), reason instanceof Error ? reason.message : undefined);
+    }
+  };
+
+  const bulkMove = async () => {
+    if (!bulkFolder || selectedDocs.length === 0) return;
+    setBulkBusy(true);
+    try {
+      for (const doc of selectedDocs) {
+        await api(`/documents/${doc.id}`, {
+          method: 'PATCH',
+          json: { folder_id: bulkFolder === 'root' ? null : bulkFolder },
+        });
+      }
+      toast.success(t('library.bulkUpdated'));
+      setSelected(new Set());
+      void load(true);
+      void loadFolders();
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const bulkAddTag = async () => {
+    const tag = bulkTag.trim();
+    if (!tag || selectedDocs.length === 0) return;
+    setBulkBusy(true);
+    try {
+      for (const doc of selectedDocs) {
+        const tags = [...new Set([...(doc.tags ?? []), tag])];
+        await api(`/documents/${doc.id}`, { method: 'PATCH', json: { tags } });
+      }
+      toast.success(t('library.bulkUpdated'));
+      setBulkTag('');
+      void load(true);
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const bulkDownload = async () => {
+    if (selectedDocs.length === 0) return;
+    setBulkBusy(true);
+    try {
+      await downloadDocuments(
+        selectedDocs.map((doc) => doc.id),
+        'docforge-documents.zip',
+      );
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -355,7 +413,47 @@ export function LibraryPage() {
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
                 <X className="size-3.5" /> {t('common.cancel')}
               </Button>
-              <div className="ml-auto flex gap-1">
+              <div className="ml-auto flex flex-wrap items-center gap-1">
+                <Select
+                  value={bulkFolder}
+                  onChange={(event) => setBulkFolder(event.target.value)}
+                  className="h-8 w-36 text-xs"
+                  aria-label={t('library.moveTo')}
+                >
+                  <option value="">{t('library.moveTo')}</option>
+                  <option value="root">{t('library.rootFolder')}</option>
+                  {folders.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!bulkFolder || bulkBusy}
+                  onClick={() => void bulkMove()}
+                >
+                  {t('library.move')}
+                </Button>
+                <Input
+                  value={bulkTag}
+                  onChange={(event) => setBulkTag(event.target.value)}
+                  placeholder={t('library.tagPlaceholder')}
+                  className="h-8 w-28 text-xs"
+                  aria-label={t('library.addTag')}
+                />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!bulkTag.trim() || bulkBusy}
+                  onClick={() => void bulkAddTag()}
+                >
+                  {t('library.addTag')}
+                </Button>
+                <Button variant="outline" size="sm" disabled={bulkBusy} onClick={() => void bulkDownload()}>
+                  <Download className="size-3.5" /> {t('library.downloadSelected')}
+                </Button>
                 <Button variant="danger" size="sm" onClick={() => setBulkDelete(true)}>
                   <Trash2 className="size-3.5" /> {t('common.delete')}
                 </Button>

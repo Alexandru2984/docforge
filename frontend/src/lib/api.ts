@@ -193,3 +193,34 @@ export async function fetchBlob(path: string): Promise<Blob> {
 }
 
 export type { SessionPayload };
+
+export async function downloadDocuments(ids: string[], filename = 'documents.zip') {
+  const response = await fetch(`${API_BASE}/documents/bulk-download`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrfToken,
+    },
+    credentials: 'include',
+    body: JSON.stringify({ ids }),
+  });
+  if (!response.ok) {
+    const text = await response.text();
+    let payload: unknown = null;
+    try {
+      payload = text ? JSON.parse(text) : null;
+    } catch {
+      payload = null;
+    }
+    throw normalizeError(payload, response.status);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

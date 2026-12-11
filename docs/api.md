@@ -155,6 +155,12 @@ creates a new version in the same group without overwriting later history, and
 `.../duplicate` creates an independent document. Version names and revision notes
 are editable through `PATCH /documents/{id}` with `version_name`/`version_note`.
 
+## Selected downloads
+
+`POST /documents/bulk-download` accepts `{"ids": [...]}` for up to 100 owner
+documents and returns the original file for a single id or a ZIP archive for
+multiple ids. Names are de-duplicated inside the archive.
+
 ## Organizer drafts and native annotations
 
 - `GET/PUT/DELETE /documents/{id}/organizer-draft` stores the ordered page plan

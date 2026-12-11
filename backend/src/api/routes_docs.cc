@@ -1,12 +1,14 @@
 #include <sys/stat.h>
 
 #include <filesystem>
+#include <set>
 #include <fstream>
 
 #include <drogon/MultiPart.h>
 #include <drogon/drogon.h>
 
 #include "api/helpers.h"
+#include "core/zip.h"
 
 namespace fs = std::filesystem;
 
@@ -96,6 +98,78 @@ Json::Value validate_organizer_payload(AppState &state, const AuthContext &ctx,
 
 void register_document_routes(AppState &state)
 {
+    route(state, "/api/v1/documents/bulk-download", {drogon::Post},
+          [&state](const HttpRequestPtr &req) {
+              HttpResponsePtr error;
+              auto ctx = require_auth(state, req, error);
+              if (!ctx)
+                  return error;
+              check_origin(state, req);
+              if (!state.auth.has_scope(*ctx, "documents:read"))
+                  throw ApiError(403, "insufficient_scope",
+                                 "Token lacks documents:read");
+              auto body = request_json(req);
+              const auto &values = body["ids"];
+              if (!values.isArray() || values.empty() || values.size() > 100)
+                  throw ApiError(400, "invalid_selection",
+                                 "Select between 1 and 100 documents");
+              std::vector<Document> docs;
+              for (const auto &value : values)
+              {
+                  if (!value.isString() || !is_uuid(value.asString()))
+                      throw ApiError(400, "invalid_document",
+                                     "Invalid document id");
+                  auto doc = state.documents.get(ctx->user.id, value.asString());
+                  if (!doc.trashed_at.empty())
+                      throw ApiError(404, "document_missing",
+                                     "Document not found");
+                  docs.push_back(std::move(doc));
+              }
+              if (docs.size() == 1)
+              {
+                  auto path = state.storage.path_for_key(docs[0].storage_key);
+                  std::error_code ec;
+                  if (!fs::exists(path, ec))
+                      throw ApiError(410, "file_missing",
+                                     "The file is no longer available");
+                  auto response = drogon::HttpResponse::newFileResponse(
+                      path, docs[0].name, drogon::CT_CUSTOM, docs[0].mime, req);
+                  response->addHeader("Cache-Control", "no-store, max-age=0");
+                  return response;
+              }
+              auto bundle_dir = state.storage.temp_root() + "/bundles";
+              fs::create_directories(bundle_dir);
+              auto bundle = bundle_dir + "/documents-" + uuid4().substr(0, 8) +
+                            ".zip";
+              std::vector<ZipEntry> entries;
+              std::set<std::string> names;
+              for (const auto &doc : docs)
+              {
+                  auto name = doc.name;
+                  int suffix = 2;
+                  while (names.count(lower(name)))
+                  {
+                      auto dot = name.find_last_of('.');
+                      std::string stem = dot == std::string::npos
+                                             ? name
+                                             : name.substr(0, dot);
+                      std::string ext = dot == std::string::npos
+                                             ? ""
+                                             : name.substr(dot);
+                      name = stem + " (" + std::to_string(suffix++) + ")" + ext;
+                  }
+                  names.insert(lower(name));
+                  entries.push_back(
+                      {name, state.storage.path_for_key(doc.storage_key)});
+              }
+              create_zip(bundle, entries);
+              auto response = drogon::HttpResponse::newFileResponse(
+                  bundle, "docforge-documents.zip", drogon::CT_CUSTOM,
+                  "application/zip", req);
+              response->addHeader("Cache-Control", "no-store, max-age=0");
+              return response;
+          });
+
     route(state, "/api/v1/documents", {drogon::Get, drogon::Post},
           [&state](const HttpRequestPtr &req) {
               HttpResponsePtr error;

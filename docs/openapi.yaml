@@ -351,6 +351,25 @@ paths:
         '201': { description: Documents created and queued for analysis }
         '413': { description: Upload or quota limit exceeded }
         '415': { description: Unsupported file type }
+  /documents/bulk-download:
+    post:
+      tags: [Documents]
+      summary: Download selected documents as one file or a ZIP archive
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 100
+                  items: { type: string, format: uuid }
+      responses:
+        '200': { description: Original file or ZIP archive }
   /documents/{id}:
     get:
       tags: [Documents]

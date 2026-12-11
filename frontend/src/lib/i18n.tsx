@@ -192,6 +192,10 @@ const en: Record<string, string> = {
   'common.unsaved': 'Unsaved changes',
   'common.dismiss': 'Dismiss',
 
+  'library.move': 'Move',
+  'library.tagPlaceholder': 'New tag',
+  'library.downloadSelected': 'Download ZIP',
+  'library.bulkUpdated': 'Selected documents updated',
   'library.title': 'Document library',
   'library.subtitle': 'Your private originals and generated results.',
   'library.upload': 'Upload documents',
