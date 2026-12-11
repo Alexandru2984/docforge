@@ -2,6 +2,10 @@
 
 Date: 2026-12-11. Target: `https://docforge.micutu.com`.
 
+This report records historical implementation milestones through 1.6.
+See the [independent engineering review](independent-review.md) for current
+verification and corrections.
+
 ## Implementation summary
 
 DocForge 1.0 is a working, self-hosted document workspace. The released scope
@@ -422,7 +426,8 @@ checks/build and the isolated PostgreSQL + Playwright E2E job.
 - Production load/soak testing (intentionally avoided).
 - Real certificate chain/trust/revocation validation.
 - Broad malicious-PDF corpus/fuzzing.
-- Automated accessibility tooling (manual semantic/keyboard-oriented design only).
+- Full manual accessibility and assistive-technology coverage. The 1.6 cycle
+  executed automated axe-core smoke checks as listed above.
 
 ## Security
 
@@ -459,7 +464,8 @@ Measured on the production host with synthetic fixtures (not a load test):
 | Worker memory peak | ~137 MB during benchmark; ~90 MB after clean restart |
 | API memory peak | ~74 MB |
 
-Limits: 2 worker threads, 300 s default job timeout, 2 GiB subprocess address
+Historical limits at the time of this measurement: 2 worker threads, 300 s
+default job timeout, 2 GiB subprocess address
 space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 [performance.md](performance.md).
 

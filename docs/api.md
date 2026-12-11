@@ -176,6 +176,16 @@ multiple ids. Names are de-duplicated inside the archive.
   `delete_annotations` removes selected non-widget annotations; form widgets must
   be flattened with the form tool instead. The original file is preserved.
 
+For `add_annotations`, coordinates are PDF user-space points. Each item may
+include an existing zero-based `index` to update a square (`type: square`) or
+text note (`type: text`) on the same page. This preserves the annotation
+reference and saves a new document version. Without `index` the item adds a
+new annotation. Widgets are protected from annotation editing and deletion.
+
+PDF/A job results report conversion and validation independently. Validation
+can be `passed`, `failed`, `unavailable` or `timed_out`. A converted output
+with no independent pass should not be treated as conforming.
+
 ## Pagination and filtering
 
 `GET /documents` supports `q`, `folder`, `tag`, `favorite`, `sort`, `status`,

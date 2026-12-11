@@ -230,6 +230,14 @@ report.
 - axe-core checks cover serious/critical WCAG A/AA automation findings on public
   and core authenticated pages; passing automated checks is not a WCAG certification.
 
+## Stabilization controls
+
+Password reset consumes the token, changes the password and revokes browser
+sessions in one transaction. Other outstanding reset links are invalidated.
+The worker checks the lease before registering outputs and honors accepted
+cancellation during finalization. See the [independent review](independent-review.md)
+for coverage and remaining output-publication risks.
+
 ## Backup confidentiality
 
 - Local backups remain 0700 and include secret-bearing configuration. Offsite

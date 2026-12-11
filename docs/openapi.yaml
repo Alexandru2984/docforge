@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DocForge API
-  version: 1.6.0
+  version: 1.7.0
   description: >
     Private document-processing API. Browser sessions use an HttpOnly cookie
     plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
@@ -655,6 +655,9 @@ paths:
                     Tool-specific options. For `organize`, `pages` is an ordered
                     array of {source, rotate?, crop_mm?} entries or {blank: true}.
                     Repeating a source duplicates it; omitting pages deletes them.
+                    For `add_annotations`, coordinates are PDF user-space points.
+                    An optional zero-based `index` edits an existing square or
+                    text-note annotation on the chosen page.
                 temporary: { type: boolean }
                 confirm_signatures: { type: boolean }
                 password:

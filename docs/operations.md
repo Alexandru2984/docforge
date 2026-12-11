@@ -91,6 +91,12 @@ or verification fails, the local backup remains valid and the status becomes
 `BACKUP_RCLONE_RETENTION_DAYS` and the config paths can be overridden through the
 environment.
 
+The systemd backup entry point and verifier are installed in the root-owned
+`/opt/docforge/libexec` directory. Before publication the verifier matches
+document paths, sizes and SHA-256 digests in the dump against the storage
+archive. The `--local-copy` mode skips offsite writes and retention processing
+for a separately scoped release backup.
+
 ## Restore verification (isolated)
 
 Never test restores against production data. On a disposable database:

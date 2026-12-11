@@ -199,7 +199,7 @@ stateDiagram-v2
   heartbeat is older than twice the job timeout, or fails them if attempts are
   exhausted.
 - Each job has an independent temporary directory, a 300 s default deadline, and
-  `run_process` enforces per-subprocess timeouts, 2 GiB address space, 1 GiB file
+  `run_process` enforces per-subprocess timeouts, 3 GiB virtual address space, 1 GiB file
   size, 512 file descriptors and a sanitized environment.
 - Processes are started in a new session; timeouts and cancellations kill the
   process group.
@@ -230,8 +230,9 @@ The viewer uses PDF.js with a text layer and links. Pages are lazily rendered by
 `IntersectionObserver`; thumbnails are also lazy. The editor displays the
 rotation-flattened page and stores overlays in normalized coordinates relative to
 the visual page (origin top-left). Export first runs `qpdf --flatten-rotation`,
-then renders overlays with ReportLab at exact page sizes and inserts them with
-pikepdf. Text uses DejaVu fonts to cover Romanian diacritics. Export always
+then renders overlays against the visible CropBox intersected with the MediaBox
+and inserts them with pikepdf. Native annotation rectangles use the inverse
+PDF.js viewport transform, including rotation and a non-zero box origin. Text uses DejaVu fonts to cover Romanian diacritics. Export always
 creates a new PDF.
 
 ## Isolation

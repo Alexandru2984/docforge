@@ -238,6 +238,9 @@ described in [SECURITY.md](SECURITY.md).
 - [Changelog](CHANGELOG.md)
 - [Implementation report](docs/implementation-report.md)
 
+For current test evidence, open findings and release status, see the
+[independent engineering review](docs/independent-review.md).
+
 ## Limits and honest caveats
 
 - Existing PDF text is not directly editable; the editor adds precise overlays.

@@ -42,20 +42,24 @@
 - Python/backend/frontend tests, isolated PostgreSQL + Playwright E2E CI,
   production deployment and scoped daily backups.
 
+## Stabilization
+
+The current cycle adds direct editing for square and text-note annotations,
+Romanian landing/help/privacy pages, Lighthouse checks and a synthetic restore
+drill. See the [independent review](independent-review.md) for coverage.
+
 ## High-value next steps
 
 1. **Cryptographic signing and trust** — isolated user-controlled signing with
    PKCS#12/hardware-backed keys, certificate chain building, CRL/OCSP, EU trusted
    lists and explicit separation between integrity, trust and qualification.
    Server-side signing remains disabled pending a separate security design.
-2. **Native annotation direct manipulation** — drag/resize/property editing of
-   existing annotations in the viewer beyond the current visual placement preview
-   and numeric precision controls.
-3. **Lighthouse laboratory checks** — the release has measured bundle budgets and
-   axe smoke tests; full Lighthouse LCP/CLS/TBT budgets and field metrics remain
-   future work.
-4. **Bilingual help/privacy and root public pages** — tool pages are localized;
-   help, privacy and the Romanian landing page remain to be completed.
+2. **Additional native annotation subtypes** — validate appearance preservation
+   and geometry before enabling edits for more types.
+3. **Performance characterization** — measure browser and worker resource use
+   with representative documents and collect field data where appropriate.
+4. **Document output matrix** — expand representative fixtures and independent
+   inspection for conversion, form and PDF manipulation edge cases.
 5. **Editor nested groups and advanced layout** — flat group ids are implemented;
    nested groups, smart guides and richer object templates remain.
 6. **Immutable version snapshots** — current history is a lineage with restorable

@@ -1,5 +1,10 @@
 # Performance
 
+Current measurements and limitations are recorded in the
+[independent review](independent-review.md). Results below are historical. The
+current worker uses a 3 GiB subprocess virtual-address limit and a separate
+3 GiB worker cgroup limit for resident memory.
+
 ## Benchmark environment
 
 - Shared Linux VPS, 10 logical CPUs, 62 GiB RAM, `/` on SSD-backed filesystem.
@@ -36,7 +41,7 @@ Observed cgroup values after the benchmark set:
 - No swap pressure attributable to DocForge was observed.
 
 LibreOffice and OCR are the heaviest operations. A single conversion can consume
-hundreds of MB; the worker is capped at 3 GiB and each subprocess at 2 GiB. The
+hundreds of MB; the worker is capped at 3 GiB and each subprocess was capped at 2 GiB when this measurement was taken. The
 systemd `MemoryMax` and `CPUQuota` limits are the hard backstops.
 
 ## Methodology

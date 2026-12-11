@@ -65,7 +65,8 @@ deployment, these obligations still deserve legal review.
 
 ## SBOM
 
-A full SBOM is not generated automatically. The npm lockfile and the system
+CI publishes an SPDX SBOM for the frontend. A full native and Python SBOM
+is still pending. The npm lockfile and the system
 package list are the authoritative version records for deployments. If an SBOM is
 required, generate CycloneDX output from `frontend/package-lock.json` and the
 distribution package database in an isolated build environment.
@@ -85,6 +86,25 @@ DocForge form appearance generation embeds the system DejaVu Sans font
 streams so Romanian diacritics and supported Unicode text remain visible. DejaVu
 fonts are distributed under the Bitstream Vera/DejaVu license; the font is not
 copied into this repository.
+
+## Versions checked during stabilization
+
+| Component | Observed version |
+| --- | --- |
+| React, Vite, PDF.js | 19.3.1, 7.3.8, 6.5.438 (npm lockfile) |
+| Playwright | 1.65.2 (test-only npm dependency) |
+| OpenSSL, libpqxx | 3.5.5, 7.10.0 (build host) |
+| Poppler, Ghostscript | `26.01.0-2ubuntu0.3`, `10.06.0~dfsg-3ubuntu1.2` (Ubuntu 26.04 packages) |
+| LibreOffice Writer and Calc | `4:26.2.7.3-0ubuntu0.26.04.1` (Ubuntu 26.04 packages) |
+| qpdf, pikepdf, ReportLab | 12.3.2, 10.3.0, 4.4.10 (Ubuntu 26.04 packages) |
+| Tesseract, OCRmyPDF | 5.5.0, 16.13.0 (Ubuntu 26.04 packages) |
+
+Ubuntu versions include distribution backports. Installed Poppler matches
+the fixed 26.04 version in [USN-8950-1](https://ubuntu.com/security/notices/USN-8950-1).
+The installed Ghostscript and LibreOffice versions exceed the 26.04 revisions
+listed in [USN-8791-1](https://ubuntu.com/security/notices/USN-8791-1) and
+[USN-8868-1](https://ubuntu.com/security/notices/USN-8868-1), respectively.
+These comparisons cover the cited notices.
 
 ## Validation
 

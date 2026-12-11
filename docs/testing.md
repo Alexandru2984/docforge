@@ -1,6 +1,12 @@
 # Testing
 
-## Executed results (2026-12-11)
+## Independent stabilization coverage
+
+See the [independent review](independent-review.md) for current results. The
+isolated CI workflow runs PostgreSQL lifecycle tests, the headless browser suite,
+scoped C++ analysis and instrumentation, and mobile Lighthouse measurements.
+
+## Historical results (2026-12-11)
 
 Environment: production-like Linux VPS, GCC 15.2, Drogon 1.9.11, PostgreSQL 18,
 Node 24, Chromium 159 via Playwright 1.65.

@@ -43,7 +43,7 @@ The service account `docforge` is a system user with `/usr/sbin/nologin` and hom
 - 2 worker threads, 3 DB connections
 - `PrivateNetwork=true`; database reached through the PostgreSQL Unix socket
 - memory limit 3 GiB, CPU quota 250%
-- per-job subprocess limits: 2 GiB address space, 1 GiB file size, 512 fds,
+- per-job subprocess limits: 3 GiB virtual address space, 1 GiB file size, 512 fds,
   300 s default timeout
 
 Enable/start:
@@ -90,35 +90,29 @@ sudo -u docforge psql -d docforge -c 'select current_user, count(*) from documen
 
 ## Build and release
 
+Build in a fresh directory or an isolated build runner. Run the tests and
+verify the exact Git revision before activating staged artifacts. Use a
+bounded build on a shared server.
+
 ```bash
-cd /home/micu/docforge
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build -j4
-./build/docforge-tests
-sudo cmake --install build --prefix /opt/docforge
-
-cd frontend
-npm ci
-npm run typecheck
-npm test
-npm run build
-npm run check:seo
-sudo rsync -a --delete dist/ /var/www/docforge/
-sudo chown -R root:root /var/www/docforge
-sudo find /var/www/docforge -type f -exec chmod 0644 {} \;
-sudo find /var/www/docforge -type d -exec chmod 0755 {} \;
-
-sudo systemctl restart docforge-api docforge-worker
+cmake -S . -B /path/to/staging/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build /path/to/staging/build -j2
+ctest --test-dir /path/to/staging/build --output-on-failure
+cmake --install /path/to/staging/build --prefix /path/to/staging/backend
+(cd frontend && npm ci && npm run build && npm run check:seo && npm run check:budgets)
 ```
 
-`npm run build` also generates static English and Romanian tool landing pages
-(`tools/<slug>.html`, `ro/tools/<slug>.html`, directory indexes) and
-`sitemap.xml`. Run `npm run check:seo` and `npm run check:budgets` after the
-build. The public NGINX `location /`
-uses `try_files $uri $uri.html $uri/ /index.html`, so slashless tool URLs are
-served directly instead of being redirected to a trailing-slash directory.
+Generate and verify a local DocForge backup before activation. Preserve the
+previous binaries, helpers and web root as rollback artifacts. Activate the
+staged directories on the same filesystem with atomic exchanges. Copy legacy
+hashed assets into the staged web root so existing browser tabs can load their
+lazy chunks during rollout. Install the backup script and verifier under
+`/opt/docforge/libexec` as root-owned files before activating the backup unit.
 
-`cmake --install` also installs the Python helpers, migration and OpenAPI file.
+Validate DocForge's NGINX changes with `nginx -t` and reload when the
+configuration changes. Restart only the DocForge API and worker. Verify the
+public route, the service health and the application version before calling the
+deployment complete.
 
 ## Environment
 
@@ -236,15 +230,15 @@ against production.
 
 ## Rollback
 
-1. Keep the previous `/opt/docforge/bin` and `/var/www/docforge` copies before a
-   release.
-2. Database migrations are additive in this release; restoring an older binary
-   against a newer schema is generally safe only if no new columns are required.
-   For a full rollback, restore the matching backup.
-3. Stop the two services, restore binaries/static files, restore the matching
-   database dump if needed, then start services.
-4. NGINX and Cloudflare changes are scoped; revert the DocForge vhost/snippet and
-   reload NGINX if routing must be removed.
+1. Restore the prior DocForge binary, helper and web directories by exchanging
+   them with the retained release.
+2. If the DocForge vhost changed, restore its saved configuration, run
+   `nginx -t` and reload NGINX. Validate and reload systemd unit definitions when
+   restoring an applicable unit.
+3. Restart the DocForge API and worker and recheck health and the public site.
+4. The 1.7 stabilization changes require no production database migration.
+   Validate any data restore in isolation before considering a separately
+   authorized production recovery.
 
 ## Email status
 

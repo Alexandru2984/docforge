@@ -17,7 +17,8 @@ with synthetic data.
 
 ## Supported versions
 
-The `main` branch of the production deployment is supported.
+The production deployment is supported. See the [independent review](docs/independent-review.md)
+for verified hardening, remaining limitations and the tested revision.
 
 ## Scope
 

@@ -4,6 +4,16 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.7.0 — Stabilization
+
+- Fix concurrent job admission, cancellation and lease checks.
+- Preserve usable password-reset links after password validation errors.
+- Correct cropped and rotated redaction geometry and long text comparisons.
+- Add editing for native square and text-note annotations.
+- Complete Romanian public navigation, landing, help and privacy routes.
+- Verify archived document content against the database dump before backup publication.
+- Expand isolated regression, accessibility and release checks.
+
 ## 1.6.0 — 2026-12-11
 
 ### Added

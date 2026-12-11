@@ -6,7 +6,15 @@ verified milestone so another session can resume from the repository alone.
 Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
 `https://docforge.micutu.com`.
 
-## Status legend
+## Current stabilization review
+
+The [independent review](independent-review.md) is the evidence checklist for
+1.7. The tables below record historical milestone states. Current PDF/A-1b,
+PDF/A-2b and PDF/A-3b conversion and veraPDF validation are implemented. The
+stabilization cycle adds Romanian landing/help/privacy, editing for square and
+text-note annotations, and Lighthouse and C++ quality checks.
+
+## Historical status legend
 
 - **Verified** — implemented, tested and deployed/checked.
 - **Implemented** — code exists, tests may be partial.
