@@ -23,7 +23,7 @@ only for account messages, if configured.
 | --- | --- |
 | Accounts | Registration (open/invite/closed modes), login, email verification, password reset, password change, sessions, account deletion, TOTP two-factor authentication |
 | Drafts & trash | Server-side editable editor drafts with autosave, optimistic concurrency, recovery, rename/duplicate/delete; document trash with restore, permanent deletion and expiry |
-| Documents | Drag-and-drop upload, private library, previews, search, sorting, folders, favorites, tags, quotas, temporary processing, downloads |
+| Documents | Drag-and-drop upload, private library, previews, search, sorting, folders, favorites, tags, quotas, temporary processing, bulk move/tag/download, downloads |
 | Viewer | PDF.js rendering, lazy multi-page rendering, thumbnails, outline, text layer, selection, search with highlights, links, zoom, fit width/page, rotation, fullscreen, continuous/single page, password-protected PDFs |
 | Editor | Text, images, rectangles, ellipses, lines, highlights, ink, visual signatures, move/resize, duplicate, keyboard nudging, properties, layers, undo/redo, keyboard shortcuts, overlay PDF export and persistent drafts |
 | Page tools | Merge, split (each page/chunks/ranges), extract, remove, reorder, rotate, reverse, odd/even separation, insert blank pages, N-up imposition, saddle-stitch booklets, margin cropping, attachment extraction |

@@ -209,6 +209,8 @@ is bounded but not a streaming parser end-to-end.
   preserves non-widget annotations where supported.
 - Native annotation inspection in document analysis and deletion of selected
   non-widget annotations; form widgets are rejected and directed to flattening.
+- Library bulk operations: move to folder, add tag and download selected
+  documents as a single file or ZIP archive.
 - Comparison jobs now include page-level text summaries; the compare UI adds
   changed-page navigation and a bounded visual overlay with adjustable opacity.
 - OCR supports selected pages and optional sidecar text export.
@@ -283,9 +285,10 @@ typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
 Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; those were corrected. Code run **48803784269**, docs-only run **48804969845** and the latest code run
-**48806617590** were green for backend, frontend (including the SEO/static-page
-check) and the isolated PostgreSQL + Playwright E2E job.
+distribution's older libpqxx API; those were corrected. Final verified run
+**48826363273** was green for backend, frontend (including the SEO/static-page
+check, enforcing production dependency audit and SPDX SBOM artifact) and the
+isolated PostgreSQL + Playwright E2E job.
 
 ### Not executed
 
@@ -410,7 +413,8 @@ on a shared VPS is not claimed.
   `c036f39` (drafts/trash/leases), `253d16c` (CI coverage), `1bb7023`, `2df0a80`,
   `6895cf6`, `3417dce`, `36cd98a`, `7176598` (SEO, organizer, versions),
   `d662d1d`, `c58109d` (backup reliability), `82ebb41` (workflows/batch/versions),
-  `f3e6662` (organizer/forms/comparison) and `e6adc49` (1.4 documentation). The
+  `f3e6662` (organizer/forms/comparison), `e6adc49` (1.4 documentation),
+  `48fc135` (verification results) and `224d5ed` (bulk library operations). The
   report was first committed as `04d0e58`; later documentation-only commits are
   visible in the repository history.
 - Push status: pushed to `origin/main`.
