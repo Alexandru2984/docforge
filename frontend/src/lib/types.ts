@@ -50,13 +50,23 @@ export interface DocumentAnalysis {
   type?: 'pdf' | 'image' | 'office' | 'text';
   encrypted?: boolean;
   page_count?: number;
-  pages?: Array<{ width: number; height: number; rotation: number }>;
+  pages?: Array<{ width: number; height: number; rotation: number; boxes?: Record<string, number[]> }>;
+  images?: number;
+  max_image_pixels?: number;
+  color_spaces?: string[];
+  icc_profiles?: string[];
+  transparency?: boolean;
+  layers?: string[];
+  declared_pdfa?: string[];
+  declared_pdfx?: string[];
+  pdf_version?: string;
   width?: number;
   height?: number;
   metadata?: Record<string, string>;
   signatures?: SignatureInfo[];
   signature_verification?: string | Array<{ text: string }>;
   form_fields?: FormField[];
+  fonts?: Array<{ base_font: string; subtype: string; embedded: boolean }>;
   outline?: OutlineNode[];
   annotations?: Array<{
     page: number;
@@ -190,6 +200,17 @@ export interface JobResult {
   left?: { name: string; page_count: number; size_bytes: number };
   right?: { name: string; page_count: number; size_bytes: number };
   page_count_difference?: number;
+  visual_summary?: {
+    added: number;
+    removed: number;
+    changed: number;
+    unchanged: number;
+    truncated: boolean;
+    tolerance: number;
+    left_pages: number;
+    right_pages: number;
+  };
+  visual_error?: string;
   page_summary?: {
     changed_pages: number[];
     added_pages: number[];

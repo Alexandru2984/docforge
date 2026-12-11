@@ -100,6 +100,8 @@ jobs:
         run: npm run build
       - name: SEO and static page checks
         run: npm run check:seo
+      - name: Public bundle budgets
+        run: npm run check:budgets
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
       - name: Generate frontend SBOM
@@ -136,7 +138,7 @@ jobs:
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev \
             postgresql-client python3-pikepdf python3-reportlab python3-pil \
-            img2pdf qpdf poppler-utils ghostscript
+            img2pdf qpdf poppler-utils ghostscript nginx
       - name: Build pinned libpqxx
         run: |
           git clone --depth 1 --branch 7.10.0 https://github.com/jtv/libpqxx.git /tmp/libpqxx
@@ -220,15 +222,18 @@ jobs:
       - name: Install Playwright Chromium
         working-directory: frontend
         run: npx playwright install --with-deps chromium
-      - name: Serve frontend
-        working-directory: frontend
-        run: nohup npx vite preview --host 127.0.0.1 --port 4173 > /tmp/docforge-preview.log 2>&1 &
-      - name: Wait for frontend
+      - name: Serve frontend with NGINX
+        run: |
+          sed -e "s|__DIST__|$GITHUB_WORKSPACE/frontend/dist|g"               -e "s|__PID__|/tmp/docforge-nginx.pid|g"               -e "s|__LOG__|/tmp/docforge-nginx-error.log|g"               deploy/nginx-ci.conf > /tmp/docforge-nginx.conf
+          nginx -t -c /tmp/docforge-nginx.conf
+          nohup nginx -c /tmp/docforge-nginx.conf > /tmp/docforge-nginx.log 2>&1 &
+      - name: Wait for NGINX
         run: |
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
             sleep 1
           done
+          cat /tmp/docforge-nginx-error.log || true
           exit 1
       - name: Run Playwright E2E
         working-directory: frontend

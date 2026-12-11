@@ -125,3 +125,30 @@ Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
 | C++ sanitizers/static analysis | Deferred | existing unit/build checks only |
 | Cryptographic signing/trust | Deferred/Blocked | no key lifecycle/trust infrastructure |
 | Resend | Blocked | no DocForge-specific credential |
+
+## 1.6 status
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| Editor multi-selection | Verified | Ctrl/Shift selection and selection rectangle |
+| Grouping / ungrouping | Verified | Flat group ids, group move/resize, draft persistence |
+| Alignment / distribution | Verified | Left/right/top/bottom/center and horizontal/vertical distribution |
+| Layer ordering | Verified | Front/back/forward/backward |
+| Lock / visibility / rotation | Verified | Persisted in drafts; hidden objects omitted from export |
+| Text formatting and stamps | Verified | Bold/italic/underline/line height/background/border and fixed stamps |
+| Copy/paste/cross-page | Verified | Clipboard and duplicate selected objects |
+| Native annotation visual placement | Verified | Page preview drag sets annotation rectangle; numeric precision remains |
+| Native annotation direct move/resize | Deferred | Existing annotations still use numeric/property workflow |
+| Visual comparison regions/tolerance | Verified | Bounded 72 DPI raster diff, regions and tolerance |
+| Comparison reports | Verified | JSON and HTML outputs plus text report |
+| Preflight inspection | Verified | Page boxes, fonts, images, color spaces, layers, declared standards |
+| Romanian public tool pages | Verified | 37 pages, `/ro/tools`, hreflang, localized sitemap |
+| Romanian root/help/privacy | Deferred | Tool pages localized; remaining public pages stay English |
+| Static fallback rendering | Verified | Visible static HTML removed by external script on SPA start |
+| Route-level code splitting | Verified | Authenticated pages lazy-loaded; public initial bundle excludes PDF.js |
+| Bundle budgets | Verified | Initial JS 163.5 KiB gzip, CSS 11.1 KiB gzip enforced |
+| Axe accessibility smoke | Verified | Public and core authenticated pages, serious/critical rules |
+| Lighthouse LCP/CLS/TBT | Deferred | Bundle budgets measured; no Lighthouse score claimed |
+| Production-like NGINX CI | Verified | Isolated NGINX, static routes, headers, MIME, API proxy |
+| C++ sanitizers/static analysis | Deferred | Existing build/unit checks only |
+| Signing/trust, Resend, ClamAV | Blocked/Deferred | No authorized credential or trust infrastructure |

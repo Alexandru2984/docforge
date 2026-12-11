@@ -11,6 +11,9 @@ const origin = 'https://docforge.micutu.com';
 const tools = JSON.parse(
   await readFile(path.join(root, 'src/lib/tool-seo.json'), 'utf8'),
 );
+const toolsRo = JSON.parse(
+  await readFile(path.join(root, 'src/lib/tool-seo-ro.json'), 'utf8'),
+);
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -29,14 +32,15 @@ for (const privatePath of ['/app', '/api/', '/login', '/register']) {
   }
 }
 
-const expectedToolUrls = new Set(
-  Object.values(tools).map((entry) => `${origin}/tools/${entry.slug}`),
-);
+const expectedToolUrls = new Set([
+  ...Object.values(tools).map((entry) => `${origin}/tools/${entry.slug}`),
+  ...Object.values(toolsRo).map((entry) => `${origin}/ro/tools/${entry.slug}`),
+]);
 for (const url of expectedToolUrls) {
   if (!locs.includes(url)) fail(`sitemap is missing ${url}`);
 }
 for (const url of locs) {
-  if (url.includes('/tools/') && !expectedToolUrls.has(url)) {
+  if ((url.includes('/tools/') || url.includes('/ro/tools/')) && !expectedToolUrls.has(url)) {
     fail(`sitemap contains an unknown tool URL: ${url}`);
   }
 }
@@ -94,12 +98,21 @@ for (const url of locs) {
       fail(`${url} has invalid JSON-LD`);
     }
   }
-  if (!/<noscript>[\s\S]*<\/noscript>/.test(html)) {
-    fail(`${url} has no no-script fallback`);
+  if (!/id="seo-fallback"/.test(html)) {
+    fail(`${url} has no static fallback content`);
   }
-  if (url.startsWith(`${origin}/tools/`)) {
+  if (url.startsWith(`${origin}/tools/`) || url.startsWith(`${origin}/ro/tools/`)) {
     if (!html.includes('/app/tools/')) {
       fail(`${url} does not link to the application tool`);
+    }
+    const isRo = url.startsWith(`${origin}/ro/tools/`);
+    if (isRo) {
+      if (!html.includes('<html lang="ro"')) fail(`${url} is missing lang="ro"`);
+      if (!html.includes(`hreflang="en" href="${origin}/tools/`)) {
+        fail(`${url} is missing the English hreflang`);
+      }
+    } else if (!html.includes('<html lang="en"')) {
+      fail(`${url} is missing lang="en"`);
     }
   }
 
@@ -123,7 +136,7 @@ if (!robots.includes('Allow: /tools')) fail('robots.txt does not allow /tools');
 
 const toolCount = Object.keys(tools).length;
 console.log(
-  `Checked ${locs.length} sitemap URLs: ${locs.length - 4} tool pages, ${toolCount} catalog entries.`,
+  `Checked ${locs.length} sitemap URLs: ${locs.length - 5} localized tool pages, ${toolCount} catalog entries.`,
 );
 
 if (failures.length > 0) {

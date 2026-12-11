@@ -299,7 +299,7 @@ export function LandingPage() {
               to="/privacy"
               variant="outline"
               size="sm"
-              className="mt-6 border-[#2dd4bf]/40 text-[#d1fae5] hover:bg-[#2dd4bf]/10 hover:text-white"
+              className="mt-6 border-[#2dd4bf]/40 !text-[#d1fae5] hover:bg-[#2dd4bf]/10 hover:!text-white"
             >
               {t('nav.privacy')}
             </ButtonLink>

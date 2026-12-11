@@ -1,4 +1,4 @@
-import { Component, useEffect, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, type ReactNode } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
 import {
@@ -13,31 +13,34 @@ import { ToolLandingPage } from '@/pages/ToolLandingPage';
 import { HelpPage } from '@/pages/HelpPage';
 import { PrivacyPage } from '@/pages/PrivacyPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { Button, Spinner } from '@/components/ui';
 import {
+  AdminPage,
+  AnnotationsPage,
+  BatchPage,
+  BookmarksPage,
+  ComparePage,
+  DashboardPage,
+  DraftsPage,
+  EditorPage,
   ForgotPasswordPage,
+  InspectPage,
+  JobDetailPage,
+  JobsPage,
+  LibraryPage,
   LoginPage,
+  OrganizePage,
   RegisterPage,
   ResetPasswordPage,
+  SecurityPage,
+  SettingsPage,
+  ToolRunnerPage,
+  TrashPage,
   VerifyEmailPage,
-} from '@/pages/AuthPages';
-import { DashboardPage } from '@/pages/DashboardPage';
-import { LibraryPage } from '@/pages/LibraryPage';
-import { DraftsPage } from '@/pages/DraftsPage';
-import { TrashPage } from '@/pages/TrashPage';
-import { ViewerPage } from '@/pages/ViewerPage';
-import { EditorPage } from '@/pages/EditorPage';
-import { OrganizePage } from '@/pages/OrganizePage';
-import { AnnotationsPage } from '@/pages/AnnotationsPage';
-import { BookmarksPage } from '@/pages/BookmarksPage';
-import { WorkflowsPage } from '@/pages/WorkflowsPage';
-import { BatchPage } from '@/pages/BatchPage';
-import { WorkflowEditorPage } from '@/pages/WorkflowEditorPage';
-import { ToolRunnerPage } from '@/pages/ToolRunnerPage';
-import { JobDetailPage, JobsPage } from '@/pages/JobsPages';
-import { SettingsPage, SecurityPage } from '@/pages/SettingsPages';
-import { AdminPage } from '@/pages/AdminPage';
-import { ComparePage } from '@/pages/ComparePage';
-import { Button } from '@/components/ui';
+  ViewerPage,
+  WorkflowEditorPage,
+  WorkflowsPage,
+} from '@/pages/lazy';
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -90,11 +93,20 @@ export function App() {
   return (
     <ErrorBoundary>
       <ScrollToTop />
+      <Suspense
+        fallback={
+          <div className="flex min-h-96 items-center justify-center">
+            <Spinner className="size-6" />
+          </div>
+        }
+      >
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/ro/tools" element={<ToolsPage />} />
           <Route path="/tools/:slug" element={<ToolLandingPage />} />
+          <Route path="/ro/tools/:slug" element={<ToolLandingPage />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
@@ -117,6 +129,7 @@ export function App() {
             <Route path="organize/:id" element={<OrganizePage />} />
             <Route path="documents/:id/annotations" element={<AnnotationsPage />} />
             <Route path="documents/:id/bookmarks" element={<BookmarksPage />} />
+            <Route path="documents/:id/inspect" element={<InspectPage />} />
             <Route path="workflows" element={<WorkflowsPage />} />
             <Route path="batch" element={<BatchPage />} />
             <Route path="workflows/:id" element={<WorkflowEditorPage />} />
@@ -133,6 +146,7 @@ export function App() {
           </Route>
         </Route>
       </Routes>
+      </Suspense>
     </ErrorBoundary>
   );
 }

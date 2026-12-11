@@ -188,7 +188,7 @@ void register_admin_routes(AppState &state)
                                                         Json::Value(Json::objectValue));
               out["settings"] = state.settings.all();
               out["backup"] = backup_status();
-              out["version"] = "1.5.0";
+              out["version"] = "1.6.0";
               return json_response(out);
           });
 

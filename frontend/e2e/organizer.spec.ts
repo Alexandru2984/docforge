@@ -32,7 +32,7 @@ test.describe('DocForge public SEO', () => {
       .count();
     expect(jsonLd).toBeGreaterThan(0);
     await expect(
-      page.getByRole('link', { name: /sign in to use this tool/i }),
+      page.getByRole('link', { name: /sign in to use this tool/i }).first(),
     ).toBeVisible();
   });
 

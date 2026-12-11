@@ -348,7 +348,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label}
+      aria-label={label ?? 'Progress'}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
@@ -383,7 +383,7 @@ export function Progress({
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={clamped}
-      aria-label={label}
+      aria-label={label ?? 'Progress'}
     >
       <div
         className="h-full rounded-full bg-accent transition-[width] duration-500"

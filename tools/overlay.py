@@ -36,6 +36,12 @@ FONTS = {
     "serif": "DejaVuSerif.ttf",
     "serif-bold": "DejaVuSerif-Bold.ttf",
     "mono": "DejaVuSansMono.ttf",
+    "sans-italic": "DejaVuSans-Oblique.ttf",
+    "sans-bolditalic": "DejaVuSans-BoldOblique.ttf",
+    "serif-italic": "DejaVuSerif-Italic.ttf",
+    "serif-bolditalic": "DejaVuSerif-BoldItalic.ttf",
+    "mono-italic": "DejaVuSansMono-Oblique.ttf",
+    "mono-bolditalic": "DejaVuSansMono-BoldOblique.ttf",
 }
 FONT_NAMES = {}
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
@@ -55,12 +61,22 @@ def register_fonts():
     FONT_NAMES.setdefault("sans", "Helvetica")
 
 
-def font_for(family, bold=False):
+def font_for(family, bold=False, italic=False):
     family = (family or "sans").lower()
     if family not in FONT_NAMES:
         family = "sans"
+    suffix = ""
+    if bold:
+        suffix += "-bold"
+    if italic:
+        suffix += "italic"
+    candidate = family + suffix
+    if candidate in FONT_NAMES:
+        return FONT_NAMES[candidate]
     if bold and family + "-bold" in FONT_NAMES:
-        family = family + "-bold"
+        return FONT_NAMES[family + "-bold"]
+    if italic and family + "-italic" in FONT_NAMES:
+        return FONT_NAMES[family + "-italic"]
     return FONT_NAMES[family]
 
 
@@ -108,28 +124,55 @@ def draw_text(c, obj, pw, ph):
         return
     size = float(obj.get("fontSize", 14) or 14)
     size = max(4.0, min(300.0, size))
-    font = font_for(obj.get("fontFamily"), bool(obj.get("bold")))
+    font = font_for(
+        obj.get("fontFamily"),
+        bool(obj.get("bold")),
+        bool(obj.get("italic")),
+    )
     x = float(obj.get("x", 0.1)) * pw
     y_top = float(obj.get("y", 0.1)) * ph
-    w = float(obj.get("w", 0.5)) * pw
+    w = max(4.0, float(obj.get("w", 0.5)) * pw)
+    h = max(4.0, float(obj.get("h", 0.09)) * ph)
     align = str(obj.get("align", "left"))
-    leading = size * 1.22
-    lines = wrap_text(text, font, size, max(4.0, w))
+    rotation = float(obj.get("rotation", 0) or 0)
+    line_height = max(0.8, float(obj.get("lineHeight", 1.25) or 1.25))
+    leading = size * line_height
+    lines = wrap_text(text, font, size, max(4.0, w - 8))
+    c.saveState()
+    set_alpha(c, obj.get("opacity", 1))
+    c.translate(x + w / 2.0, ph - y_top - h / 2.0)
+    if rotation:
+        c.rotate(-rotation)
+    left = -w / 2.0
+    top = h / 2.0
+    background = obj.get("background")
+    if background:
+        c.setFillColor(color(background, "#ffffff"))
+        c.rect(left, -h / 2.0, w, h, stroke=0, fill=1)
+    border = obj.get("borderColor")
+    if border:
+        c.setStrokeColor(color(border))
+        c.setLineWidth(max(0.3, float(obj.get("borderWidth", 1) or 1)))
+        c.rect(left, -h / 2.0, w, h, stroke=1, fill=0)
     c.setFont(font, size)
     c.setFillColor(color(obj.get("color")))
-    set_alpha(c, obj.get("opacity", 1))
-    y = ph - y_top - size
+    y = top - size
     for line in lines:
         line_width = pdfmetrics.stringWidth(line, font, size)
-        draw_x = x
+        draw_x = left + 4
         if align == "center":
-            draw_x = x + (w - line_width) / 2.0
+            draw_x = -line_width / 2.0
         elif align == "right":
-            draw_x = x + w - line_width
+            draw_x = -4 - line_width
         c.drawString(draw_x, y, line)
+        if obj.get("underline"):
+            c.setLineWidth(max(0.4, size * 0.05))
+            c.line(draw_x, y - size * 0.12, draw_x + line_width, y - size * 0.12)
+            c.setLineWidth(1)
         y -= leading
-        if y < -size * 2:
+        if y < -h / 2.0 - size:
             break
+    c.restoreState()
 
 
 def draw_image(c, obj, pw, ph):
@@ -183,11 +226,16 @@ def draw_shape(c, obj, pw, ph):
     fill_color = color(obj.get("color", "#f59e0b"))
     stroke_color = color(obj.get("strokeColor", obj.get("color", "#111111")))
     line_width = max(0.3, float(obj.get("strokeWidth", 1) or 1))
+    rotation = float(obj.get("rotation", 0) or 0)
     c.saveState()
     set_alpha(c, obj.get("opacity", 1))
     c.setLineWidth(line_width)
     c.setFillColor(fill_color)
     c.setStrokeColor(stroke_color)
+    if rotation and kind in ("rect", "highlight", "ellipse"):
+        c.translate(x + w / 2.0, y + h / 2.0)
+        c.rotate(-rotation)
+        x, y = -w / 2.0, -h / 2.0
     if kind == "rect" or kind == "highlight":
         c.rect(x, y, w, h, stroke=1 if stroke or kind == "rect" else 0,
                fill=1 if fill else 0)

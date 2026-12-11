@@ -4,6 +4,48 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.6.0 — 2026-12-11
+
+### Added
+
+- Professional editor multi-selection with Shift/Ctrl, selection rectangle,
+  group/ungroup, group move/resize, alignment, distribution, layer ordering,
+  locking, visibility, copy/paste, cross-page duplication and rotation.
+- Text formatting: bold, italic, underline, line height, background and border;
+  image/shape aspect-ratio lock; reusable visual stamp presets.
+- Native annotation visual placement preview with drag-to-select on the page,
+  retaining numeric coordinate fields for precision.
+- Visual comparison page-region detection, tolerance, JSON/HTML reports and
+  changed-region summaries; atomic report downloads.
+- Technical inspection/preflight page with page boxes, fonts, images, color
+  spaces, ICC profiles, transparency, layers, declared standards and JSON export.
+- Complete Romanian public tool pages with natural localized content, reciprocal
+  hreflang, canonical URLs, localized sitemap and `/ro/tools` routes.
+- Build-time static fallback content for public pages, removed immediately by a
+  small external script when the SPA starts.
+- Route-level lazy loading for authenticated pages, public JS/CSS gzip budgets,
+  axe-core accessibility smoke tests and production-like NGINX E2E serving.
+- CI installs NGINX, validates static MIME/cache/header behavior and applies all
+  migrations in order.
+
+### Changed
+
+- Public initial bundle no longer preloads PDF.js or authenticated editor code.
+- Muted/accent/warn color tokens adjusted for WCAG AA contrast; progress bars have
+  accessible names.
+- Version metadata reports 1.6.0.
+
+### Known limitations
+
+- Editor grouping uses flat group ids rather than nested groups; native annotation
+  moving/resizing is still preview-oriented rather than full direct manipulation.
+- Visual comparison is bounded low-resolution raster comparison, not semantic or
+  forensic equivalence.
+- Lighthouse lab budgets are replaced by measured bundle budgets; no Lighthouse
+  score is claimed.
+- PDF/A, signing/trust, bilingual help/privacy pages and full WCAG certification
+  remain separate future work.
+
 ## 1.5.0 — 2026-12-11
 
 ### Added

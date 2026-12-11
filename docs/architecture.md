@@ -134,6 +134,29 @@ project-scoped veraPDF CLI, reporting conversion and validation separately.
 `annotations.py` creates/deletes native annotations and `outline.py` replaces the
 bookmark tree with validated page destinations.
 
+### Editor object model
+
+The editor stores normalized overlay objects inside persistent drafts. Objects may
+carry a flat `groupId`, `locked`, `hidden`, `rotation`, text formatting,
+background/border and aspect-lock fields. Group movement and resizing operate on
+the selected object set; export writes only visible objects. The object model is
+still overlay-based and does not rewrite the PDF's original text.
+
+### Bilingual public rendering
+
+The Vite build generates static English and Romanian tool pages with canonical
+URLs, reciprocal hreflang, x-default, localized JSON-LD and visible fallback
+content. A small external script removes the fallback when the SPA starts, avoiding
+a permanent duplicate. Authenticated pages are lazy-loaded so PDF.js, the editor,
+administration and dashboard code are not in the public initial bundle.
+
+### Production-like CI
+
+CI builds the static site, starts an isolated NGINX configuration with an API
+proxy, and runs Playwright against it. The job checks direct route serving, MIME
+types, noindex/index headers, static fallback, bilingual pages and the API proxy;
+Vite Preview is no longer the sole serving path.
+
 ### Form processing
 
 `secure.py` resolves hierarchical AcroForm fields, validates read-only, required,

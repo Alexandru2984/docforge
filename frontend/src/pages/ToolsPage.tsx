@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAsync, usePageMeta } from '@/lib/hooks';
@@ -12,7 +12,9 @@ import { Badge, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 export function ToolsPage() {
-  const { t } = useI18n();
+  const { t, setLanguage } = useI18n();
+  const { pathname } = useLocation();
+  const language = pathname.startsWith('/ro/') ? 'ro' : 'en';
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ToolCategory | 'all'>('all');
@@ -20,11 +22,19 @@ export function ToolsPage() {
     () => api<Capabilities>('/capabilities'),
     [],
   );
+  useEffect(() => {
+    if (language === 'ro') setLanguage('ro');
+  }, [language, setLanguage]);
   usePageMeta({
-    title: 'Document tools — DocForge',
+    title:
+      language === 'ro'
+        ? 'Unelte pentru documente — DocForge'
+        : 'Document tools — DocForge',
     description:
-      'Merge, split, compress, OCR, convert, redact, protect and compare PDFs and office documents on a private server.',
-    canonical: absoluteUrl('/tools'),
+      language === 'ro'
+        ? 'Combină, separă, comprimă, OCR, convertește, redactează, protejează și compară PDF-uri pe un server privat.'
+        : 'Merge, split, compress, OCR, convert, redact, protect and compare PDFs and office documents on a private server.',
+    canonical: absoluteUrl(language === 'ro' ? '/ro/tools' : '/tools'),
   });
 
   const filtered = useMemo(() => {
@@ -111,7 +121,7 @@ export function ToolsPage() {
           if (!seo) return null;
           const enabled = available(tool);
           const target = enabled
-            ? toolPath(seo.slug)
+            ? toolPath(seo.slug, language)
             : user
               ? `/app/tools/${tool.kind}`
               : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;

@@ -181,7 +181,7 @@ export function DashboardPage() {
                           : t('common.queued')}
                       </Badge>
                     </div>
-                    <Progress value={job.progress} className="mt-2" />
+                    <Progress value={job.progress} className="mt-2" label={t('common.progress')} />
                   </Link>
                 </li>
               ))}

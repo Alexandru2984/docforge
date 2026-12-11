@@ -76,3 +76,17 @@ systemd `MemoryMax` and `CPUQuota` limits are the hard backstops.
 
 These should be measured in an isolated staging environment before raising limits
 or worker concurrency.
+
+## 1.6 public bundle measurements
+
+Measured from the production Vite build on the development host:
+
+- Initial public JavaScript: **163.5 KiB gzip** (budget 210 KiB).
+- Public CSS: **11.1 KiB gzip** (budget 30 KiB).
+- PDF.js lazy chunk: **132.4 KiB gzip**; it is not preloaded by the public
+  initial document.
+- Editor/viewer/admin pages are route-split into separate chunks.
+
+`npm run check:budgets` enforces the JavaScript/CSS limits in CI. These are
+laboratory bundle measurements, not Lighthouse field or lab scores, and no search
+ranking claim is made.

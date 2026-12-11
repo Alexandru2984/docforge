@@ -1,6 +1,6 @@
 # Roadmap and known gaps
 
-## Implemented through 1.5
+## Implemented through 1.6
 
 - Private account system, invitations, TOTP, sessions, API tokens.
 - Document library, temporary processing, quotas, folders, tags, favorites.
@@ -28,7 +28,14 @@
   to CSV/XLSX, qpdf repair/linearization, PDF/A conversion with independent veraPDF
   validation and report, native annotation creation, bookmark/outline editing and
   a Ctrl/Cmd+K command palette.
-- Public SEO pages for 37 tools with static metadata, canonical URLs, Open Graph,
+- Professional editor multi-selection, grouping, alignment/distribution, layer
+  ordering, locking, visibility, rotation, text formatting, stamps, copy/paste,
+  cross-page duplication and persistent draft compatibility.
+- Bilingual English/Romanian public tool pages with reciprocal hreflang,
+  localized sitemap, static fallback content and lazy-loaded authenticated code.
+- Visual comparison regions/tolerance, HTML/JSON reports, technical inspection
+  and production-like NGINX CI.
+- Public SEO pages for 37 tools (74 localized pages) with static metadata, canonical URLs, Open Graph,
   JSON-LD, a generated sitemap and noindex protection for private routes.
 - Administration, audit log, security events, limits and feature flags.
 - EN/RO UI, light/dark/system themes, responsive layout.
@@ -39,31 +46,28 @@
 
 1. **Cryptographic signing and trust** — isolated user-controlled signing with
    PKCS#12/hardware-backed keys, certificate chain building, CRL/OCSP, EU trusted
-   lists and clear separation between integrity, trust and qualification. Never
-   persist private keys or label visual signatures as qualified.
-2. **Editor multi-selection and grouping** — multi-object selection, alignment,
-   distribution, grouping, locking, reusable stamps and cross-page object copy.
-   Existing overlay editing, drafts and autosave remain stable.
-3. **Bilingual public SEO** — natural Romanian route/content strategy with
-   reciprocal hreflang, localized metadata and sitemap entries. Do not duplicate
-   English pages mechanically.
-4. **Accessibility and performance gates** — axe-core checks, keyboard/screen-reader
-   review, Lighthouse lab budgets and public route/code splitting.
-5. **Production-like NGINX CI** — isolated vhost test for static routes, CSP,
-   cache headers, direct navigation and downloads, replacing sole reliance on
-   Vite Preview.
-6. **Advanced comparison reports** — visual difference regions and exportable
-   HTML/PDF reports; text/page summaries and overlay already work.
-7. **Immutable version snapshots** — current history is a lineage with restorable
+   lists and explicit separation between integrity, trust and qualification.
+   Server-side signing remains disabled pending a separate security design.
+2. **Native annotation direct manipulation** — drag/resize/property editing of
+   existing annotations in the viewer beyond the current visual placement preview
+   and numeric precision controls.
+3. **Lighthouse laboratory checks** — the release has measured bundle budgets and
+   axe smoke tests; full Lighthouse LCP/CLS/TBT budgets and field metrics remain
+   future work.
+4. **Bilingual help/privacy and root public pages** — tool pages are localized;
+   help, privacy and the Romanian landing page remain to be completed.
+5. **Editor nested groups and advanced layout** — flat group ids are implemented;
+   nested groups, smart guides and richer object templates remain.
+6. **Immutable version snapshots** — current history is a lineage with restorable
    copies, not a tamper-proof archive.
-8. **Shared rate limiting** — PostgreSQL-backed limiter if the API is scaled
+7. **Shared rate limiting** — PostgreSQL-backed limiter if the API is scaled
    beyond one process.
-9. **Resend email** — configure a DocForge-specific key and verified sender domain.
-10. **ClamAV integration** — optional bounded malware scanning for untrusted
-    uploads.
-11. **Observability** — richer queue/storage metrics and backup failure
+8. **Resend email** — configure a DocForge-specific key and verified sender domain.
+9. **ClamAV integration** — optional bounded malware scanning for untrusted
+   uploads.
+10. **Observability** — richer queue/storage metrics and backup failure
     notifications without a separate monitoring stack.
-12. **PDF/X and advanced preflight** — only with independent validation evidence.
+11. **PDF/X and advanced preflight** — only with independent validation evidence.
 
 ## Explicit non-goals / limitations
 

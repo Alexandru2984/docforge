@@ -231,6 +231,14 @@ def main():
         "annotation_count": 0,
         "annotations": [],
         "outline": [],
+        "images": 0,
+        "max_image_pixels": 0,
+        "color_spaces": [],
+        "icc_profiles": [],
+        "transparency": False,
+        "layers": [],
+        "declared_pdfa": [],
+        "declared_pdfx": [],
         "linearized": False,
         "pdf_version": "",
     }
@@ -245,11 +253,20 @@ def main():
                     width = float(box[2]) - float(box[0])
                     height = float(box[3]) - float(box[1])
                     rotation = int(page.obj.get("/Rotate", 0)) % 360
+                    boxes = {}
+                    for name in ("MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"):
+                        try:
+                            value = page.obj.get("/" + name)
+                            if value is not None:
+                                boxes[name] = [round(float(item), 2) for item in value]
+                        except Exception:
+                            continue
                     result["pages"].append(
                         {
                             "width": round(width, 2),
                             "height": round(height, 2),
                             "rotation": rotation,
+                            "boxes": boxes,
                         }
                     )
                 except Exception:
@@ -306,6 +323,101 @@ def main():
                             break
                     if len(result["fonts"]) >= 200:
                         break
+            except Exception:
+                pass
+            try:
+                images = 0
+                max_pixels = 0
+                spaces = set()
+                for page in pdf.pages:
+                    resources = page.obj.get("/Resources")
+                    if resources is None:
+                        continue
+                    colors = resources.get("/ColorSpace")
+                    if colors is not None:
+                        for name, value in colors.items():
+                            try:
+                                if isinstance(value, pikepdf.Array) and len(value) > 0:
+                                    spaces.add(str(value[0]))
+                                else:
+                                    spaces.add(str(value))
+                            except Exception:
+                                continue
+                    xobjects = resources.get("/XObject")
+                    if xobjects is not None:
+                        for name, value in xobjects.items():
+                            try:
+                                if str(value.get("/Subtype")) != "/Image":
+                                    continue
+                                images += 1
+                                pixels = int(value.get("/Width", 0)) * int(value.get("/Height", 0))
+                                max_pixels = max(max_pixels, pixels)
+                                space = value.get("/ColorSpace")
+                                if space is not None:
+                                    if isinstance(space, pikepdf.Array) and len(space) > 0:
+                                        spaces.add(str(space[0]))
+                                    else:
+                                        spaces.add(str(space))
+                            except Exception:
+                                continue
+                result["images"] = images
+                result["max_image_pixels"] = max_pixels
+                result["color_spaces"] = sorted(spaces)[:50]
+            except Exception:
+                pass
+            try:
+                intents = pdf.Root.get("/OutputIntents")
+                if intents is not None:
+                    for intent in intents:
+                        try:
+                            profile = intent.get("/OutputConditionIdentifier")
+                            if profile is not None:
+                                result["icc_profiles"].append(str(profile))
+                        except Exception:
+                            continue
+            except Exception:
+                pass
+            try:
+                for page in pdf.pages:
+                    group = page.obj.get("/Group")
+                    if group is not None and str(group.get("/S")) == "/Transparency":
+                        result["transparency"] = True
+                        break
+                    resources = page.obj.get("/Resources")
+                    states = resources.get("/ExtGState") if resources is not None else None
+                    if states is not None:
+                        for state in states.values():
+                            try:
+                                if float(state.get("/ca", 1)) < 1 or float(state.get("/CA", 1)) < 1:
+                                    result["transparency"] = True
+                                    break
+                            except Exception:
+                                continue
+            except Exception:
+                pass
+            try:
+                ocp = pdf.Root.get("/OCProperties")
+                if ocp is not None and ocp.get("/OCGs") is not None:
+                    for group in ocp["/OCGs"]:
+                        name = group.get("/Name")
+                        if name is not None:
+                            result["layers"].append(pdf_string(name))
+            except Exception:
+                pass
+            try:
+                metadata = pdf.Root.get("/Metadata")
+                if metadata is not None:
+                    xmp = metadata.read_bytes().decode("utf-8", "replace")
+                    import re
+                    part = re.search(r"pdfaid:part[^>]*>([0-9]+)<", xmp)
+                    conformance = re.search(r"pdfaid:conformance[^>]*>([A-Za-z0-9]+)<", xmp)
+                    if part or conformance:
+                        result["declared_pdfa"].append(
+                            "PDF/A-" + (part.group(1) if part else "?") +
+                            (conformance.group(1).lower() if conformance else "")
+                        )
+                    if "pdfxid:GTS_PDFXVersion" in xmp or "pdfx:GTS_PDFXVersion" in xmp:
+                        result["declared_pdfx"].append("PDF/X declared in XMP metadata")
             except Exception:
                 pass
             try:

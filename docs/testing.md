@@ -34,7 +34,7 @@ cd frontend
 npm test
 ```
 
-Result: **10/10 passed** (formatting, clamping, page-spec normalization, SEO
+Result: **11/11 passed** (formatting, clamping, page-spec normalization, SEO
 catalog coverage, workflow templates/defaults and nested parameter helpers).
 
 ### Python document-helper tests
@@ -43,7 +43,7 @@ catalog coverage, workflow templates/defaults and nested parameter helpers).
 python3 -m unittest discover -s tests/python -v
 ```
 
-Result: **14/14 passed** (text-diff totals/truncation, N-up, booklet, crop,
+Result: **15/15 passed** (text-diff totals/truncation, N-up, booklet, crop,
 attachment extraction, organizer multi-source ordering/duplicates/blanks/
 rotation/crop, form fill validation, Unicode appearance generation, flattening,
 native annotation creation, DOCX reconstruction, table CSV/XLSX export, PDF/A
@@ -56,7 +56,7 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **16/16 passed** (shared authenticated storage state avoids repeated
+Result: **20/20 passed** (shared authenticated storage state avoids repeated
 login rate-limit pressure):
 
 1. public landing and tools pages render; console errors limited to blocked
@@ -80,7 +80,10 @@ login rate-limit pressure):
     verifies step results;
 14. batch UI processes independent documents and shows batch results;
 15. command palette opens tools/sections;
-16. bookmark editor writes a validated outline.
+16. bookmark editor writes a validated outline;
+17-18. axe-core public and authenticated accessibility smoke;
+19. production-like NGINX static routes, MIME, headers and API proxy;
+20. editor group/align/lock and draft persistence.
 
 ### Manual functional matrix
 
@@ -137,7 +140,7 @@ npm run build
 npm run check:seo
 ```
 
-Result: **passed** for 41 sitemap URLs (37 tool pages), with unique titles and
+Result: **passed** for 79 sitemap URLs (74 localized tool pages), with unique titles and
 descriptions, correct canonical URLs, `index, follow` robots, parseable JSON-LD,
 no-script fallbacks, no private routes and a complete sitemap. The production
 domain was also checked with `curl`: `/tools/merge-pdf` returns the static page

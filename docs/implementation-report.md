@@ -301,21 +301,86 @@ is bounded but not a streaming parser end-to-end.
   CI gates and production-like NGINX E2E remain deferred.
 - Resend remains unconfigured without a DocForge-specific credential.
 
+## 1.6.0 professional editor, bilingual SEO and release quality
+
+### Added
+
+- Editor multi-selection (Ctrl/Shift), selection rectangle, group/ungroup,
+  group resize/move, alignment, distribution, layer ordering, locking, hidden
+  objects, rotation, aspect lock, copy/paste, cross-page duplication, text
+  bold/italic/underline/line-height/background/border and fixed stamp presets.
+- Drafts retain group ids, locks, visibility, layer order and new formatting.
+- Native annotation creation now includes a drag-to-place page preview while
+  keeping numeric precision controls.
+- Visual comparison adds changed regions, tolerance, bounded rasterization,
+  JSON and HTML reports; comparison jobs emit text, visual JSON and HTML outputs.
+- Technical inspection/preflight page exposes page boxes, fonts, images, color
+  spaces, ICC profiles, transparency, optional layers, declared standards and a
+  downloadable analysis JSON.
+- Complete natural Romanian public tool content (37 pages), `/ro/tools` routes,
+  reciprocal hreflang, localized sitemap and statically generated fallback content.
+- Static public fallback is removed by a small external script when the SPA starts.
+- Route-level lazy loading keeps PDF.js/editor/admin code out of the public
+  initial bundle; measured gzip budgets are enforced in CI.
+- axe-core accessibility smoke tests, production-like NGINX CI serving and a
+  `/ro/tools` static route test.
+- `docs/roadmap.md` and `docs/milestone-checklist.md` updated with verified and
+  deferred 1.6 scope.
+
+### Confirmed defects and corrections
+
+- A global `a { color: inherit }` rule overrode utility text colors on links,
+  causing inaccessible accent/button contrast; it was removed and the relevant
+  design tokens adjusted for WCAG AA contrast.
+- Progress bars lacked accessible names; labels/default names were added.
+- Public SEO tool pages duplicated sign-in links; tests now target the primary CTA.
+- The seeded XLSX writer used an invalid epoch under the worker's
+  `SOURCE_DATE_EPOCH=0`; entries now use a fixed valid ZIP timestamp.
+- The static fallback is now real HTML content instead of only a `noscript` block,
+  with an external cleanup script to avoid a permanent duplicate page.
+- Romanian pages initially exposed untranslated template keys; all template keys
+  and localized routing were corrected.
+
+### Performance observations
+
+- Public initial JS: **163.5 KiB gzip**, CSS **11.1 KiB gzip**; PDF.js is a lazy
+  chunk (**132.4 KiB gzip**). These are enforced gzip budgets, not Lighthouse
+  scores.
+- Authenticated editor/viewer/admin pages are route-split; the public landing
+  document no longer preloads PDF.js.
+- Visual comparison renders at 72 DPI with a 40-page/3-megapixel bound.
+
+### Limits and honest scope
+
+- Editor grouping is flat, not nested; group resizing is implemented for selected
+  groups but not a separate group object.
+- Native annotation direct move/resize/property editing remains a visual placement
+  preview plus numeric precision fields, not full direct manipulation.
+- Visual comparison is bounded low-resolution raster analysis, not semantic or
+  forensic equivalence.
+- Lighthouse lab metrics (LCP/CLS/TBT) are not automated; only measured bundle
+  budgets and axe smoke checks are claimed.
+- Romanian root/help/privacy pages remain English routes; only tool pages are
+  fully localized.
+- PDF/A validation, signing/trust, shared rate limiting, Resend and ClamAV remain
+  as documented external/deferred items.
+
 ## Testing
 
 ### Executed
 
 - Backend unit tests: **12/12 passed**.
-- Frontend unit tests: **10/10 passed**.
-- Python helper tests: **14/14 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **16/16
+- Frontend unit tests: **11/11 passed**.
+- Python helper tests: **15/15 passed**.
+- Playwright E2E against the production URL with synthetic fixtures: **20/20
   passed** (public desktop/mobile/tool-page SEO, login, upload, analysis, viewer,
   compress, editor export, redaction UI + verification, N-up UI, persistent
   editor draft recovery, trash/restore, organizer batch, version lineage,
   Workflow Studio, independent batch, command palette, bookmark editor,
-  navigation, cleanup). The suite logs in once via a shared storage state to avoid
-  rate-limit pressure.
-- SEO/static build check: **passed** for 41 sitemap URLs and 37 tool pages
+  accessibility smoke, multi-object editor grouping/drafts and NGINX static
+  serving, navigation, cleanup). The suite logs in once via a shared storage state
+  to avoid rate-limit pressure.
+- SEO/static build check: **passed** for 79 sitemap URLs and 74 localized tool pages
   (canonical, robots, Open Graph, JSON-LD, no-script fallback, private-route
   exclusion).
 - Backup restore drill: latest verified backup restored into an isolated database,
@@ -341,10 +406,8 @@ typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
 Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; those were corrected. Final verified run
-**48843510986** was green for backend, frontend and the isolated PostgreSQL +
-Playwright E2E job, including LibreOffice DOCX/table tests, PDF/A conversion and
-independent veraPDF validation, the SEO check, enforcing npm audit and SBOM.
+distribution's older libpqxx API; those were corrected. Final verified run for 1.5 was **48843510986**. The 1.6 release run is recorded
+after the push.
 
 ### Not executed
 
@@ -395,7 +458,7 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 ## Deployment
 
 - Public URL: **https://docforge.micutu.com** — HTTPS verified, HTTP/2 via
-  Cloudflare; deployed version **1.5.0**.
+  Cloudflare; deployed version **1.6.0**.
 - API: `docforge-api.service`, `127.0.0.1:18100`, healthy.
 - Worker: `docforge-worker.service`, private network namespace, active.
 - Database: `docforge`, roles `docforge_owner` (migrations) and `docforge`
@@ -427,8 +490,8 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 - Production synthetic documents, workflows, jobs, drafts, trash and test
   sessions were removed after verification; only the administrator account
   remains. Final state: `documents=0`, `workflows=0`, `jobs=0`, `sessions=0`,
-  `users=1`. Version 1.5 synthetic PDF/A, DOCX, XLSX, bookmark and annotation
-  artifacts were also removed after verification.
+  `users=1`. Version 1.6 editor, annotation, comparison and NGINX verification
+  artifacts were also removed.
 - A verified local backup was created before the migration and uploaded to the
   encrypted `gdrive-vps-crypt:docforge` prefix.
 - Project-scoped backup timer installed and a backup/restore verification was

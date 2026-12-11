@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useEffect, useMemo } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -12,35 +12,107 @@ import {
 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useI18n } from '@/lib/i18n';
 import { useAsync, usePageMeta } from '@/lib/hooks';
-import { absoluteUrl, publicTools, SITE_NAME, SITE_ORIGIN, toolPath, toolSeoBySlug } from '@/lib/seo';
+import {
+  absoluteUrl,
+  publicTools,
+  SITE_NAME,
+  SITE_ORIGIN,
+  toolPath,
+  toolSeoEntry,
+} from '@/lib/seo';
 import { toolByKind } from '@/lib/tools';
 import type { Capabilities } from '@/lib/types';
 import { Badge, ButtonLink, Card } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 
-const categoryLabels: Record<string, string> = {
-  pdf: 'PDF pages',
-  convert: 'Conversion',
-  optimize: 'Optimize',
-  security: 'Security & privacy',
-  edit: 'Edit & annotate',
-  analyze: 'Analyze',
-};
+const copy = {
+  en: {
+    home: 'Home',
+    tools: 'Tools',
+    what: 'What this tool does',
+    how: 'How it works',
+    faq: 'Frequently asked questions',
+    summary: 'Tool summary',
+    category: 'Category',
+    input: 'Input',
+    inputs: 'Inputs per job',
+    availability: 'Availability',
+    available: 'Available',
+    disabled: 'Disabled',
+    open: 'Open this tool',
+    signin: 'Sign in to use this tool',
+    create: 'Create a free account',
+    all: 'All tools',
+    private: 'Files are processed on this private server and are never sent to an AI provider.',
+    upload: 'Upload',
+    configure: 'Configure',
+    download: 'Download',
+    uploadBody: 'Add the document from your private library or upload it for this job.',
+    configureBody: 'Set the pages and options, then start the operation on the local worker.',
+    downloadBody: 'Inspect the result in the viewer and download the new file.',
+    related: 'Related tools',
+    privacy: 'Privacy',
+    privacyBody: "DocForge is self-hosted on the operator's own infrastructure. Uploaded files stay in the private library, processing runs locally, and there are no third-party analytics or AI document services.",
+    privacyLink: 'Read the privacy policy',
+    step: 'Step',
+    categoryLabels: { pdf: 'PDF pages', convert: 'Conversion', optimize: 'Optimize', security: 'Security & privacy', edit: 'Edit & annotate', analyze: 'Analyze' },
+  },
+  ro: {
+    home: 'Acasă',
+    tools: 'Unelte',
+    what: 'Ce face această unealtă',
+    how: 'Cum funcționează',
+    faq: 'Întrebări frecvente',
+    summary: 'Rezumatul uneltei',
+    category: 'Categorie',
+    input: 'Intrare',
+    inputs: 'Intrări per job',
+    availability: 'Disponibilitate',
+    available: 'Disponibilă',
+    disabled: 'Indisponibilă',
+    open: 'Deschide unealta',
+    signin: 'Conectează-te pentru a folosi unealta',
+    create: 'Creează un cont gratuit',
+    all: 'Toate uneltele',
+    private: 'Fișierele sunt procesate pe acest server privat și nu sunt trimise către un furnizor AI.',
+    upload: 'Încarcă',
+    configure: 'Configurează',
+    download: 'Descarcă',
+    uploadBody: 'Adaugă documentul din biblioteca privată sau încarcă-l pentru acest job.',
+    configureBody: 'Setează paginile și opțiunile, apoi pornește operațiunea pe workerul local.',
+    downloadBody: 'Inspectează rezultatul în vizualizator și descarcă noul fișier.',
+    related: 'Unelte similare',
+    privacy: 'Confidențialitate',
+    privacyBody: 'DocForge rulează pe infrastructura operatorului. Fișierele încărcate rămân în biblioteca privată, procesarea este locală, iar serviciile de analytics sau AI pentru documente nu sunt folosite.',
+    privacyLink: 'Citește politica de confidențialitate',
+    step: 'Pasul',
+    categoryLabels: { pdf: 'Pagini PDF', convert: 'Conversie', optimize: 'Optimizare', security: 'Securitate și confidențialitate', edit: 'Editare și adnotare', analyze: 'Analiză' },
+  },
+} as const;
 
 export function ToolLandingPage() {
   const { slug = '' } = useParams();
+  const { pathname } = useLocation();
   const { user } = useAuth();
-  const seo = toolSeoBySlug.get(slug);
+  const { setLanguage } = useI18n();
+  const language = pathname.startsWith('/ro/') ? 'ro' : 'en';
+  const text = copy[language];
+  const seo = toolSeoEntry(slug, language);
   const tool = seo ? toolByKind(seo.kind) : undefined;
   const { data: capabilities } = useAsync(
     () => api<Capabilities>('/capabilities'),
     [],
   );
+  useEffect(() => {
+    document.documentElement.lang = language;
+    if (language === 'ro') setLanguage('ro');
+  }, [language, setLanguage]);
 
   const jsonLd = useMemo(() => {
     if (!seo) return undefined;
-    const url = absoluteUrl(toolPath(seo.slug));
+    const url = absoluteUrl(toolPath(seo.slug, language));
     return [
       {
         '@context': 'https://schema.org',
@@ -53,6 +125,7 @@ export function ToolLandingPage() {
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
         featureList: seo.benefits,
+        inLanguage: language,
         publisher: { '@type': 'Organization', name: SITE_NAME, url: SITE_ORIGIN },
       },
       {
@@ -71,13 +144,13 @@ export function ToolLandingPage() {
           {
             '@type': 'ListItem',
             position: 1,
-            name: 'Home',
+            name: text.home,
             item: absoluteUrl('/'),
           },
           {
             '@type': 'ListItem',
             position: 2,
-            name: 'Tools',
+            name: text.tools,
             item: absoluteUrl('/tools'),
           },
           {
@@ -89,18 +162,19 @@ export function ToolLandingPage() {
         ],
       },
     ];
-  }, [seo]);
+  }, [seo, language, text]);
 
   usePageMeta({
     title: seo ? `${seo.title} — DocForge` : 'Tool not found — DocForge',
     description: seo?.description,
     noindex: !seo,
-    canonical: seo ? absoluteUrl(toolPath(seo.slug)) : undefined,
+    canonical: seo ? absoluteUrl(toolPath(seo.slug, language)) : undefined,
     jsonLd,
   });
 
   if (!seo || !tool) return <NotFoundPage />;
 
+  const category = text.categoryLabels[tool.category as keyof typeof text.categoryLabels] ?? tool.category;
   const enabled =
     !capabilities ||
     (!(tool.feature && capabilities.features?.[tool.feature] === false) &&
@@ -108,16 +182,16 @@ export function ToolLandingPage() {
       !(tool.kind === 'office_to_pdf' && !capabilities.tools?.libreoffice));
   const runPath = `/app/tools/${tool.kind}`;
   const primary = user ? runPath : `/login?next=${encodeURIComponent(runPath)}`;
-  const related = publicTools()
+  const related = publicTools(language)
     .filter((item) => item.tool.category === tool.category && item.tool.kind !== tool.kind)
     .slice(0, 4);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:py-16">
       <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1 text-xs text-muted">
-        <Link to="/" className="hover:text-ink">Home</Link>
+        <Link to={language === 'ro' ? '/ro' : '/'} className="hover:text-ink">{text.home}</Link>
         <ChevronRight className="size-3" />
-        <Link to="/tools" className="hover:text-ink">Tools</Link>
+        <Link to={language === 'ro' ? '/ro/tools' : '/tools'} className="hover:text-ink">{text.tools}</Link>
         <ChevronRight className="size-3" />
         <span className="text-ink">{seo.title}</span>
       </nav>
@@ -125,7 +199,7 @@ export function ToolLandingPage() {
       <div className="mt-6 grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <Badge>{categoryLabels[tool.category] ?? tool.category}</Badge>
+            <Badge>{category}</Badge>
             {tool.destructive && <Badge tone="warning">Irreversible output</Badge>}
             {!enabled && <Badge tone="warning">Disabled on this server</Badge>}
           </div>
@@ -137,26 +211,26 @@ export function ToolLandingPage() {
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <ButtonLink to={primary} size="lg" className="gap-2">
-              {user ? 'Open this tool' : 'Sign in to use this tool'}
+              {user ? text.open : text.signin}
               <ArrowRight className="size-4" />
             </ButtonLink>
             {!user && (
               <ButtonLink to="/register" size="lg" variant="outline">
-                Create a free account
+                {text.create}
               </ButtonLink>
             )}
             <ButtonLink to="/tools" size="lg" variant="ghost" className="gap-1.5">
               <ArrowLeft className="size-4" />
-              All tools
+              {text.all}
             </ButtonLink>
           </div>
           <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-muted">
             <Lock className="size-3.5 text-accent" />
-            Files are processed on this private server and are never sent to an AI provider.
+            {text.private}
           </p>
 
           <section className="mt-10">
-            <h2 className="font-serif text-2xl font-semibold">What this tool does</h2>
+            <h2 className="font-serif text-2xl font-semibold">{text.what}</h2>
             <ul className="mt-4 grid gap-3 sm:grid-cols-2">
               {seo.benefits.map((benefit) => (
                 <li
@@ -171,23 +245,23 @@ export function ToolLandingPage() {
           </section>
 
           <section className="mt-10">
-            <h2 className="font-serif text-2xl font-semibold">How it works</h2>
+            <h2 className="font-serif text-2xl font-semibold">{text.how}</h2>
             <ol className="mt-4 grid gap-3 sm:grid-cols-3">
               {[
                 {
                   icon: Upload,
-                  title: 'Upload',
-                  body: 'Add the document from your private library or upload it for this job.',
+                  title: text.upload,
+                  body: text.uploadBody,
                 },
                 {
                   icon: Sparkles,
-                  title: 'Configure',
-                  body: 'Set the pages and options, then start the operation on the local worker.',
+                  title: text.configure,
+                  body: text.configureBody,
                 },
                 {
                   icon: FileCheck2,
-                  title: 'Download',
-                  body: 'Inspect the result in the viewer and download the new file.',
+                  title: text.download,
+                  body: text.downloadBody,
                 },
               ].map((step, index) => (
                 <li key={step.title} className="rounded-xl border border-line bg-surface p-4">
@@ -195,7 +269,7 @@ export function ToolLandingPage() {
                     <step.icon className="size-4" />
                   </span>
                   <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-muted">
-                    Step {index + 1}
+                    {text.step} {index + 1}
                   </p>
                   <p className="mt-1 text-sm font-semibold">{step.title}</p>
                   <p className="mt-1 text-xs leading-relaxed text-muted">{step.body}</p>
@@ -205,7 +279,7 @@ export function ToolLandingPage() {
           </section>
 
           <section className="mt-10">
-            <h2 className="font-serif text-2xl font-semibold">Frequently asked questions</h2>
+            <h2 className="font-serif text-2xl font-semibold">{text.faq}</h2>
             <div className="mt-4 divide-y divide-line rounded-xl border border-line bg-surface">
               {seo.faq.map((item) => (
                 <details key={item.question} className="group px-4 py-3">
@@ -222,14 +296,14 @@ export function ToolLandingPage() {
 
         <aside className="space-y-4 lg:sticky lg:top-24">
           <Card className="p-5">
-            <h2 className="font-serif text-lg font-semibold">Tool summary</h2>
+            <h2 className="font-serif text-lg font-semibold">{text.summary}</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Category</dt>
-                <dd>{categoryLabels[tool.category] ?? tool.category}</dd>
+                <dt className="text-muted">{text.category}</dt>
+                <dd>{category}</dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Input</dt>
+                <dt className="text-muted">{text.input}</dt>
                 <dd className="text-right">
                   {tool.input === 'images'
                     ? 'Images'
@@ -241,7 +315,7 @@ export function ToolLandingPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Inputs per job</dt>
+                <dt className="text-muted">{text.inputs}</dt>
                 <dd>
                   {tool.minInputs === tool.maxInputs
                     ? tool.minInputs
@@ -249,23 +323,23 @@ export function ToolLandingPage() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Availability</dt>
-                <dd>{enabled ? 'Available' : 'Disabled'}</dd>
+                <dt className="text-muted">{text.availability}</dt>
+                <dd>{enabled ? text.available : text.disabled}</dd>
               </div>
             </dl>
             <ButtonLink to={primary} className="mt-4 w-full justify-center">
-              {user ? 'Open tool' : 'Sign in and continue'}
+              {user ? text.open : text.signin}
             </ButtonLink>
           </Card>
 
           {related.length > 0 && (
             <Card className="p-5">
-              <h2 className="font-serif text-lg font-semibold">Related tools</h2>
+              <h2 className="font-serif text-lg font-semibold">{text.related}</h2>
               <ul className="mt-3 space-y-1.5">
                 {related.map((item) => (
                   <li key={item.seo.slug}>
                     <Link
-                      to={toolPath(item.seo.slug)}
+                      to={toolPath(item.seo.slug, language)}
                       className="flex items-center justify-between gap-2 rounded-lg px-2 py-2 text-sm text-muted hover:bg-surface-2 hover:text-ink"
                     >
                       {item.seo.title}
@@ -278,14 +352,14 @@ export function ToolLandingPage() {
           )}
 
           <Card className="p-5">
-            <h2 className="font-serif text-lg font-semibold">Privacy</h2>
+            <h2 className="font-serif text-lg font-semibold">{text.privacy}</h2>
             <p className="mt-2 text-xs leading-relaxed text-muted">
               DocForge is self-hosted on the operator's own infrastructure. Uploaded files
               stay in the private library, processing runs locally, and there are no
               third-party analytics or AI document services.
             </p>
             <Link to="/privacy" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-accent">
-              Read the privacy policy
+              {text.privacyLink}
               <ArrowRight className="size-3" />
             </Link>
           </Card>

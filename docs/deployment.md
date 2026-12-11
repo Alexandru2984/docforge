@@ -111,8 +111,10 @@ sudo find /var/www/docforge -type d -exec chmod 0755 {} \;
 sudo systemctl restart docforge-api docforge-worker
 ```
 
-`npm run build` also generates static tool landing pages (`tools/<slug>.html`
-and `tools/<slug>/index.html`) and `sitemap.xml`. The public NGINX `location /`
+`npm run build` also generates static English and Romanian tool landing pages
+(`tools/<slug>.html`, `ro/tools/<slug>.html`, directory indexes) and
+`sitemap.xml`. Run `npm run check:seo` and `npm run check:budgets` after the
+build. The public NGINX `location /`
 uses `try_files $uri $uri.html $uri/ /index.html`, so slashless tool URLs are
 served directly instead of being redirected to a trailing-slash directory.
 

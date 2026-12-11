@@ -4,6 +4,7 @@
   <url><loc>https://docforge.micutu.com/tools</loc><priority>0.9</priority></url>
   <url><loc>https://docforge.micutu.com/help</loc><priority>0.6</priority></url>
   <url><loc>https://docforge.micutu.com/privacy</loc><priority>0.5</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools</loc><priority>0.9</priority></url>
   <url><loc>https://docforge.micutu.com/tools/merge-pdf</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/split-pdf</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/compress-pdf</loc><priority>0.8</priority></url>
@@ -41,4 +42,41 @@
   <url><loc>https://docforge.micutu.com/tools/repair-pdf</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/linearize-pdf</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/pdfa-conversion</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/merge-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/split-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/compress-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/ocr-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/images-to-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-images</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-text</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/office-to-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/extract-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/remove-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/reorder-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/rotate-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/reverse-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/separate-odd-even-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/insert-blank-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/n-up-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/pdf-booklet</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/crop-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/extract-pdf-attachments</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/watermark-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/add-page-numbers</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/edit-pdf-metadata</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/remove-pdf-metadata</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/sanitize-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/protect-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/remove-pdf-password</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/redact-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/extract-images</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/remove-blank-pages</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/compare-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/fill-pdf-forms</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/flatten-pdf-form</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-word</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/extract-pdf-tables</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/repair-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/linearize-pdf</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/ro/tools/pdfa-conversion</loc><priority>0.8</priority></url>
 </urlset>

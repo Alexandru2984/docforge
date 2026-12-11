@@ -6,6 +6,7 @@ import {
   Fingerprint,
   FolderOpen,
   Highlighter,
+  FileSearch,
   BookOpen,
   LayoutGrid,
   Lock,
@@ -243,6 +244,17 @@ export function ViewerPage() {
                 >
                   {t('viewer.backToLibrary')}
                 </MenuItem>
+                {doc.mime === 'application/pdf' && (
+                  <MenuItem
+                    icon={<FileSearch className="size-4" />}
+                    onClick={() => {
+                      close();
+                      navigate(`/app/documents/${doc.id}/inspect`);
+                    }}
+                  >
+                    {t('inspect.title')}
+                  </MenuItem>
+                )}
                 {doc.mime === 'application/pdf' && !doc.analysis.encrypted && (
                   <MenuItem
                     icon={<BookOpen className="size-4" />}

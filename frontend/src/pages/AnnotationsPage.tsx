@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Highlighter, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePageMeta } from '@/lib/hooks';
 import { errorMessage, useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
+import { openPdf } from '@/lib/pdf';
+import { PdfPageCanvas } from '@/components/pdf-page';
 import type { Doc, Job } from '@/lib/types';
 import {
   Alert,
@@ -41,6 +44,60 @@ export function AnnotationsPage() {
   const [borderWidth, setBorderWidth] = useState(2);
   const [opacity, setOpacity] = useState(100);
   const [confirm, setConfirm] = useState(false);
+  const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const previewDrag = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    if (!addOpen || !doc) {
+      setPdf(null);
+      return;
+    }
+    let active = true;
+    const task = openPdf(doc.download_url);
+    task.promise
+      .then(async (document) => {
+        if (!active) return;
+        setPdf(document);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      void task.destroy();
+    };
+  }, [addOpen, doc]);
+
+  const previewPoint = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = previewRef.current?.getBoundingClientRect();
+    if (!rect) return { x: 0, y: 0 };
+    return {
+      x: Math.max(0, Math.min(100, ((event.clientX - rect.left) / rect.width) * 100)),
+      y: Math.max(0, Math.min(100, ((event.clientY - rect.top) / rect.height) * 100)),
+    };
+  };
+
+  const previewDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const point = previewPoint(event);
+    previewDrag.current = point;
+    setRect({ x: point.x, y: point.y, w: 0.5, h: 0.5 });
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const previewMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!previewDrag.current) return;
+    const point = previewPoint(event);
+    const start = previewDrag.current;
+    setRect({
+      x: Math.min(start.x, point.x),
+      y: Math.min(start.y, point.y),
+      w: Math.max(0.5, Math.abs(point.x - start.x)),
+      h: Math.max(0.5, Math.abs(point.y - start.y)),
+    });
+  };
+
+  const previewUp = () => {
+    previewDrag.current = null;
+  };
   usePageMeta({ title: 'Annotations — DocForge', noindex: true });
 
   useEffect(() => {
@@ -53,6 +110,12 @@ export function AnnotationsPage() {
       .finally(() => setLoading(false));
   }, [id, t]);
 
+  const previewPage = doc?.analysis.pages?.[page - 1];
+  const previewWidth = 420;
+  const previewHeight = Math.round(
+    (previewWidth * (previewPage?.height ?? 842)) / Math.max(1, previewPage?.width ?? 595),
+  );
+  const previewScale = previewWidth / Math.max(1, previewPage?.width ?? 595);
   const annotations = doc?.analysis.annotations ?? [];
   const editable = useMemo(
     () => annotations.filter((item) => !item.widget),
@@ -274,6 +337,40 @@ export function AnnotationsPage() {
                 onChange={(event) => setPage(Number(event.target.value))}
               />
             </Field>
+          </div>
+          <div className="rounded-xl border border-line bg-surface-2/40 p-2">
+            <p className="mb-2 text-xs text-muted">{t('annotations.previewHint')}</p>
+            {pdf ? (
+              <div
+                ref={previewRef}
+                className="relative mx-auto cursor-crosshair touch-none overflow-hidden bg-white"
+                style={{ width: previewWidth, maxWidth: '100%', height: previewHeight }}
+                onPointerDown={previewDown}
+                onPointerMove={previewMove}
+                onPointerUp={previewUp}
+                onPointerCancel={previewUp}
+              >
+                <PdfPageCanvas
+                  pdf={pdf}
+                  pageNumber={page}
+                  scale={previewScale}
+                  className="pointer-events-none block h-auto w-full"
+                />
+                <div
+                  className="pointer-events-none absolute border-2 border-accent bg-accent/15"
+                  style={{
+                    left: `${rect.x}%`,
+                    top: `${rect.y}%`,
+                    width: `${rect.w}%`,
+                    height: `${rect.h}%`,
+                  }}
+                />
+              </div>
+            ) : (
+              <div className="flex h-40 items-center justify-center">
+                <Spinner />
+              </div>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {(['x', 'y', 'w', 'h'] as const).map((key) => (

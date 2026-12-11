@@ -18,6 +18,9 @@ const siteName = 'DocForge';
 const tools = JSON.parse(
   await readFile(path.join(root, 'src/lib/tool-seo.json'), 'utf8'),
 );
+const toolsRo = JSON.parse(
+  await readFile(path.join(root, 'src/lib/tool-seo-ro.json'), 'utf8'),
+);
 
 const template = await readFile(path.join(dist, 'index.html'), 'utf8');
 
@@ -65,6 +68,18 @@ const staticRoutes = [
     priority: '0.5',
     jsonLd: [webPageJsonLd('/privacy', 'Privacy')],
   },
+  {
+    path: '/ro/tools',
+    lang: 'ro',
+    title: 'Unelte pentru documente — DocForge',
+    description:
+      'Combină, separă, comprimă, OCR, convertește, redactează, protejează și compară PDF-uri pe un server privat.',
+    h1: 'Unelte pentru documente',
+    intro:
+      'Operațiuni dedicate pentru PDF-uri, scanări și documente Office, procesate pe un server privat.',
+    priority: '0.9',
+    jsonLd: [webPageJsonLd('/ro/tools', 'Unelte pentru documente')],
+  },
 ];
 
 function webPageJsonLd(route, name) {
@@ -101,7 +116,7 @@ function injectHead(html, data) {
   let out = html.replace(
     /<!--seo:head:start-->[\s\S]*?<!--seo:head:end-->/g,
     '',
-  );
+  ).replace(/<html lang="[^"]*">/, `<html lang="${data.lang ?? 'en'}">`);
   out = replaceTag(out, /<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(data.title)}</title>`);
   out = replaceTag(
     out,
@@ -127,7 +142,15 @@ function injectHead(html, data) {
       '',
     );
   }
+  const alternatives = (data.alternates ?? []).map(
+    (item) =>
+      `<link rel="alternate" hreflang="${item.lang}" href="${escapeHtml(item.url)}">`,
+  );
   const tags = [
+    ...alternatives,
+    data.lang === 'ro'
+      ? `<link rel="alternate" hreflang="x-default" href="${escapeHtml(data.xDefault ?? canonical)}">`
+      : '',
     meta('property', 'og:title', data.title),
     meta('property', 'og:description', data.description),
     meta('property', 'og:url', canonical),
@@ -171,12 +194,12 @@ function injectNoscript(html, data) {
       </main>`;
   return html.replace(
     '<div id="root"></div>',
-    `<div id="root"></div>\n    <!--seo:noscript:start-->\n    <noscript>${content}\n    </noscript>\n    <!--seo:noscript:end-->`,
+    `<div id="root"></div>\n    <!--seo:noscript:start-->\n    <div id="seo-fallback">${content}\n    </div>\n    <!--seo:noscript:end-->`,
   );
 }
 
-function toolJsonLd(entry) {
-  const url = `${origin}/tools/${entry.slug}`;
+function toolJsonLd(entry, lang = 'en') {
+  const url = `${origin}${lang === 'ro' ? '/ro/tools/' : '/tools/'}${entry.slug}`;
   return [
     {
       '@context': 'https://schema.org',
@@ -189,6 +212,7 @@ function toolJsonLd(entry) {
       isAccessibleForFree: true,
       offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
       featureList: entry.benefits,
+      inLanguage: lang,
       publisher: { '@type': 'Organization', name: siteName, url: origin },
     },
     {
@@ -262,15 +286,39 @@ async function writeRoute(route) {
 for (const route of staticRoutes) await writeRoute(route);
 
 for (const entry of Object.values(tools)) {
+  const ro = toolsRo[entry.slug] ?? entry;
   await writeRoute({
     path: `/tools/${entry.slug}`,
+    lang: 'en',
     title: `${entry.title} — DocForge`,
     description: entry.description,
     h1: entry.title,
     intro: entry.intro,
     benefits: entry.benefits,
     faq: entry.faq,
-    jsonLd: toolJsonLd(entry),
+    jsonLd: toolJsonLd(entry, 'en'),
+    alternates: [
+      { lang: 'en', url: `${origin}/tools/${entry.slug}` },
+      { lang: 'ro', url: `${origin}/ro/tools/${entry.slug}` },
+    ],
+    appPath: `/app/tools/${entry.kind}`,
+    priority: '0.8',
+  });
+  await writeRoute({
+    path: `/ro/tools/${entry.slug}`,
+    lang: 'ro',
+    title: `${ro.title} — DocForge`,
+    description: ro.description,
+    h1: ro.title,
+    intro: ro.intro,
+    benefits: ro.benefits,
+    faq: ro.faq,
+    jsonLd: toolJsonLd(ro, 'ro'),
+    alternates: [
+      { lang: 'en', url: `${origin}/tools/${entry.slug}` },
+      { lang: 'ro', url: `${origin}/ro/tools/${entry.slug}` },
+    ],
+    xDefault: `${origin}/tools/${entry.slug}`,
     appPath: `/app/tools/${entry.kind}`,
     priority: '0.8',
   });
@@ -292,8 +340,8 @@ await writeFile(
     /(<!--seo:tools-list:start-->)?\s*<h2>Available tools<\/h2>[\s\S]*?<\/ul>\s*(<!--seo:tools-list:end-->)?/,
     '',
   ).replace(
-    '</noscript>',
-    `<!--seo:tools-list:start--><h2>Available tools</h2>\n  <ul>\n${toolList}\n  </ul><!--seo:tools-list:end-->\n    </noscript>`,
+    '</div>',
+    `<!--seo:tools-list:start--><h2>Available tools</h2>\n  <ul>\n${toolList}\n  </ul><!--seo:tools-list:end-->\n    </div>`,
   ),
 );
 
@@ -303,7 +351,30 @@ const urls = [
     path: `/tools/${entry.slug}`,
     priority: '0.8',
   })),
+  ...Object.values(toolsRo).map((entry) => ({
+    path: `/ro/tools/${entry.slug}`,
+    priority: '0.8',
+  })),
 ];
+
+const roToolList = Object.values(toolsRo)
+  .map(
+    (entry) =>
+      `    <li><a href="/ro/tools/${entry.slug}">${escapeHtml(entry.title)}</a> — ${escapeHtml(entry.description)}</li>`,
+  )
+  .join('\n');
+const roToolsIndexPath = path.join(dist, 'ro', 'tools', 'index.html');
+const roToolsIndex = await readFile(roToolsIndexPath, 'utf8');
+await writeFile(
+  roToolsIndexPath,
+  roToolsIndex.replace(
+    /(<!--seo:tools-list:start-->)?\s*<h2>[^<]*<\/h2>[\s\S]*?<\/ul>\s*(<!--seo:tools-list:end-->)?/,
+    '',
+  ).replace(
+    '</div>',
+    `<!--seo:tools-list:start--><h2>Unelte disponibile</h2>\n  <ul>\n${roToolList}\n  </ul><!--seo:tools-list:end-->\n    </div>`,
+  ),
+);
 
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
@@ -318,5 +389,5 @@ ${urls
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
 
 console.log(
-  `Generated ${urls.length} SEO routes and sitemap.xml (${Object.keys(tools).length} tool pages).`,
+  `Generated ${urls.length} SEO routes and sitemap.xml (${Object.keys(tools).length * 2} tool pages).`,
 );

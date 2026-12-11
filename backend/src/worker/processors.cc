@@ -1530,6 +1530,29 @@ void do_compare(ProcessorContext &ctx)
         out << json_dump(report);
     }
     ctx.add_output(report_path, "comparison-report.json", "application/json");
+    try
+    {
+        Json::Value visual_payload(Json::objectValue);
+        visual_payload["left_pdf"] = ctx.input_path(0);
+        visual_payload["right_pdf"] = ctx.input_path(1);
+        visual_payload["left_name"] = ctx.inputs[0].name;
+        visual_payload["right_name"] = ctx.inputs[1].name;
+        visual_payload["tolerance"] =
+            static_cast<int>(json_int(ctx.params, "tolerance", 3));
+        visual_payload["json_output"] = ctx.work_path("visual-comparison.json");
+        visual_payload["html_output"] = ctx.work_path("visual-comparison.html");
+        auto visual_output = run_helper(ctx, "visualdiff.py", visual_payload, 300);
+        auto visual_result = json_parse(visual_output);
+        result["visual_summary"] = visual_result["summary"];
+        ctx.add_output(visual_payload["json_output"].asString(),
+                       "visual-comparison.json", "application/json");
+        ctx.add_output(visual_payload["html_output"].asString(),
+                       "visual-comparison.html", "text/html");
+    }
+    catch (const ApiError &error)
+    {
+        result["visual_error"] = error.what();
+    }
     ctx.result = result;
 }
 

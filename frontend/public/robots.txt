@@ -2,6 +2,8 @@ User-agent: *
 Allow: /$
 Allow: /tools
 Allow: /tools/
+Allow: /ro/tools
+Allow: /ro/tools/
 Allow: /help
 Allow: /privacy
 Disallow: /app/

@@ -316,6 +316,12 @@ export function ComparePage() {
               +{job.result.page_summary.added_pages.length} / −
               {job.result.page_summary.removed_pages.length} pages
             </Badge>
+            {job.result.visual_summary && (
+              <Badge tone="info">
+                visual: {job.result.visual_summary.changed} changed ·{' '}
+                {job.result.visual_summary.unchanged} unchanged
+              </Badge>
+            )}
             <div className="flex flex-wrap gap-1">
               {[
                 ...job.result.page_summary.changed_pages,
@@ -341,6 +347,11 @@ export function ComparePage() {
                 ))}
             </div>
           </div>
+          {job.result.visual_error && (
+            <p className="mt-2 text-xs text-warn">
+              Visual comparison unavailable: {job.result.visual_error}
+            </p>
+          )}
           {!job.result.page_summary.text_available && (
             <p className="mt-2 text-xs text-warn">
               Neither document has an extractable text layer. Text comparison cannot

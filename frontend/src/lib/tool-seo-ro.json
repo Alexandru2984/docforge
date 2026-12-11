@@ -1,0 +1,816 @@
+{
+  "merge-pdf": {
+    "kind": "merge",
+    "slug": "merge-pdf",
+    "title": "Combină fișiere PDF",
+    "description": "Unește mai multe PDF-uri într-un singur document, în ordinea aleasă, pe un server privat.",
+    "intro": "Combină contracte, scanări, facturi sau rapoarte într-un singur PDF. Tu stabilești ordinea fișierelor, iar paginile își păstrează conținutul original. Procesarea are loc pe infrastructura DocForge, nu într-un serviciu extern.",
+    "benefits": [
+      "Alege exact ordinea fișierelor sursă.",
+      "Păstrează paginile, marcajele și atașamentele originale.",
+      "Descarcă un rezultat curat, fără filigran sau pagină de copertă impusă."
+    ],
+    "faq": [
+      {
+        "question": "Câte PDF-uri pot combina simultan?",
+        "answer": "Un job acceptă până la 20 de documente PDF. Pentru loturi mai mari, combină în grupuri și apoi unește rezultatele."
+      },
+      {
+        "question": "Combinarea reduce calitatea?",
+        "answer": "Nu. Paginile sunt copiate într-un PDF nou fără recompresia imaginilor sau randarea textului."
+      }
+    ]
+  },
+  "split-pdf": {
+    "kind": "split",
+    "slug": "split-pdf",
+    "title": "Separă un PDF în fișiere",
+    "description": "Împarte un PDF într-un fișier per pagină, în blocuri de dimensiuni fixe sau în intervale personalizate.",
+    "intro": "Transformă un PDF mare în documente mai mici pentru revizuire, semnare sau distribuire. Poți alege o pagină per fișier, blocuri sau intervale cu nume proprii.",
+    "benefits": [
+      "Trei moduri de separare: fiecare pagină, blocuri sau intervale.",
+      "Numește intervalele pentru fișiere ușor de identificat.",
+      "Descarcă toate rezultatele într-o arhivă ZIP."
+    ],
+    "faq": [
+      {
+        "question": "Pot separa doar o parte din document?",
+        "answer": "Da. Folosește intervale precum 1-3, 4-6, 9-z pentru a controla exact paginile din fiecare fișier."
+      },
+      {
+        "question": "Câte fișiere poate produce un job?",
+        "answer": "Numărul este limitat pentru a menține serverul responsiv. Dacă ai nevoie de mai multe părți, rulează separarea în mai multe joburi."
+      }
+    ]
+  },
+  "compress-pdf": {
+    "kind": "compress",
+    "slug": "compress-pdf",
+    "title": "Comprimă fișiere PDF",
+    "description": "Reduce dimensiunea PDF-urilor cu optimizare fără pierderi sau cu reducerea controlată a imaginilor.",
+    "intro": "Fă PDF-urile mari mai ușor de trimis, încărcat sau arhivat. DocForge oferă optimizare fără pierderi când este posibil și presetări echilibrate sau agresive care reduc rezoluția imaginilor.",
+    "benefits": [
+      "Optimizare fără pierderi pentru fișierele care pot fi reduse.",
+      "Presetări echilibrate și de compresie ridicată.",
+      "Țintă opțională de dimensiune, cu avertisment privind calitatea."
+    ],
+    "faq": [
+      {
+        "question": "Dimensiunea țintă este garantată?",
+        "answer": "Nu. Este o țintă best-effort. PDF-urile complexe sau deja optimizate pot să nu o atingă fără pierderi inacceptabile."
+      },
+      {
+        "question": "Compresia elimină semnăturile?",
+        "answer": "Rescrierea unui PDF semnat invalidează semnătura. DocForge avertizează înainte de procesare."
+      }
+    ]
+  },
+  "ocr-pdf": {
+    "kind": "ocr",
+    "slug": "ocr-pdf",
+    "title": "OCR pentru PDF scanat, română și engleză",
+    "description": "Creează PDF-uri căutabile din scanări, cu recunoaștere text în română și engleză.",
+    "intro": "Scanările sunt imagini, deci căutarea și copierea textului nu funcționează. OCR adaugă un strat text cu Tesseract, cu limbile română și engleză disponibile pe acest server.",
+    "benefits": [
+      "Text căutabil și selectabil pe paginile scanate.",
+      "Alege dacă paginile cu text existent sunt sărite.",
+      "Îndreptare și rotire automată opțională pentru scanări oblice."
+    ],
+    "faq": [
+      {
+        "question": "Ce limbi sunt disponibile?",
+        "answer": "Spațiul de lucru afișează limbile OCR instalate pe server. Această instanță oferă română și engleză."
+      },
+      {
+        "question": "OCR modifică aspectul paginii?",
+        "answer": "Nu. OCR adaugă un strat text invizibil; imaginea scanată rămâne vizibilă."
+      }
+    ]
+  },
+  "images-to-pdf": {
+    "kind": "images_to_pdf",
+    "slug": "images-to-pdf",
+    "title": "Transformă imagini în PDF",
+    "description": "Combină imagini PNG, JPEG sau WebP într-un PDF curat, cu dimensiune de pagină și margini opționale.",
+    "intro": "Transformă fotografii ale documentelor, bonuri sau capturi de ecran într-un singur PDF. Alege dimensiuni automate sau un format standard și adaugă margini pentru tipărire.",
+    "benefits": [
+      "Combină până la 20 de imagini într-un PDF.",
+      "Dimensiune automată sau format de hârtie standard.",
+      "Margini configurabile pentru tipărire."
+    ],
+    "faq": [
+      {
+        "question": "Ce formate de imagine sunt acceptate?",
+        "answer": "Sunt acceptate PNG, JPEG și WebP. Alte formate trebuie convertite mai întâi."
+      },
+      {
+        "question": "Pot schimba ordinea imaginilor?",
+        "answer": "Da. Selectează imaginile în ordinea în care trebuie să apară în PDF."
+      }
+    ]
+  },
+  "pdf-to-images": {
+    "kind": "pdf_to_images",
+    "slug": "pdf-to-images",
+    "title": "Transformă pagini PDF în PNG sau JPEG",
+    "description": "Randează pagini PDF selectate ca imagini PNG sau JPEG, la rezoluția aleasă.",
+    "intro": "Exportă pagini PDF pentru prezentări, web sau previzualizări. Alege un interval de pagini și PNG pentru grafice clare sau JPEG pentru imagini fotografice mai mici.",
+    "benefits": [
+      "Ieșire PNG și JPEG cu rezoluție configurabilă.",
+      "Exportă doar paginile de care ai nevoie.",
+      "Descarcă toate paginile randate împreună."
+    ],
+    "faq": [
+      {
+        "question": "Pot exporta o singură pagină?",
+        "answer": "Da. Introdu un interval precum 3 sau 1-5 înainte de a porni jobul."
+      },
+      {
+        "question": "Ce rezoluție să folosesc?",
+        "answer": "150 DPI este potrivit pentru ecran. Folosește 300 DPI pentru tipărire sau inspecție detaliată."
+      }
+    ]
+  },
+  "pdf-to-text": {
+    "kind": "pdf_to_text",
+    "slug": "pdf-to-text",
+    "title": "Extrage text dintr-un PDF",
+    "description": "Extrage textul selectabil dintr-un PDF într-un fișier text simplu, păstrând aspectul.",
+    "intro": "Obține textul din rapoarte, contracte și articole pentru căutare sau reutilizare. Paginile care conțin doar imagini scanate necesită mai întâi OCR.",
+    "benefits": [
+      "Extragere text care ține cont de aspect.",
+      "Fișier text simplu, deschis de orice aplicație.",
+      "Procesare rapidă pentru PDF-uri cu text."
+    ],
+    "faq": [
+      {
+        "question": "De ce rezultatul este gol?",
+        "answer": "Probabil PDF-ul conține imagini scanate fără strat text. Rulează OCR, apoi extrage textul."
+      },
+      {
+        "question": "Tabelele sunt păstrate?",
+        "answer": "Textul și spațierea sunt păstrate aproximativ, dar tabelele complexe nu devin structuri de tip foaie de calcul."
+      }
+    ]
+  },
+  "office-to-pdf": {
+    "kind": "office_to_pdf",
+    "slug": "office-to-pdf",
+    "title": "Transformă Word, Excel și PowerPoint în PDF",
+    "description": "Convertește DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF și text în PDF.",
+    "intro": "Creează un PDF dintr-un document Office fără a instala o suită office. DocForge folosește un worker LibreOffice local și păstrează fișierul convertit în contul tău privat.",
+    "benefits": [
+      "Formate Office obișnuite convertite local.",
+      "Documentul original rămâne neschimbat.",
+      "Rezultatul este un PDF standard, pregătit pentru celelalte unelte."
+    ],
+    "faq": [
+      {
+        "question": "Aspectul va fi identic cu Microsoft Office?",
+        "answer": "Nu întotdeauna. Randarea LibreOffice poate diferi ușor, mai ales la fonturi complexe, macro-uri sau obiecte încorporate."
+      },
+      {
+        "question": "Macro-urile sunt executate?",
+        "answer": "Nu. Documentele sunt convertite ca conținut; macro-urile nu rulează."
+      }
+    ]
+  },
+  "extract-pages": {
+    "kind": "extract_pages",
+    "slug": "extract-pages",
+    "title": "Extrage pagini dintr-un PDF",
+    "description": "Creează un PDF nou care conține doar paginile selectate.",
+    "intro": "Scoate un capitol, o anexă sau o pagină semnată fără a modifica originalul. Selectează paginile vizual sau introdu un interval precum 1-3, 7, 10-z.",
+    "benefits": [
+      "Selecție vizuală și introducere manuală a intervalelor.",
+      "Documentul original rămâne intact.",
+      "Conținutul paginilor este păstrat fără randare."
+    ],
+    "faq": [
+      {
+        "question": "Pot extrage pagini într-o ordine personalizată?",
+        "answer": "Folosește organizerul sau unealta de reordonare dacă ai nevoie de o ordine anume. Extragerea păstrează ordinea originală."
+      },
+      {
+        "question": "Linkurile și adnotările sunt păstrate?",
+        "answer": "Conținutul, linkurile și adnotările paginilor selectate sunt copiate. Semnăturile la nivel de document nu sunt păstrate."
+      }
+    ]
+  },
+  "remove-pages": {
+    "kind": "remove_pages",
+    "slug": "remove-pages",
+    "title": "Șterge pagini dintr-un PDF",
+    "description": "Elimină paginile selectate și păstrează restul documentului intact.",
+    "intro": "Șterge pagini goale, anexe vechi sau secțiuni confidențiale. Selectează paginile de eliminat, iar DocForge creează un PDF nou cu paginile rămase.",
+    "benefits": [
+      "Elimină o pagină sau mai multe intervale simultan.",
+      "Documentul original rămâne disponibil.",
+      "Rezultatul este validat ca PDF lizibil."
+    ],
+    "faq": [
+      {
+        "question": "Ștergerea paginilor distruge conținutul?",
+        "answer": "Rezultatul nu conține paginile eliminate. Fișierul original rămâne neschimbat în bibliotecă până când îl ștergi."
+      },
+      {
+        "question": "Ce se întâmplă dacă elimin toate paginile?",
+        "answer": "DocForge respinge jobul, deoarece un PDF fără pagini nu este un rezultat util."
+      }
+    ]
+  },
+  "reorder-pages": {
+    "kind": "reorder_pages",
+    "slug": "reorder-pages",
+    "title": "Reordonează paginile unui PDF",
+    "description": "Aranjează paginile PDF într-o ordine personalizată, prin glisarea miniaturilor.",
+    "intro": "Corectează un lot scanat, mută o copertă sau inversează o secțiune. Glisează miniaturile în ordinea dorită și exportă un PDF nou.",
+    "benefits": [
+      "Reordonare prin drag-and-drop.",
+      "Miniaturile facilitează verificarea rezultatului.",
+      "Nedistructiv: PDF-ul sursă rămâne neschimbat."
+    ],
+    "faq": [
+      {
+        "question": "Pot duplica o pagină în timpul reordonării?",
+        "answer": "Folosește organizerul pentru duplicate și pagini goale în același job."
+      },
+      {
+        "question": "Ordinea este salvată automat?",
+        "answer": "Tu decizi când rulezi jobul. Documentul sursă nu este modificat."
+      }
+    ]
+  },
+  "rotate-pages": {
+    "kind": "rotate_pages",
+    "slug": "rotate-pages",
+    "title": "Rotește paginile unui PDF",
+    "description": "Rotește toate paginile sau doar paginile selectate cu 90, 180 sau 270 de grade.",
+    "intro": "Corectează scanările întoarse sau paginile landscape fără a reexporta documentul. Selectează paginile vizual și aplică rotația stocată în orientarea paginii PDF.",
+    "benefits": [
+      "Rotește toate paginile sau doar selecția.",
+      "Incremente de 90, 180 și 270 de grade.",
+      "Conținutul paginii nu este randat din nou."
+    ],
+    "faq": [
+      {
+        "question": "Rotația modifică dimensiunea paginii?",
+        "answer": "Nu. Pagina își păstrează dimensiunile; se schimbă orientarea de afișare."
+      },
+      {
+        "question": "Pot roti pagini diferite cu unghiuri diferite?",
+        "answer": "Da. Adaugă mai multe reguli de rotație cu selecții diferite sau folosește organizerul pentru rotație per pagină."
+      }
+    ]
+  },
+  "reverse-pages": {
+    "kind": "reverse_pages",
+    "slug": "reverse-pages",
+    "title": "Inversează ordinea paginilor",
+    "description": "Inversează ordinea paginilor unui PDF, de la ultima la prima, într-un singur pas.",
+    "intro": "Întoarce un document de la ultima pagină la prima pentru tipăriri sau fluxuri speciale. Ordinea paginilor este inversată; conținutul și orientarea rămân neschimbate.",
+    "benefits": [
+      "Inversare completă dintr-un clic.",
+      "PDF-ul original rămâne neschimbat.",
+      "Util pentru anumite fluxuri de tipărire și traducere."
+    ],
+    "faq": [
+      {
+        "question": "Pot inversa doar o parte a documentului?",
+        "answer": "Folosește reordonarea personalizată sau organizerul pentru a controla exact ordinea unui subset."
+      },
+      {
+        "question": "Numerele de pagină sunt inversate?",
+        "answer": "Nu. Numerele tipărite fac parte din conținutul paginii și nu sunt modificate."
+      }
+    ]
+  },
+  "separate-odd-even-pages": {
+    "kind": "odd_even",
+    "slug": "separate-odd-even-pages",
+    "title": "Separă paginile impare și pare",
+    "description": "Creează două PDF-uri cu paginile impare și pare ale unui document.",
+    "intro": "Pregătește tipărirea duplex, scanarea sau fluxurile side-by-side separând paginile impare și pare în fișiere independente.",
+    "benefits": [
+      "Două PDF-uri rezultate dintr-un singur job.",
+      "Util pentru scanere duplex și pregătirea de booklet-uri.",
+      "Conținutul paginilor este păstrat exact."
+    ],
+    "faq": [
+      {
+        "question": "Ce se întâmplă dacă documentul are o singură pagină?",
+        "answer": "Se produce doar fișierul cu pagini impare; fișierul pentru pagini pare ar fi gol."
+      },
+      {
+        "question": "Le pot recombina ulterior?",
+        "answer": "Da. Folosește combinarea sau organizerul cu ordinea originală."
+      }
+    ]
+  },
+  "insert-blank-pages": {
+    "kind": "insert_blank",
+    "slug": "insert-blank-pages",
+    "title": "Inserează pagini goale într-un PDF",
+    "description": "Inserează una sau mai multe pagini goale la poziția aleasă într-un PDF.",
+    "intro": "Adaugă spațiu pentru notițe, semnături sau ajustări de tipărire. Paginile goale folosesc dimensiunea primei pagini a documentului.",
+    "benefits": [
+      "Inserează una sau mai multe pagini goale.",
+      "Alege punctul exact de inserare.",
+      "Paginile goale respectă dimensiunea documentului."
+    ],
+    "faq": [
+      {
+        "question": "Unde sunt inserate paginile goale?",
+        "answer": "După numărul de pagină specificat. Folosește 0 pentru a insera înainte de prima pagină."
+      },
+      {
+        "question": "Pot insera între pagini de dimensiuni diferite?",
+        "answer": "Pagina goală preia dimensiunea primei pagini. Folosește organizerul dacă ai nevoie de dimensiuni mixte."
+      }
+    ]
+  },
+  "n-up-pdf": {
+    "kind": "nup",
+    "slug": "n-up-pdf",
+    "title": "Aranjează mai multe pagini pe o coală",
+    "description": "Plasează mai multe pagini PDF pe fiecare coală pentru materiale, probe sau tipărire.",
+    "intro": "Reduce consumul de hârtie aranjând mai multe pagini pe o coală. Alege coloane, rânduri, spații și coli landscape, iar DocForge impune paginile în ordinea de citire.",
+    "benefits": [
+      "Coloane și rânduri configurabile.",
+      "Suport pentru coli landscape și controlul spațiilor.",
+      "Util pentru materiale, probe și arhive compacte."
+    ],
+    "faq": [
+      {
+        "question": "Ce se întâmplă cu ultima coală?",
+        "answer": "Poate conține spații goale când numărul de pagini nu este multiplu al dimensiunii layoutului."
+      },
+      {
+        "question": "Pot adăuga marcaje de tăiere?",
+        "answer": "Marcajele de tăiere nu fac parte din această unealtă. Spațiul dintre pagini le separă vizual."
+      }
+    ]
+  },
+  "pdf-booklet": {
+    "kind": "booklet",
+    "slug": "pdf-booklet",
+    "title": "Creează un booklet PDF",
+    "description": "Impune un PDF ca booklet cu coasere pe mijloc și pagini în ordinea corectă.",
+    "intro": "Transformă un PDF obișnuit într-un booklet pentru tipărire duplex. Paginile sunt completate la un multiplu de patru și aranjate astfel încât colile să se plieze corect.",
+    "benefits": [
+      "Impunere saddle-stitch corectă.",
+      "Completare automată la multiplu de patru.",
+      "Tipărire duplex cu flip pe latura scurtă."
+    ],
+    "faq": [
+      {
+        "question": "Cum tipăresc rezultatul?",
+        "answer": "Tipărește duplex și flip pe latura scurtă. Unealta afișează acest indiciu în panoul de opțiuni."
+      },
+      {
+        "question": "De ce apar pagini goale suplimentare?",
+        "answer": "Un booklet are nevoie de un număr de pagini divizibil cu patru, deci se adaugă pagini de completare când este necesar."
+      }
+    ]
+  },
+  "crop-pdf": {
+    "kind": "crop_pages",
+    "slug": "crop-pdf",
+    "title": "Decupează marginile unui PDF",
+    "description": "Decupează o margine egală din fiecare parte a paginilor PDF selectate.",
+    "intro": "Elimină marginile scanerului, spațiul alb excesiv sau marginile imprimantei. Alege o margine în milimetri și aplică-o tuturor paginilor sau doar celor selectate.",
+    "benefits": [
+      "Decupare uniformă în milimetri.",
+      "Aplică la pagini selectate sau la tot documentul.",
+      "Conținutul original din afara zonei este păstrat."
+    ],
+    "faq": [
+      {
+        "question": "Decuparea șterge conținutul?",
+        "answer": "Decuparea schimbă zona vizibilă a paginii. Conținutul din afara zonei nu este afișat, dar poate exista în continuare în fișier."
+      },
+      {
+        "question": "Pot decupa fiecare pagină diferit?",
+        "answer": "Unealta dedicată aplică o singură margine per job. Organizerul permite margini de decupare per pagină."
+      }
+    ]
+  },
+  "extract-pdf-attachments": {
+    "kind": "extract_attachments",
+    "slug": "extract-pdf-attachments",
+    "title": "Extrage atașamentele unui PDF",
+    "description": "Extrage fișierele încorporate într-un PDF într-o arhivă ZIP.",
+    "intro": "Unele PDF-uri conțin facturi, fișiere XML, imagini sau documente sursă ca atașamente. DocForge le extrage fără a modifica PDF-ul original.",
+    "benefits": [
+      "Recuperează fișiere încorporate din portofolii PDF.",
+      "Descarcă totul într-o arhivă ZIP.",
+      "Nu este nevoie de un cititor PDF desktop."
+    ],
+    "faq": [
+      {
+        "question": "De unde provin atașamentele PDF?",
+        "answer": "Sunt fișiere încorporate în structura PDF, adăugate adesea de sisteme de facturare sau management documente."
+      },
+      {
+        "question": "Ce se întâmplă dacă PDF-ul nu are atașamente?",
+        "answer": "Jobul raportează că nu au fost găsite fișiere încorporate."
+      }
+    ]
+  },
+  "watermark-pdf": {
+    "kind": "watermark",
+    "slug": "watermark-pdf",
+    "title": "Adaugă filigran într-un PDF",
+    "description": "Aplică un filigran text diagonal vizibil pe paginile PDF.",
+    "intro": "Marchează ciorne, copii confidențiale sau documente interne cu un filigran text clar. Controlează textul, opacitatea, unghiul și dimensiunea fontului.",
+    "benefits": [
+      "Text, opacitate, unghi și dimensiune personalizate.",
+      "Filigran diagonal vizibil pe paginile selectate.",
+      "Fișierul original rămâne neschimbat."
+    ],
+    "faq": [
+      {
+        "question": "Filigranul poate fi eliminat?",
+        "answer": "Este desenat în conținutul paginii. Eliminarea ulterioară necesită editarea sau randarea paginilor afectate."
+      },
+      {
+        "question": "Pot aplica filigran doar pe anumite pagini?",
+        "answer": "Da. Folosește câmpul de selecție a paginilor pentru a limita filigranul."
+      }
+    ]
+  },
+  "add-page-numbers": {
+    "kind": "page_numbers",
+    "slug": "add-page-numbers",
+    "title": "Adaugă numere de pagină într-un PDF",
+    "description": "Adaugă numere de pagină sau antete și subsoluri personalizate cu un șablon configurabil.",
+    "intro": "Numerotează paginile pentru contracte, rapoarte sau pachete tipărite. Folosește {n} pentru pagina curentă și {total} pentru ultima pagină și alege poziția.",
+    "benefits": [
+      "Șabloane cu numărul curent și totalul paginilor.",
+      "Șase poziții pentru antet și subsol.",
+      "Dimensiune de font și număr de start configurabile."
+    ],
+    "faq": [
+      {
+        "question": "Pot începe numerotarea de la un număr anume?",
+        "answer": "Da. Setează numărul de start în opțiuni înainte de a rula jobul."
+      },
+      {
+        "question": "Pot adăuga text înaintea numărului?",
+        "answer": "Da. Șablonul acceptă orice text, de exemplu Pagina {n} din {total}."
+      }
+    ]
+  },
+  "edit-pdf-metadata": {
+    "kind": "metadata_edit",
+    "slug": "edit-pdf-metadata",
+    "title": "Editează metadatele unui PDF",
+    "description": "Setează titlul, autorul, subiectul, cuvintele-cheie și proprietățile unui PDF.",
+    "intro": "Îmbunătățește organizarea și căutarea documentelor setând metadate corecte. DocForge scrie câmpurile standard de informații și metadatele XMP.",
+    "benefits": [
+      "Editează titlul, autorul, subiectul, cuvintele-cheie, creatorul și producătorul.",
+      "Util înainte de publicare sau arhivare.",
+      "Verifică rezultatul în panoul de metadate al vizualizatorului."
+    ],
+    "faq": [
+      {
+        "question": "Editarea metadatelor afectează semnăturile?",
+        "answer": "Da. Modificarea structurii PDF invalidează semnăturile digitale existente; DocForge avertizează."
+      },
+      {
+        "question": "Pot elimina metadatele în schimb?",
+        "answer": "Folosește uneltele de eliminare a metadatelor sau de sanitizare."
+      }
+    ]
+  },
+  "remove-pdf-metadata": {
+    "kind": "metadata_strip",
+    "slug": "remove-pdf-metadata",
+    "title": "Elimină metadatele unui PDF",
+    "description": "Elimină informațiile documentului și metadatele XMP dintr-un PDF.",
+    "intro": "Elimină numele autorului, identificatorii software și alte proprietăți înainte de a partaja un fișier. Conținutul vizibil rămâne neschimbat.",
+    "benefits": [
+      "Elimină câmpurile standard de informații.",
+      "Elimină metadatele XMP.",
+      "Păstrează conținutul vizibil al paginilor."
+    ],
+    "faq": [
+      {
+        "question": "Aceasta elimină conținutul ascuns?",
+        "answer": "Elimină metadatele, nu conținutul ascuns arbitrar. Folosește sanitizarea pentru o curățare structurală mai amplă."
+      },
+      {
+        "question": "Invalidează semnăturile?",
+        "answer": "Da. Orice modificare structurală invalidează semnăturile existente."
+      }
+    ]
+  },
+  "sanitize-pdf": {
+    "kind": "sanitize",
+    "slug": "sanitize-pdf",
+    "title": "Sanitizează un PDF",
+    "description": "Elimină metadate, acțiuni, atașamente, formulare sau adnotări dintr-un PDF.",
+    "intro": "Pregătește documente pentru distribuire sigură eliminând structuri active sau opționale. Alege exact categoriile de eliminat și citește avertismentele înainte de rulare.",
+    "benefits": [
+      "Eliminare selectivă de metadate, acțiuni, atașamente, formulare și adnotări.",
+      "Util pentru documente nesigure înainte de partajare.",
+      "Avertismente clare privind modificările structurale."
+    ],
+    "faq": [
+      {
+        "question": "Sanitizarea garantează că fișierul este sigur?",
+        "answer": "Nu. Elimină structuri selectate, dar nu este un scanner de malware. Tratează fișierele nesigure cu prudență."
+      },
+      {
+        "question": "Semnăturile existente rămân valide?",
+        "answer": "Nu. Sanitizarea modifică documentul și invalidează semnăturile existente."
+      }
+    ]
+  },
+  "protect-pdf": {
+    "kind": "encrypt",
+    "slug": "protect-pdf",
+    "title": "Protejează un PDF cu parolă",
+    "description": "Criptează un PDF cu AES-256 și restricții opționale de permisiuni.",
+    "intro": "Restrânge cine poate deschide sau modifica un document. DocForge criptează cu AES-256, permite permisiuni separate pentru proprietar și nu stochează parola după job.",
+    "benefits": [
+      "Criptare PDF AES-256.",
+      "Permisiuni opționale pentru tipărire și copiere.",
+      "Parolele sunt folosite doar în job și nu sunt stocate."
+    ],
+    "faq": [
+      {
+        "question": "Pot recupera parola dacă o pierd?",
+        "answer": "Nu. DocForge nu stochează parolele documentelor. Păstrează parola într-un loc sigur."
+      },
+      {
+        "question": "Ce criptare este folosită?",
+        "answer": "Unealta aplică criptare AES-256 prin handlerul standard de securitate PDF."
+      }
+    ]
+  },
+  "remove-pdf-password": {
+    "kind": "decrypt",
+    "slug": "remove-pdf-password",
+    "title": "Elimină parola unui PDF",
+    "description": "Creează o copie deblocată a unui PDF protejat, folosind parola corectă.",
+    "intro": "Deblochează un PDF pentru a-l putea procesa cu alte unelte. Trebuie să furnizezi parola curentă; DocForge nu încearcă să ghicească sau să spargă criptarea.",
+    "benefits": [
+      "Elimină parolele cunoscute din PDF-uri.",
+      "Rezultatul deblocat poate fi editat și procesat.",
+      "Parola este folosită doar pentru job."
+    ],
+    "faq": [
+      {
+        "question": "DocForge poate sparge o parolă PDF?",
+        "answer": "Nu. Unealta funcționează doar când furnizezi parola corectă."
+      },
+      {
+        "question": "Fișierul original este modificat?",
+        "answer": "Nu. Se creează un PDF nou deblocat, iar originalul rămâne neschimbat."
+      }
+    ]
+  },
+  "redact-pdf": {
+    "kind": "redact",
+    "slug": "redact-pdf",
+    "title": "Redactează conținutul unui PDF",
+    "description": "Elimină permanent conținutul din zonele marcate, prin randarea paginilor afectate.",
+    "intro": "Ascunde nume, conturi sau alte informații sensibile înainte de partajare. Marchează zonele vizual, iar DocForge le elimină din rezultat. Paginile afectate sunt randate, deci stratul text este distrus.",
+    "benefits": [
+      "Redactare vizuală prin dreptunghiuri.",
+      "Paginile afectate sunt randate pentru a împiedica recuperarea textului.",
+      "Termeni de verificare opționali pentru rezultatul exportat."
+    ],
+    "faq": [
+      {
+        "question": "Textul redactat este cu adevărat eliminat?",
+        "answer": "Pentru zonele marcate, DocForge randează pagina și elimină stratul text. Inspectează întotdeauna fișierul exportat înainte de partajare."
+      },
+      {
+        "question": "Redactarea păstrează textul căutabil?",
+        "answer": "Nu. Paginile randate pierd stratul text. Acest lucru este intenționat pentru documentele sensibile."
+      }
+    ]
+  },
+  "extract-images": {
+    "kind": "extract_images",
+    "slug": "extract-images",
+    "title": "Extrage imaginile dintr-un PDF",
+    "description": "Extrage imaginile încorporate dintr-un PDF într-o arhivă ZIP.",
+    "intro": "Recuperează fotografii, logo-uri sau imagini scanate stocate într-un PDF. DocForge extrage imaginile încorporate fără a randa din nou paginile.",
+    "benefits": [
+      "Recuperează imaginile originale încorporate.",
+      "Descarcă toate imaginile într-o arhivă ZIP.",
+      "Nu este nevoie de randarea paginilor."
+    ],
+    "faq": [
+      {
+        "question": "De ce lipsesc unele imagini?",
+        "answer": "Imaginile desenate vectorial sau compuse din mai multe obiecte pot să nu existe ca imagini încorporate separat."
+      },
+      {
+        "question": "Formatele sunt păstrate?",
+        "answer": "Imaginile extrase păstrează formatul încorporat când este posibil, de obicei JPEG, PNG sau TIFF."
+      }
+    ]
+  },
+  "remove-blank-pages": {
+    "kind": "remove_blank",
+    "slug": "remove-blank-pages",
+    "title": "Elimină paginile goale dintr-un PDF",
+    "description": "Detectează și elimină paginile vizual goale din PDF-uri scanate sau generate.",
+    "intro": "Curăță rezultatul scanerului și rapoartele generate eliminând paginile fără conținut vizibil. DocForge verifică randarea paginii înainte de a decide că este goală.",
+    "benefits": [
+      "Detectare automată a paginilor goale.",
+      "Util după scanarea duplex.",
+      "Păstrează paginile cu conținut slab, dar vizibil."
+    ],
+    "faq": [
+      {
+        "question": "Cum este detectată o pagină goală?",
+        "answer": "Pagina este randată și verificată pentru conținut vizibil. O pagină cu fundal alb este tratată ca goală."
+      },
+      {
+        "question": "Poate elimina pagini cu puțin text?",
+        "answer": "Paginile cu text sau grafice vizibile sunt păstrate. Unealta vizează paginile care se randează ca fiind efectiv goale."
+      }
+    ]
+  },
+  "compare-pdf": {
+    "kind": "compare",
+    "slug": "compare-pdf",
+    "title": "Compară două documente PDF",
+    "description": "Compară textul și structura a două PDF-uri, cu vizualizare side-by-side și overlay.",
+    "intro": "Vezi ce s-a schimbat între două versiuni ale unui contract, raport sau specificație. DocForge extrage și compară textul, raportează diferențele și oferă vizualizare side-by-side și overlay.",
+    "benefits": [
+      "Comparare text cu totaluri și sumar pe pagini.",
+      "Vizualizare side-by-side și overlay cu opacitate reglabilă.",
+      "Raport JSON, HTML și PDF descărcabil."
+    ],
+    "faq": [
+      {
+        "question": "Compararea detectează modificările vizuale?",
+        "answer": "Da, compararea vizuală randează paginile și evidențiază regiunile diferite. Textul și structura sunt raportate separat."
+      },
+      {
+        "question": "Documentele scanate sunt acceptate?",
+        "answer": "Da pentru comparația vizuală. Pentru comparația text este nevoie de un strat text; rulează OCR mai întâi."
+      }
+    ]
+  },
+  "fill-pdf-forms": {
+    "kind": "fill_forms",
+    "slug": "fill-pdf-forms",
+    "title": "Completează formulare PDF",
+    "description": "Completează câmpuri AcroForm text, alegere și bifă fără a aplati documentul.",
+    "intro": "Completează formulare PDF în browser și exportă un PDF completat. DocForge acceptă câmpuri AcroForm standard și le păstrează editabile după export.",
+    "benefits": [
+      "Suport pentru text, alegere, bifă și radio.",
+      "Câmpurile rămân editabile după export.",
+      "Valorile sunt aplicate local, fără servicii externe."
+    ],
+    "faq": [
+      {
+        "question": "Sunt acceptate formulare XFA?",
+        "answer": "Unealta vizează câmpuri AcroForm standard. Formularele exclusiv XFA nu sunt acceptate."
+      },
+      {
+        "question": "Pot aplati formularul după completare?",
+        "answer": "Da. Folosește unealta dedicată de flattening pentru a transforma valorile în conținut de pagină."
+      }
+    ]
+  },
+  "flatten-pdf-form": {
+    "kind": "flatten_forms",
+    "slug": "flatten-pdf-form",
+    "title": "Aplatizează formulare PDF",
+    "description": "Transformă valorile completate în conținut obișnuit de pagină și elimină interactivitatea.",
+    "intro": "Aplatizează un formular completat când ai nevoie de o copie stabilă, needitabilă, care afișează aceleași valori în cititoare PDF diferite. DocForge generează aparențele local cu un font Unicode încorporat.",
+    "benefits": [
+      "Valorile vizibile sunt generate și încorporate local.",
+      "Diacriticele românești și textul Unicode sunt păstrate.",
+      "Documentul sursă rămâne neschimbat."
+    ],
+    "faq": [
+      {
+        "question": "Aplatizarea semnează sau certifică documentul?",
+        "answer": "Nu. Aplatizarea elimină interactivitatea și randează valorile; nu este semnătură digitală, certificare sau redactare."
+      },
+      {
+        "question": "Adnotările non-formular sunt eliminate?",
+        "answer": "Widget-urile de formular sunt aplatizate. Alte adnotări sunt păstrate unde biblioteca PDF le acceptă; inspectează rezultatul înainte de partajare."
+      }
+    ]
+  },
+  "pdf-to-word": {
+    "kind": "pdf_to_docx",
+    "slug": "pdf-to-word",
+    "title": "Transformă PDF în Word editabil",
+    "description": "Reconstruiește local un DOCX editabil, cu mod text-first sau layout best-effort.",
+    "intro": "Transformă un PDF într-un document Word editabil fără a trimite fișierul către un serviciu extern. Modul text-first creează paragrafe curate și salturi de pagină; modul layout folosește importul LibreOffice pentru o reconstrucție vizuală best-effort.",
+    "benefits": [
+      "Conversie locală, fără API extern de documente.",
+      "Modul text-first păstrează paragrafe editabile și page breaks.",
+      "Modul layout este disponibil cu avertisment explicit de fidelitate."
+    ],
+    "faq": [
+      {
+        "question": "Rezultatul păstrează aspectul exact?",
+        "answer": "Nu este garantat. Modul text-first favorizează textul editabil curat. Modul layout este best-effort și poate duplica cadre de text sau pierde pagini goale."
+      },
+      {
+        "question": "PDF-urile scanate sunt acceptate?",
+        "answer": "Folosește modul OCR-assisted. Pagina este OCRată local, apoi reconstruită ca text editabil; calitatea depinde de scanare."
+      }
+    ]
+  },
+  "extract-pdf-tables": {
+    "kind": "extract_tables",
+    "slug": "extract-pdf-tables",
+    "title": "Extrage tabele dintr-un PDF",
+    "description": "Detectează tabele cu text din paginile PDF și exportă CSV sau un registru XLSX.",
+    "intro": "Recuperează date tabelare din PDF-uri cu text în CSV sau XLSX. Extragerea este conservatoare și funcționează cel mai bine cu coloane aliniate; paginile scanate necesită OCR. Valorile sunt scrise ca date, niciodată ca formule executabile.",
+    "benefits": [
+      "Export CSV pentru unul sau mai multe tabele detectate.",
+      "Registru XLSX cu o foaie separată per tabel.",
+      "Selecție pagini, praguri minime și previzualizare în rezultatul jobului."
+    ],
+    "faq": [
+      {
+        "question": "Tabelele scanate sunt acceptate?",
+        "answer": "Rulează OCR mai întâi pentru a adăuga un strat text. Layouturile complexe sau fără borduri pot fi detectate greșit."
+      },
+      {
+        "question": "Formulele sunt păstrate?",
+        "answer": "Nu. Valorile din document sunt scrise ca text/date, iar valorile de tip formulă sunt prefixate pentru a nu fi executate."
+      }
+    ]
+  },
+  "repair-pdf": {
+    "kind": "repair_pdf",
+    "slug": "repair-pdf",
+    "title": "Repară un PDF deteriorat",
+    "description": "Încearcă repararea structurală a unui PDF cu qpdf și validează documentul recuperat.",
+    "intro": "Încearcă recuperarea unui PDF deteriorat structural fără a suprascrie originalul. Repararea este best-effort: unele fișiere sunt parțial recuperabile, altele nu. Rezultatul este validat cu qpdf înainte de a fi oferit.",
+    "benefits": [
+      "Nedistructiv: fișierul original nu este modificat.",
+      "Validare structurală a rezultatului recuperat.",
+      "Succes sau eșec clar, fără returnarea tăcută a unui fișier corupt."
+    ],
+    "faq": [
+      {
+        "question": "Orice PDF deteriorat poate fi reparat?",
+        "answer": "Nu. qpdf poate recupera multe probleme structurale, dar daunele severe sau criptarea pot fi irecuperabile. Repararea nu garantează completitudinea semantică."
+      },
+      {
+        "question": "Repararea păstrează semnăturile?",
+        "answer": "Orice rescriere structurală poate invalida semnăturile existente; DocForge avertizează."
+      }
+    ]
+  },
+  "linearize-pdf": {
+    "kind": "linearize_pdf",
+    "slug": "linearize-pdf",
+    "title": "Linearizează un PDF",
+    "description": "Creează un PDF linearizat pentru vizualizare progresivă, fără a promite un fișier mai mic.",
+    "intro": "Linearizarea reorganizează un PDF astfel încât cititorul să poată afișa prima pagină înainte de descărcarea întregului fișier. Poate îmbunătăți percepția de viteză pe conexiuni lente, dar nu reduce neapărat dimensiunea.",
+    "benefits": [
+      "Vizualizare progresivă pentru PDF-uri mari.",
+      "Rezultat validat și original păstrat.",
+      "Fără randare inutilă."
+    ],
+    "faq": [
+      {
+        "question": "Fișierul devine mai mic?",
+        "answer": "Nu neapărat. Linearizarea schimbă ordinea obiectelor; folosește compresia pentru reducerea dimensiunii."
+      },
+      {
+        "question": "Conținutul este modificat?",
+        "answer": "Conținutul vizibil este păstrat. Semnăturile existente pot fi invalidate de rescriere."
+      }
+    ]
+  },
+  "pdfa-conversion": {
+    "kind": "pdfa",
+    "slug": "pdfa-conversion",
+    "title": "Transformă PDF în PDF/A",
+    "description": "Creează o copie arhivistică PDF/A-2b local și o validează independent cu veraPDF.",
+    "intro": "Produ o copie PDF/A-2b cu Ghostscript, apoi validează rezultatul independent cu veraPDF. Conversia și validarea sunt rezultate separate: dacă validatorul lipsește, DocForge nu declară conformitate PDF/A.",
+    "benefits": [
+      "Conversie locală Ghostscript cu profil PDF/A-2b.",
+      "Validare independentă veraPDF și raport descărcabil.",
+      "Documentul original rămâne neschimbat."
+    ],
+    "faq": [
+      {
+        "question": "Rezultatul este garantat conform PDF/A?",
+        "answer": "Doar când validarea independentă veraPDF trece. Interfața afișează conversia și validarea separat, iar raportul identifică eșecurile."
+      },
+      {
+        "question": "Conversia păstrează semnăturile?",
+        "answer": "Nu. Rescrierea PDF-ului invalidează semnăturile existente; DocForge cere confirmare."
+      }
+    ]
+  }
+}

@@ -8,21 +8,36 @@ import {
 } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignLeft,
+  AlignRight,
+  AlignStartVertical,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  BringToFront,
   Circle,
   Copy,
   FileText,
+  Group,
   Highlighter,
   ImagePlus,
   Minus,
   Move,
+  Lock,
   PenLine,
   Redo2,
   Save,
+  SendToBack,
   Square,
+  Stamp,
   Trash2,
   Type,
   Undo2,
+  Ungroup,
+  Unlock,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -59,6 +74,9 @@ type ObjectType =
 interface EditorObject {
   id: string;
   type: ObjectType;
+  groupId?: string | null;
+  locked?: boolean;
+  hidden?: boolean;
   x: number;
   y: number;
   w: number;
@@ -73,6 +91,15 @@ interface EditorObject {
   fontSize?: number;
   fontFamily?: string;
   align?: 'left' | 'center' | 'right';
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  lineHeight?: number;
+  background?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  rotation?: number;
+  aspectLocked?: boolean;
   dataUrl?: string;
   points?: Array<[number, number]>;
   x2?: number;
@@ -82,10 +109,11 @@ interface EditorObject {
 type PageObjects = Record<number, EditorObject[]>;
 
 interface DragState {
-  mode: 'move' | 'resize' | 'draw' | 'ink';
+  mode: 'move' | 'resize' | 'draw' | 'ink' | 'select';
   pointerId: number;
   start: { x: number; y: number };
   initial?: EditorObject;
+  initialObjects?: EditorObject[];
   snapshot: PageObjects;
   objectId?: string;
 }
@@ -359,7 +387,8 @@ export function EditorPage() {
   const [history, setHistory] = useState<PageObjects[]>([]);
   const [future, setFuture] = useState<PageObjects[]>([]);
   const [tool, setTool] = useState<Tool>('select');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [selectionBox, setSelectionBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const [fitWidth, setFitWidth] = useState(true);
   const [zoom, setZoom] = useState(1.2);
   const [scale, setScale] = useState(1);
@@ -384,14 +413,24 @@ export function EditorPage() {
   const pageRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<DragState | null>(null);
+  const clipboard = useRef<EditorObject[]>([]);
   const loadTask = useRef<ReturnType<typeof openPdf> | null>(null);
   usePageMeta({ title: 'Editor — DocForge', noindex: true });
 
-  const selected = useMemo(
-    () => (selectedId ? (pages[pageNumber] ?? []).find((item) => item.id === selectedId) ?? null : null),
-    [pages, pageNumber, selectedId],
+  const setSelectedId = useCallback(
+    (id: string | null) => setSelectedIds(id ? [id] : []),
+    [],
   );
+  const selectedId = selectedIds.length > 0 ? selectedIds[selectedIds.length - 1] : null;
   const pageObjects = pages[pageNumber] ?? EMPTY_PAGE;
+  const selected = useMemo(
+    () => (selectedId ? pageObjects.find((item) => item.id === selectedId) ?? null : null),
+    [pageObjects, selectedId],
+  );
+  const selectedObjects = useMemo(
+    () => pageObjects.filter((item) => selectedIds.includes(item.id)),
+    [pageObjects, selectedIds],
+  );
 
   useEffect(() => {
     let active = true;
@@ -707,6 +746,210 @@ export function EditorPage() {
     [pages, pageObjects, pageNumber, commit],
   );
 
+  const updateObjects = useCallback(
+    (objects: EditorObject[], record: boolean) => {
+      const map = new Map(objects.map((object) => [object.id, object]));
+      const next: PageObjects = {
+        ...pages,
+        [pageNumber]: pageObjects.map((item) => map.get(item.id) ?? item),
+      };
+      if (record) commit(next);
+      else setPages(next);
+    },
+    [pages, pageObjects, pageNumber, commit],
+  );
+
+  const selectObject = useCallback(
+    (object: EditorObject, additive: boolean) => {
+      const groupIds = object.groupId
+        ? pageObjects.filter((item) => item.groupId === object.groupId).map((item) => item.id)
+        : [object.id];
+      if (additive) {
+        setSelectedIds((current) => {
+          const allSelected = groupIds.every((id) => current.includes(id));
+          return allSelected
+            ? current.filter((id) => !groupIds.includes(id))
+            : [...new Set([...current, ...groupIds])];
+        });
+      } else {
+        setSelectedIds(groupIds);
+      }
+    },
+    [pageObjects],
+  );
+
+  const groupSelected = useCallback(() => {
+    if (selectedIds.length < 2) return;
+    const groupId = uid();
+    commit({
+      ...pages,
+      [pageNumber]: pageObjects.map((item) =>
+        selectedIds.includes(item.id) ? { ...item, groupId } : item,
+      ),
+    });
+  }, [pages, pageNumber, pageObjects, selectedIds, commit]);
+
+  const ungroupSelected = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    commit({
+      ...pages,
+      [pageNumber]: pageObjects.map((item) =>
+        selectedIds.includes(item.id) ? { ...item, groupId: null } : item,
+      ),
+    });
+  }, [pages, pageNumber, pageObjects, selectedIds, commit]);
+
+  const alignSelected = (mode: 'left' | 'right' | 'top' | 'bottom' | 'hcenter' | 'vcenter') => {
+    if (selectedObjects.length < 2) return;
+    const boxes = selectedObjects.map((item) => ({ item, box: boundingBox(item) }));
+    const minX = Math.min(...boxes.map(({ box }) => box.x));
+    const maxX = Math.max(...boxes.map(({ box }) => box.x + box.w));
+    const minY = Math.min(...boxes.map(({ box }) => box.y));
+    const maxY = Math.max(...boxes.map(({ box }) => box.y + box.h));
+    updateObjects(
+      selectedObjects.map((object) => {
+        const box = boundingBox(object);
+        const dx =
+          mode === 'left'
+            ? minX - box.x
+            : mode === 'right'
+              ? maxX - (box.x + box.w)
+              : mode === 'hcenter'
+                ? (minX + maxX) / 2 - (box.x + box.w / 2)
+                : 0;
+        const dy =
+          mode === 'top'
+            ? minY - box.y
+            : mode === 'bottom'
+              ? maxY - (box.y + box.h)
+              : mode === 'vcenter'
+                ? (minY + maxY) / 2 - (box.y + box.h / 2)
+                : 0;
+        return {
+          ...object,
+          x: object.x + dx,
+          y: object.y + dy,
+          x2: object.x2 !== undefined ? object.x2 + dx : undefined,
+          y2: object.y2 !== undefined ? object.y2 + dy : undefined,
+          points: object.points?.map(([x, y]) => [x + dx, y + dy] as [number, number]),
+        };
+      }),
+      true,
+    );
+  };
+
+  const distributeSelected = (axis: 'h' | 'v') => {
+    if (selectedObjects.length < 3) return;
+    const boxes = selectedObjects
+      .map((item) => ({ item, box: boundingBox(item) }))
+      .sort((a, b) => (axis === 'h' ? a.box.x - b.box.x : a.box.y - b.box.y));
+    const first = boxes[0].box;
+    const last = boxes[boxes.length - 1].box;
+    const total = boxes.reduce((sum, { box }) => sum + (axis === 'h' ? box.w : box.h), 0);
+    const gap =
+      ((axis === 'h' ? last.x + last.w - first.x : last.y + last.h - first.y) - total) /
+      Math.max(1, boxes.length - 1);
+    let cursor = axis === 'h' ? first.x : first.y;
+    const moved = boxes.map(({ item, box }) => {
+      const delta = cursor - (axis === 'h' ? box.x : box.y);
+      cursor += (axis === 'h' ? box.w : box.h) + gap;
+      return {
+        ...item,
+        x: item.x + (axis === 'h' ? delta : 0),
+        y: item.y + (axis === 'v' ? delta : 0),
+        x2: item.x2 !== undefined ? item.x2 + (axis === 'h' ? delta : 0) : undefined,
+        y2: item.y2 !== undefined ? item.y2 + (axis === 'v' ? delta : 0) : undefined,
+        points: item.points?.map(([x, y]) =>
+          [x + (axis === 'h' ? delta : 0), y + (axis === 'v' ? delta : 0)] as [number, number],
+        ),
+      };
+    });
+    updateObjects(moved, true);
+  };
+
+  const reorderSelected = (action: 'front' | 'back' | 'forward' | 'backward') => {
+    if (selectedIds.length === 0) return;
+    const selectedSet = new Set(selectedIds);
+    const selectedItems = pageObjects.filter((item) => selectedSet.has(item.id));
+    const rest = pageObjects.filter((item) => !selectedSet.has(item.id));
+    let next: EditorObject[] = [];
+    if (action === 'front') next = [...rest, ...selectedItems];
+    else if (action === 'back') next = [...selectedItems, ...rest];
+    else if (action === 'forward') {
+      next = [...pageObjects];
+      for (let index = next.length - 2; index >= 0; index -= 1) {
+        if (selectedSet.has(next[index].id) && !selectedSet.has(next[index + 1].id)) {
+          [next[index], next[index + 1]] = [next[index + 1], next[index]];
+        }
+      }
+    } else {
+      next = [...pageObjects];
+      for (let index = 1; index < next.length; index += 1) {
+        if (selectedSet.has(next[index].id) && !selectedSet.has(next[index - 1].id)) {
+          [next[index], next[index - 1]] = [next[index - 1], next[index]];
+        }
+      }
+    }
+    commit({ ...pages, [pageNumber]: next });
+  };
+
+  const copySelected = useCallback(() => {
+    if (selectedObjects.length === 0) return;
+    clipboard.current = structuredClone(selectedObjects);
+    toast.success(t('editor.copied'));
+  }, [selectedObjects, t, toast]);
+
+  const pasteClipboard = useCallback(() => {
+    if (clipboard.current.length === 0) return;
+    const groupMap = new Map<string, string>();
+    const copies = clipboard.current.map((item) => {
+      let groupId = item.groupId;
+      if (groupId) {
+        if (!groupMap.has(groupId)) groupMap.set(groupId, uid());
+        groupId = groupMap.get(groupId);
+      }
+      return {
+        ...structuredClone(item),
+        id: uid(),
+        groupId,
+        x: clamp(item.x + 0.02, 0, Math.max(0, 1 - item.w)),
+        y: clamp(item.y + 0.02, 0, Math.max(0, 1 - item.h)),
+      };
+    });
+    commit({ ...pages, [pageNumber]: [...pageObjects, ...copies] });
+    setSelectedIds(copies.map((item) => item.id));
+  }, [pages, pageNumber, pageObjects, commit]);
+
+  const setSelectedFlag = (patch: Partial<EditorObject>) => {
+    if (selectedObjects.length === 0) return;
+    updateObjects(
+      selectedObjects.map((object) => ({ ...object, ...patch })),
+      true,
+    );
+  };
+
+  const addStamp = (label: string) => {
+    addObject({
+      id: uid(),
+      type: 'text',
+      x: 0.62,
+      y: 0.08,
+      w: 0.3,
+      h: 0.09,
+      text: label,
+      fontSize: 22,
+      fontFamily: 'sans',
+      bold: true,
+      color: '#b91c1c',
+      align: 'center',
+      rotation: -8,
+      opacity: 0.85,
+      background: '#ffffff',
+      borderColor: '#b91c1c',
+      borderWidth: 2,
+    });
+  };
+
   const addObject = useCallback(
     (object: EditorObject) => {
       commit({ ...pages, [pageNumber]: [...pageObjects, object] });
@@ -716,24 +959,35 @@ export function EditorPage() {
   );
 
   const deleteSelected = useCallback(() => {
-    if (!selectedId) return;
+    if (selectedIds.length === 0) return;
+    const remove = new Set(selectedIds);
     commit({
       ...pages,
-      [pageNumber]: pageObjects.filter((item) => item.id !== selectedId),
+      [pageNumber]: pageObjects.filter((item) => !remove.has(item.id)),
     });
-    setSelectedId(null);
-  }, [pages, pageNumber, pageObjects, selectedId, commit]);
+    setSelectedIds([]);
+  }, [pages, pageNumber, pageObjects, selectedIds, commit]);
 
   const duplicateSelected = useCallback(() => {
-    if (!selected) return;
-    const copy: EditorObject = {
-      ...structuredClone(selected),
-      id: uid(),
-      x: clamp(selected.x + 0.025, 0, Math.max(0, 1 - selected.w)),
-      y: clamp(selected.y + 0.025, 0, Math.max(0, 1 - selected.h)),
-    };
-    addObject(copy);
-  }, [selected, addObject]);
+    if (selectedObjects.length === 0) return;
+    const groupMap = new Map<string, string>();
+    const copies = selectedObjects.map((object) => {
+      let groupId = object.groupId;
+      if (groupId) {
+        if (!groupMap.has(groupId)) groupMap.set(groupId, uid());
+        groupId = groupMap.get(groupId);
+      }
+      return {
+        ...structuredClone(object),
+        id: uid(),
+        groupId,
+        x: clamp(object.x + 0.025, 0, Math.max(0, 1 - object.w)),
+        y: clamp(object.y + 0.025, 0, Math.max(0, 1 - object.h)),
+      };
+    });
+    commit({ ...pages, [pageNumber]: [...pageObjects, ...copies] });
+    setSelectedIds(copies.map((item) => item.id));
+  }, [selectedObjects, pages, pageNumber, pageObjects, commit]);
 
   const undo = () => {
     if (history.length === 0) return;
@@ -756,42 +1010,60 @@ export function EditorPage() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable
+      )
         return;
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      const modifier = event.ctrlKey || event.metaKey;
+      if (modifier && event.key.toLowerCase() === 'z') {
         event.preventDefault();
         if (event.shiftKey) redo();
         else undo();
-      } else if (
-        (event.ctrlKey || event.metaKey) &&
-        event.key.toLowerCase() === 'd'
-      ) {
+      } else if (modifier && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        redo();
+      } else if (modifier && event.key.toLowerCase() === 'a') {
+        event.preventDefault();
+        setSelectedIds(pageObjects.filter((item) => !item.hidden).map((item) => item.id));
+      } else if (modifier && event.key.toLowerCase() === 'c') {
+        event.preventDefault();
+        copySelected();
+      } else if (modifier && event.key.toLowerCase() === 'v') {
+        event.preventDefault();
+        pasteClipboard();
+      } else if (modifier && event.key.toLowerCase() === 'd') {
         event.preventDefault();
         duplicateSelected();
+      } else if (modifier && event.key.toLowerCase() === 'g') {
+        event.preventDefault();
+        if (event.shiftKey) ungroupSelected();
+        else groupSelected();
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (selectedId) {
+        if (selectedIds.length > 0) {
           event.preventDefault();
           deleteSelected();
         }
       } else if (
-        selected &&
+        selectedObjects.length > 0 &&
         ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)
       ) {
         event.preventDefault();
         const amount = event.shiftKey ? 0.02 : 0.005;
         const dx = event.key === 'ArrowLeft' ? -amount : event.key === 'ArrowRight' ? amount : 0;
         const dy = event.key === 'ArrowUp' ? -amount : event.key === 'ArrowDown' ? amount : 0;
-        updateObject(
-          {
-            ...selected,
-            x: clamp(selected.x + dx, 0, Math.max(0, 1 - selected.w)),
-            y: clamp(selected.y + dy, 0, Math.max(0, 1 - selected.h)),
-          },
+        updateObjects(
+          selectedObjects
+            .filter((object) => !object.locked)
+            .map((object) => translateObject(object, dx, dy)),
           true,
         );
       } else if (event.key === 'Escape') {
-        setSelectedId(null);
+        setSelectedIds([]);
         setTool('select');
+        setSelectionBox(null);
       } else if (event.key === 'v') setTool('select');
       else if (event.key === 't') setTool('text');
       else if (event.key === 'r') setTool('rect');
@@ -812,8 +1084,19 @@ export function EditorPage() {
   const onPagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.target !== event.currentTarget) return;
     const point = pointerPosition(event);
-    setSelectedId(null);
-    if (tool === 'select') return;
+    if (tool === 'select') {
+      setSelectedIds([]);
+      const box = { x: point.x, y: point.y, w: 0, h: 0 };
+      setSelectionBox(box);
+      drag.current = {
+        mode: 'select',
+        pointerId: event.pointerId,
+        start: point,
+        snapshot: clonePages(pages),
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      return;
+    }
     if (tool === 'text') {
       addObject({
         id: uid(),
@@ -874,70 +1157,122 @@ export function EditorPage() {
     object: EditorObject,
   ) => {
     event.stopPropagation();
-    setSelectedId(object.id);
-    if (tool !== 'select') return;
+    const additive = event.shiftKey || event.ctrlKey || event.metaKey;
+    selectObject(object, additive);
+    if (tool !== 'select' || object.locked) return;
+    const currentSelection = additive
+      ? [...new Set([...selectedIds, ...(object.groupId
+          ? pageObjects.filter((item) => item.groupId === object.groupId).map((item) => item.id)
+          : [object.id])])]
+      : object.groupId
+        ? pageObjects.filter((item) => item.groupId === object.groupId).map((item) => item.id)
+        : selectedIds.includes(object.id)
+          ? selectedIds
+          : [object.id];
+    const movable = pageObjects.filter(
+      (item) => currentSelection.includes(item.id) && !item.locked,
+    );
     const point = pointerPosition(event);
     drag.current = {
       mode: 'move',
       pointerId: event.pointerId,
       start: point,
       initial: object,
+      initialObjects: movable,
       objectId: object.id,
       snapshot: clonePages(pages),
     };
     event.currentTarget.setPointerCapture(event.pointerId);
   };
 
+  const translateObject = (object: EditorObject, dx: number, dy: number): EditorObject => {
+    if (object.type === 'line') {
+      const x2 = object.x2 ?? object.x + object.w;
+      const y2 = object.y2 ?? object.y + object.h;
+      return {
+        ...object,
+        x: clamp(object.x + dx, 0, 1),
+        y: clamp(object.y + dy, 0, 1),
+        x2: clamp(x2 + dx, 0, 1),
+        y2: clamp(y2 + dy, 0, 1),
+      };
+    }
+    if (object.type === 'ink' && object.points) {
+      return {
+        ...object,
+        points: object.points.map(([x, y]) => [
+          clamp(x + dx, 0, 1),
+          clamp(y + dy, 0, 1),
+        ] as [number, number]),
+      };
+    }
+    return {
+      ...object,
+      x: clamp(object.x + dx, 0, 1 - object.w),
+      y: clamp(object.y + dy, 0, 1 - object.h),
+    };
+  };
+
   const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     const state = drag.current;
-    if (!state || !state.initial) return;
+    if (!state) return;
     const point = pointerPosition(event);
+    if (state.mode === 'select') {
+      setSelectionBox({
+        x: Math.min(state.start.x, point.x),
+        y: Math.min(state.start.y, point.y),
+        w: Math.abs(point.x - state.start.x),
+        h: Math.abs(point.y - state.start.y),
+      });
+      return;
+    }
+    if (!state.initial) return;
     const object = state.initial;
     if (state.mode === 'move') {
       const dx = point.x - state.start.x;
       const dy = point.y - state.start.y;
-      if (object.type === 'line') {
-        const x2 = object.x2 ?? object.x + object.w;
-        const y2 = object.y2 ?? object.y + object.h;
-        updateObject(
-          {
-            ...object,
-            x: clamp(object.x + dx, 0, 1),
-            y: clamp(object.y + dy, 0, 1),
-            x2: clamp(x2 + dx, 0, 1),
-            y2: clamp(y2 + dy, 0, 1),
-          },
-          false,
-        );
-      } else if (object.type === 'ink' && object.points) {
-        updateObject(
-          {
-            ...object,
-            points: object.points.map(([x, y]) => [clamp(x + dx, 0, 1), clamp(y + dy, 0, 1)]),
-          },
-          false,
-        );
-      } else {
-        updateObject(
-          {
-            ...object,
-            x: clamp(object.x + dx, 0, 1 - object.w),
-            y: clamp(object.y + dy, 0, 1 - object.h),
-          },
-          false,
-        );
-      }
+      const objects = (state.initialObjects?.length
+        ? state.initialObjects
+        : [object]
+      ).filter((item) => !item.locked);
+      updateObjects(
+        objects.map((item) => translateObject(item, dx, dy)),
+        false,
+      );
     } else if (state.mode === 'resize') {
       const dx = point.x - state.start.x;
       const dy = point.y - state.start.y;
-      updateObject(
-        {
-          ...object,
-          w: clamp(object.w + dx, 0.02, 1 - object.x),
-          h: clamp(object.h + dy, 0.02, 1 - object.y),
-        },
-        false,
-      );
+      const initialObjects = state.initialObjects ?? [object];
+      if (initialObjects.length > 1) {
+        const boxes = initialObjects.map(boundingBox);
+        const minX = Math.min(...boxes.map((box) => box.x));
+        const minY = Math.min(...boxes.map((box) => box.y));
+        const maxX = Math.max(...boxes.map((box) => box.x + box.w));
+        const maxY = Math.max(...boxes.map((box) => box.y + box.h));
+        const width = Math.max(0.05, maxX - minX + dx);
+        const height = Math.max(0.05, maxY - minY + dy);
+        const sx = width / Math.max(0.05, maxX - minX);
+        const sy = height / Math.max(0.05, maxY - minY);
+        updateObjects(
+          initialObjects.map((item) => ({
+            ...item,
+            x: minX + (item.x - minX) * sx,
+            y: minY + (item.y - minY) * sy,
+            w: Math.max(0.01, item.w * sx),
+            h: Math.max(0.01, item.h * sy),
+          })),
+          false,
+        );
+      } else {
+        let nextW = clamp(object.w + dx, 0.02, 1 - object.x);
+        let nextH = clamp(object.h + dy, 0.02, 1 - object.y);
+        if (object.aspectLocked && object.h > 0) {
+          const ratio = object.w / object.h;
+          nextH = clamp(nextW / ratio, 0.02, 1 - object.y);
+          nextW = nextH * ratio;
+        }
+        updateObject({ ...object, w: nextW, h: nextH }, false);
+      }
     } else if (state.mode === 'draw') {
       if (object.type === 'line') {
         updateObject({ ...object, x2: point.x, y2: point.y }, false);
@@ -966,6 +1301,27 @@ export function EditorPage() {
     const state = drag.current;
     if (!state) return;
     drag.current = null;
+    if (state.mode === 'select' && selectionBox) {
+      const box = selectionBox;
+      if (box.w > 0.005 && box.h > 0.005) {
+        setSelectedIds(
+          pageObjects
+            .filter((item) => !item.hidden)
+            .filter((item) => {
+              const bounds = boundingBox(item);
+              return (
+                bounds.x < box.x + box.w &&
+                bounds.x + bounds.w > box.x &&
+                bounds.y < box.y + box.h &&
+                bounds.y + bounds.h > box.y
+              );
+            })
+            .map((item) => item.id),
+        );
+      }
+      setSelectionBox(null);
+      return;
+    }
     if (state.snapshot) {
       setHistory((current) => [...current.slice(-49), state.snapshot]);
       setFuture([]);
@@ -1008,7 +1364,8 @@ export function EditorPage() {
     try {
       const overlay: Record<string, EditorObject[]> = {};
       for (const [page, objects] of Object.entries(pages)) {
-        if (objects.length > 0) overlay[page] = objects;
+        const visible = objects.filter((object) => !object.hidden);
+        if (visible.length > 0) overlay[page] = visible;
       }
       if (Object.keys(overlay).length === 0) {
         toast.error(t('editor.noObjects'));
@@ -1068,6 +1425,7 @@ export function EditorPage() {
     { value: 'signature', icon: PenLine, label: t('editor.signature') },
   ];
 
+  const primary = selected as EditorObject;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1207,6 +1565,63 @@ export function EditorPage() {
               </Button>
             ))}
             <div className="mx-1 h-5 w-px bg-line" />
+            <Button variant="ghost" size="sm" onClick={groupSelected} disabled={selectedIds.length < 2} title={t('editor.group')}>
+              <Group className="size-4" />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={ungroupSelected} disabled={selectedIds.length === 0} title={t('editor.ungroup')}>
+              <Ungroup className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('left')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignLeft')}>
+              <AlignLeft className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('right')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignRight')}>
+              <AlignRight className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('top')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignTop')}>
+              <AlignStartVertical className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('bottom')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignBottom')}>
+              <AlignEndVertical className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('hcenter')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignHCenter')}>
+              <AlignCenterHorizontal className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => alignSelected('vcenter')} disabled={selectedObjects.length < 2} aria-label={t('editor.alignVCenter')}>
+              <AlignCenterVertical className="size-4" />
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => distributeSelected('h')} disabled={selectedObjects.length < 3} title={t('editor.distributeH')}>
+              ↔
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => distributeSelected('v')} disabled={selectedObjects.length < 3} title={t('editor.distributeV')}>
+              ↕
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => reorderSelected('front')} disabled={selectedIds.length === 0} aria-label={t('editor.bringFront')}>
+              <BringToFront className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => reorderSelected('back')} disabled={selectedIds.length === 0} aria-label={t('editor.sendBack')}>
+              <SendToBack className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => reorderSelected('forward')} disabled={selectedIds.length === 0} aria-label={t('editor.forward')}>
+              <ArrowUp className="size-4" />
+            </Button>
+            <Button variant="ghost" size="icon" onClick={() => reorderSelected('backward')} disabled={selectedIds.length === 0} aria-label={t('editor.backward')}>
+              <ArrowDown className="size-4" />
+            </Button>
+            <Select
+              className="h-8 w-28 text-xs"
+              value=""
+              onChange={(event) => {
+                if (event.target.value) addStamp(event.target.value);
+                event.target.value = '';
+              }}
+              aria-label={t('editor.stamp')}
+            >
+              <option value="">{t('editor.stamp')}</option>
+              {['DRAFT', 'CONFIDENTIAL', 'APPROVED', 'REVIEWED', 'COPY', 'FINAL', 'PAID', 'RECEIVED'].map((label) => (
+                <option key={label} value={label}>{label}</option>
+              ))}
+            </Select>
+            <div className="mx-1 h-5 w-px bg-line" />
             <span className="px-2 text-[11px] text-muted">
               {t('editor.page')} {pageNumber} / {numPages}
             </span>
@@ -1239,9 +1654,20 @@ export function EditorPage() {
               aria-label={t('editor.canvasHint')}
             >
               <canvas ref={canvasRef} className="pointer-events-none block" aria-hidden="true" />
-              {pageObjects.map((object) => {
+              {selectionBox && (
+                <div
+                  className="pointer-events-none absolute z-10 border border-accent bg-accent/10"
+                  style={{
+                    left: `${selectionBox.x * 100}%`,
+                    top: `${selectionBox.y * 100}%`,
+                    width: `${selectionBox.w * 100}%`,
+                    height: `${selectionBox.h * 100}%`,
+                  }}
+                />
+              )}
+              {pageObjects.filter((object) => !object.hidden).map((object) => {
                 const box = boundingBox(object);
-                const isSelected = object.id === selectedId;
+                const isSelected = selectedIds.includes(object.id);
                 if (object.type === 'line' || object.type === 'ink') {
                   const points =
                     object.type === 'ink'
@@ -1256,8 +1682,13 @@ export function EditorPage() {
                         top: `${box.y * 100}%`,
                         width: `${Math.max(0.01, box.w) * 100}%`,
                         height: `${Math.max(0.01, box.h) * 100}%`,
+                        transform: object.rotation ? `rotate(${object.rotation}deg)` : undefined,
+                        transformOrigin: 'center center',
+                        opacity: object.opacity ?? 1,
                       }}
                       onPointerDown={(event) => onObjectPointerDown(event, object)}
+                      data-object-id={object.id}
+                      aria-label={`${object.type} object`}
                     >
                       <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" className="size-full overflow-visible">
                         {object.type === 'line' ? (
@@ -1298,15 +1729,19 @@ export function EditorPage() {
                       height: `${object.h * 100}%`,
                       opacity: object.opacity ?? 1,
                       color: object.color ?? '#111111',
+                      transform: object.rotation ? `rotate(${object.rotation}deg)` : undefined,
+                      transformOrigin: 'center center',
                       backgroundColor:
                         object.type === 'highlight'
                           ? object.color ?? '#fde68a'
-                          : object.fill && (object.type === 'rect' || object.type === 'ellipse')
-                            ? object.color ?? '#0f766e'
-                            : undefined,
+                          : object.background
+                            ? object.background
+                            : object.fill && (object.type === 'rect' || object.type === 'ellipse')
+                              ? object.color ?? '#0f766e'
+                              : undefined,
                       border:
-                        object.type === 'rect' && object.stroke
-                          ? `${Math.max(1, (object.strokeWidth ?? 2) * scale)}px solid ${object.strokeColor ?? object.color}`
+                        (object.type === 'rect' && object.stroke) || object.borderColor
+                          ? `${Math.max(1, (object.borderWidth ?? object.strokeWidth ?? 2) * scale)}px solid ${object.borderColor ?? object.strokeColor ?? object.color}`
                           : undefined,
                       borderRadius: object.type === 'ellipse' ? '50%' : undefined,
                       outline:
@@ -1321,10 +1756,15 @@ export function EditorPage() {
                           : object.fontFamily === 'mono'
                             ? 'ui-monospace, monospace'
                             : 'system-ui, sans-serif',
-                      lineHeight: 1.25,
+                      fontWeight: object.bold ? 700 : 400,
+                      fontStyle: object.italic ? 'italic' : 'normal',
+                      textDecoration: object.underline ? 'underline' : undefined,
+                      lineHeight: object.lineHeight ?? 1.25,
                       textAlign: object.align ?? 'left',
                     }}
                     onPointerDown={(event) => onObjectPointerDown(event, object)}
+                    data-object-id={object.id}
+                    aria-label={`${object.type} object`}
                   >
                     {object.type === 'text' && object.text}
                     {object.type === 'image' && object.dataUrl && (
@@ -1346,6 +1786,7 @@ export function EditorPage() {
                             pointerId: event.pointerId,
                             start: point,
                             initial: object,
+                            initialObjects: selectedObjects,
                             objectId: object.id,
                             snapshot: clonePages(pages),
                           };
@@ -1362,7 +1803,7 @@ export function EditorPage() {
 
         <aside className="rounded-xl border border-line bg-surface p-4">
           <h2 className="font-serif text-base font-semibold">{t('editor.properties')}</h2>
-          {!selected ? (
+          {selectedObjects.length === 0 ? (
             <>
               <p className="mt-2 text-xs leading-relaxed text-muted">{t('editor.noSelection')}</p>
               <div className="mt-4 border-t border-line pt-3">
@@ -1391,18 +1832,108 @@ export function EditorPage() {
                 )}
               </div>
             </>
+          ) : selectedObjects.length > 1 ? (
+            <div className="mt-3 space-y-3">
+              <p className="text-xs font-medium">
+                {selectedObjects.length} {t('editor.objectsSelected')}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" onClick={groupSelected}>
+                  <Group className="size-3.5" /> {t('editor.group')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={ungroupSelected}>
+                  <Ungroup className="size-3.5" /> {t('editor.ungroup')}
+                </Button>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{t('editor.align')}</p>
+                <div className="mt-1 grid grid-cols-3 gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('left')}>{t('editor.alignLeft')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('hcenter')}>{t('editor.alignHCenter')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('right')}>{t('editor.alignRight')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('top')}>{t('editor.alignTop')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('vcenter')}>{t('editor.alignVCenter')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => alignSelected('bottom')}>{t('editor.alignBottom')}</Button>
+                </div>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => distributeSelected('h')}>{t('editor.distributeH')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => distributeSelected('v')}>{t('editor.distributeV')}</Button>
+                </div>
+              </div>
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">{t('editor.layers')}</p>
+                <div className="mt-1 grid grid-cols-2 gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => reorderSelected('front')}>{t('editor.bringFront')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => reorderSelected('back')}>{t('editor.sendBack')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => reorderSelected('forward')}>{t('editor.forward')}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => reorderSelected('backward')}>{t('editor.backward')}</Button>
+                </div>
+              </div>
+              <Field label={t('editor.opacity')}>
+                <Input
+                  type="range"
+                  min={0.05}
+                  max={1}
+                  step={0.05}
+                  value={selectedObjects[0]?.opacity ?? 1}
+                  onChange={(event) =>
+                    updateObjects(
+                      selectedObjects.map((object) => ({
+                        ...object,
+                        opacity: Number(event.target.value),
+                      })),
+                      false,
+                    )
+                  }
+                  onPointerUp={() => setSelectedFlag({ opacity: selectedObjects[0]?.opacity ?? 1 })}
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" onClick={() => setSelectedFlag({ locked: true })}>
+                  <Lock className="size-3.5" /> {t('editor.lock')}
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setSelectedFlag({ locked: false })}>
+                  <Unlock className="size-3.5" /> {t('editor.unlock')}
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="outline" size="sm" onClick={duplicateSelected}>
+                  <Copy className="size-3.5" /> {t('editor.duplicate')}
+                </Button>
+                <Button variant="danger" size="sm" onClick={deleteSelected}>
+                  <Trash2 className="size-3.5" /> {t('editor.delete')}
+                </Button>
+              </div>
+              <p className="text-[10px] text-muted">{t('editor.groupHint')}</p>
+            </div>
           ) : (
             <div className="mt-3 space-y-3">
-              <p className="text-xs text-muted">
-                {t(`editor.${selected.type === 'highlight' ? 'highlight' : selected.type}`)}
-              </p>
-              {selected.type === 'text' && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted">
+                  {t(`editor.${primary.type === 'highlight' ? 'highlight' : primary.type}`)}
+                </p>
+                <div className="flex items-center gap-1">
+                  {primary.locked ? (
+                    <Button variant="ghost" size="icon" aria-label={t('editor.unlock')} onClick={() => setSelectedFlag({ locked: false })}>
+                      <Unlock className="size-4" />
+                    </Button>
+                  ) : (
+                    <Button variant="ghost" size="icon" aria-label={t('editor.lock')} onClick={() => setSelectedFlag({ locked: true })}>
+                      <Lock className="size-4" />
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="icon" aria-label={t('editor.hidden')} onClick={() => setSelectedFlag({ hidden: !primary.hidden })}>
+                    <Stamp className="size-4" />
+                  </Button>
+                </div>
+              </div>
+              {primary.type === 'text' && (
                 <>
                   <Field label={t('editor.textContent')}>
                     <Textarea
-                      value={selected.text ?? ''}
+                      value={primary.text ?? ''}
                       onChange={(event) =>
-                        updateObject({ ...selected, text: event.target.value }, true)
+                        updateObject({ ...primary, text: event.target.value }, true)
                       }
                       rows={4}
                     />
@@ -1413,10 +1944,10 @@ export function EditorPage() {
                         type="number"
                         min={6}
                         max={200}
-                        value={selected.fontSize ?? 14}
+                        value={primary.fontSize ?? 14}
                         onChange={(event) =>
                           updateObject(
-                            { ...selected, fontSize: Number(event.target.value) || 14 },
+                            { ...primary, fontSize: Number(event.target.value) || 14 },
                             true,
                           )
                         }
@@ -1424,9 +1955,9 @@ export function EditorPage() {
                     </Field>
                     <Field label={t('editor.fontFamily')}>
                       <Select
-                        value={selected.fontFamily ?? 'sans'}
+                        value={primary.fontFamily ?? 'sans'}
                         onChange={(event) =>
-                          updateObject({ ...selected, fontFamily: event.target.value }, true)
+                          updateObject({ ...primary, fontFamily: event.target.value }, true)
                         }
                       >
                         <option value="sans">{t('editor.sans')}</option>
@@ -1435,23 +1966,86 @@ export function EditorPage() {
                       </Select>
                     </Field>
                   </div>
+                  <div className="grid grid-cols-3 gap-1">
+                    <Button
+                      variant={primary.bold ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setSelectedFlag({ bold: !primary.bold })}
+                    >
+                      B
+                    </Button>
+                    <Button
+                      variant={primary.italic ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setSelectedFlag({ italic: !primary.italic })}
+                    >
+                      I
+                    </Button>
+                    <Button
+                      variant={primary.underline ? 'secondary' : 'outline'}
+                      size="sm"
+                      onClick={() => setSelectedFlag({ underline: !primary.underline })}
+                    >
+                      U
+                    </Button>
+                  </div>
+                  <Field label={t('editor.lineHeight')}>
+                    <Input
+                      type="number"
+                      min={0.8}
+                      max={3}
+                      step={0.1}
+                      value={primary.lineHeight ?? 1.25}
+                      onChange={(event) =>
+                        updateObject(
+                          {
+                            ...primary,
+                            lineHeight: Number(event.target.value) || 1.25,
+                          },
+                          true,
+                        )
+                      }
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t('editor.background')}>
+                      <Input
+                        type="color"
+                        value={primary.background ?? '#ffffff'}
+                        onChange={(event) =>
+                          updateObject({ ...primary, background: event.target.value }, true)
+                        }
+                        className="p-1"
+                      />
+                    </Field>
+                    <Field label={t('editor.borderColor')}>
+                      <Input
+                        type="color"
+                        value={primary.borderColor ?? primary.color ?? '#111111'}
+                        onChange={(event) =>
+                          updateObject({ ...primary, borderColor: event.target.value }, true)
+                        }
+                        className="p-1"
+                      />
+                    </Field>
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     <Field label={t('editor.color')}>
                       <Input
                         type="color"
-                        value={selected.color ?? '#111111'}
+                        value={primary.color ?? '#111111'}
                         onChange={(event) =>
-                          updateObject({ ...selected, color: event.target.value }, true)
+                          updateObject({ ...primary, color: event.target.value }, true)
                         }
                         className="p-1"
                       />
                     </Field>
                     <Field label={t('editor.align')}>
                       <Select
-                        value={selected.align ?? 'left'}
+                        value={primary.align ?? 'left'}
                         onChange={(event) =>
                           updateObject(
-                            { ...selected, align: event.target.value as 'left' | 'center' | 'right' },
+                            { ...primary, align: event.target.value as 'left' | 'center' | 'right' },
                             true,
                           )
                         }
@@ -1464,18 +2058,18 @@ export function EditorPage() {
                   </div>
                 </>
               )}
-              {(selected.type === 'rect' ||
-                selected.type === 'ellipse' ||
-                selected.type === 'highlight' ||
-                selected.type === 'line' ||
-                selected.type === 'ink') && (
+              {(primary.type === 'rect' ||
+                primary.type === 'ellipse' ||
+                primary.type === 'highlight' ||
+                primary.type === 'line' ||
+                primary.type === 'ink') && (
                 <>
                   <Field label={t('editor.color')}>
                     <Input
                       type="color"
-                      value={selected.color ?? '#0f766e'}
+                      value={primary.color ?? '#0f766e'}
                       onChange={(event) =>
-                        updateObject({ ...selected, color: event.target.value }, true)
+                        updateObject({ ...primary, color: event.target.value }, true)
                       }
                       className="p-1"
                     />
@@ -1485,22 +2079,22 @@ export function EditorPage() {
                       type="number"
                       min={1}
                       max={40}
-                      value={selected.strokeWidth ?? 2}
+                      value={primary.strokeWidth ?? 2}
                       onChange={(event) =>
                         updateObject(
-                          { ...selected, strokeWidth: Number(event.target.value) || 2 },
+                          { ...primary, strokeWidth: Number(event.target.value) || 2 },
                           true,
                         )
                       }
                     />
                   </Field>
-                  {(selected.type === 'rect' || selected.type === 'ellipse') && (
+                  {(primary.type === 'rect' || primary.type === 'ellipse') && (
                     <label className="flex items-center gap-2 text-xs">
                       <input
                         type="checkbox"
-                        checked={Boolean(selected.fill)}
+                        checked={Boolean(primary.fill)}
                         onChange={(event) =>
-                          updateObject({ ...selected, fill: event.target.checked }, true)
+                          updateObject({ ...primary, fill: event.target.checked }, true)
                         }
                         className="size-4 accent-[var(--accent)]"
                       />
@@ -1515,14 +2109,14 @@ export function EditorPage() {
                   min={0.05}
                   max={1}
                   step={0.05}
-                  value={selected.opacity ?? 1}
+                  value={primary.opacity ?? 1}
                   onChange={(event) =>
                     updateObject(
-                      { ...selected, opacity: Number(event.target.value) },
+                      { ...primary, opacity: Number(event.target.value) },
                       false,
                     )
                   }
-                  onPointerUp={() => updateObject(selected, true)}
+                  onPointerUp={() => updateObject(primary, true)}
                 />
               </Field>
               <div className="grid grid-cols-2 gap-2">
@@ -1532,14 +2126,14 @@ export function EditorPage() {
                     step={0.01}
                     min={0}
                     max={1}
-                    value={Number(selected.w.toFixed(2))}
+                    value={Number(primary.w.toFixed(2))}
                     onChange={(event) =>
                       updateObject(
-                        { ...selected, w: clamp(Number(event.target.value), 0.02, 1) },
+                        { ...primary, w: clamp(Number(event.target.value), 0.02, 1) },
                         true,
                       )
                     }
-                    disabled={selected.type === 'line' || selected.type === 'ink'}
+                    disabled={primary.type === 'line' || primary.type === 'ink'}
                   />
                 </Field>
                 <Field label="H">
@@ -1548,16 +2142,51 @@ export function EditorPage() {
                     step={0.01}
                     min={0}
                     max={1}
-                    value={Number(selected.h.toFixed(2))}
+                    value={Number(primary.h.toFixed(2))}
                     onChange={(event) =>
                       updateObject(
-                        { ...selected, h: clamp(Number(event.target.value), 0.02, 1) },
+                        { ...primary, h: clamp(Number(event.target.value), 0.02, 1) },
                         true,
                       )
                     }
-                    disabled={selected.type === 'line' || selected.type === 'ink'}
+                    disabled={primary.type === 'line' || primary.type === 'ink'}
                   />
                 </Field>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label={t('editor.rotation')}>
+                  <Input
+                    type="number"
+                    min={-180}
+                    max={180}
+                    step={1}
+                    value={primary.rotation ?? 0}
+                    onChange={(event) =>
+                      updateObject(
+                        { ...primary, rotation: Number(event.target.value) || 0 },
+                        true,
+                      )
+                    }
+                  />
+                </Field>
+                {(primary.type === 'image' ||
+                  primary.type === 'rect' ||
+                  primary.type === 'ellipse') && (
+                  <label className="flex items-end gap-2 pb-2 text-xs">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(primary.aspectLocked)}
+                      onChange={(event) =>
+                        updateObject(
+                          { ...primary, aspectLocked: event.target.checked },
+                          true,
+                        )
+                      }
+                      className="size-4 accent-[var(--accent)]"
+                    />
+                    {t('editor.aspectLocked')}
+                  </label>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <Button variant="outline" size="sm" onClick={duplicateSelected}>

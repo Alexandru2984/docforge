@@ -215,6 +215,21 @@ report.
 - The command palette only queries the authenticated user's documents through the
   existing API; it does not introduce a separate search index or cross-user reads.
 
+## Editor, SEO and CI controls
+
+- Editor group/lock/visibility metadata is owner-scoped server draft data; export
+  omits hidden objects and preserves the source PDF.
+- Public SEO route content is generated from reviewed static data. Private `/app`,
+  auth and API routes remain noindex at the edge; indexing is not used as access
+  control.
+- The static fallback contains only public marketing/tool content and is removed by
+  an external same-origin script; it never contains documents, tokens or API data.
+- CI uses an isolated NGINX config and synthetic account; no production credentials
+  are required. Security headers, MIME types and noindex behavior are checked on
+  the isolated server.
+- axe-core checks cover serious/critical WCAG A/AA automation findings on public
+  and core authenticated pages; passing automated checks is not a WCAG certification.
+
 ## Backup confidentiality
 
 - Local backups remain 0700 and include secret-bearing configuration. Offsite
