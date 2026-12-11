@@ -139,11 +139,12 @@ TEST(PagePlan, AcceptsOrderingDuplicatesBlanksAndCrop)
     duplicate["source"] = 3;
     pages.append(duplicate);
 
-    auto plan = parse_page_plan(pages, 4);
+    auto plan = parse_page_plan(pages, {4});
     ASSERT_EQ(plan.size(), 3u);
     EXPECT_EQ(plan[0].source, 3);
     EXPECT_EQ(plan[0].rotate, 270);
-    EXPECT_DOUBLE_EQ(plan[0].crop_mm, 5.5);
+    EXPECT_DOUBLE_EQ(plan[0].crop_left_mm, 5.5);
+    EXPECT_DOUBLE_EQ(plan[0].crop_top_mm, 5.5);
     EXPECT_TRUE(plan[1].blank);
     EXPECT_EQ(plan[2].source, 3);
 }
@@ -151,34 +152,34 @@ TEST(PagePlan, AcceptsOrderingDuplicatesBlanksAndCrop)
 TEST(PagePlan, RejectsInvalidPlans)
 {
     Json::Value empty(Json::arrayValue);
-    EXPECT_THROW(parse_page_plan(empty, 4), ApiError);
+    EXPECT_THROW(parse_page_plan(empty, {4}), ApiError);
 
     Json::Value out_of_range(Json::arrayValue);
     Json::Value page(Json::objectValue);
     page["source"] = 9;
     out_of_range.append(page);
-    EXPECT_THROW(parse_page_plan(out_of_range, 4), ApiError);
+    EXPECT_THROW(parse_page_plan(out_of_range, {4}), ApiError);
 
     Json::Value bad_rotation(Json::arrayValue);
     Json::Value rotated(Json::objectValue);
     rotated["source"] = 1;
     rotated["rotate"] = 45;
     bad_rotation.append(rotated);
-    EXPECT_THROW(parse_page_plan(bad_rotation, 4), ApiError);
+    EXPECT_THROW(parse_page_plan(bad_rotation, {4}), ApiError);
 
     Json::Value blank_with_source(Json::arrayValue);
     Json::Value blank(Json::objectValue);
     blank["blank"] = true;
     blank["source"] = 1;
     blank_with_source.append(blank);
-    EXPECT_THROW(parse_page_plan(blank_with_source, 4), ApiError);
+    EXPECT_THROW(parse_page_plan(blank_with_source, {4}), ApiError);
 
     Json::Value crop(Json::arrayValue);
     Json::Value cropped(Json::objectValue);
     cropped["source"] = 1;
     cropped["crop_mm"] = 500;
     crop.append(cropped);
-    EXPECT_THROW(parse_page_plan(crop, 4), ApiError);
+    EXPECT_THROW(parse_page_plan(crop, {4}), ApiError);
 }
 
 TEST(WorkflowSpec, SimulatesEachAndCombinedSteps)
@@ -239,4 +240,33 @@ TEST(WorkflowSpec, RejectsUnsafeOrIncompatibleSteps)
     fill["params"] = params;
     secret.append(fill);
     EXPECT_THROW(parse_workflow(secret, 1), ApiError);
+}
+
+TEST(PagePlan, SupportsMultipleSourcesCustomBlanksAndSideMargins)
+{
+    Json::Value pages(Json::arrayValue);
+    Json::Value first(Json::objectValue);
+    first["input"] = 2;
+    first["source"] = 3;
+    first["crop_left_mm"] = 4;
+    first["crop_right_mm"] = 6;
+    pages.append(first);
+    Json::Value blank(Json::objectValue);
+    blank["blank"] = true;
+    blank["width_mm"] = 100;
+    blank["height_mm"] = 150;
+    pages.append(blank);
+    Json::Value third(Json::objectValue);
+    third["source"] = 1;
+    pages.append(third);
+
+    auto plan = parse_page_plan(pages, {4, 5});
+    ASSERT_EQ(plan.size(), 3u);
+    EXPECT_EQ(plan[0].input, 2);
+    EXPECT_EQ(plan[0].source, 3);
+    EXPECT_DOUBLE_EQ(plan[0].crop_left_mm, 4);
+    EXPECT_DOUBLE_EQ(plan[0].crop_right_mm, 6);
+    EXPECT_DOUBLE_EQ(plan[1].blank_width_mm, 100);
+    EXPECT_EQ(plan[2].input, 1);
+    EXPECT_THROW(parse_page_plan(pages, {2, 2}), ApiError);
 }

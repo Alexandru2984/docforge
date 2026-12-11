@@ -680,5 +680,27 @@
       }
     ],
     "slug": "fill-pdf-forms"
+  },
+  "flatten-pdf-form": {
+    "kind": "flatten_forms",
+    "slug": "flatten-pdf-form",
+    "title": "Flatten PDF forms",
+    "description": "Render filled PDF form values into ordinary page content and remove interactive form fields.",
+    "intro": "Flatten a filled form when you need a stable, non-editable copy that displays the same values in different PDF readers. DocForge generates appearances locally with an embedded Unicode font, then converts form widgets into page content.",
+    "benefits": [
+      "Visible values are generated and embedded locally.",
+      "Romanian diacritics and supported Unicode text are preserved.",
+      "The original source document remains unchanged."
+    ],
+    "faq": [
+      {
+        "question": "Does flattening sign or certify the document?",
+        "answer": "No. Flattening removes form interactivity and renders values; it is not a digital signature, certification or redaction."
+      },
+      {
+        "question": "Are non-form annotations removed?",
+        "answer": "Widget annotations are flattened. Other annotations are preserved where the PDF library supports them; inspect the result before sharing."
+      }
+    ]
   }
 }

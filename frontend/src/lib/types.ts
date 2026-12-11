@@ -30,9 +30,14 @@ export interface SignatureInfo {
 
 export interface FormField {
   name: string;
-  type: 'text' | 'button' | 'choice' | 'signature' | 'unknown';
+  type: 'text' | 'button' | 'checkbox' | 'radio' | 'choice' | 'signature' | 'unknown';
   value: string;
   read_only: boolean;
+  required?: boolean;
+  multiline?: boolean;
+  options?: string[];
+  max_length?: number;
+  default?: string;
 }
 
 export interface DocumentAnalysis {
@@ -45,6 +50,16 @@ export interface DocumentAnalysis {
   signatures?: SignatureInfo[];
   signature_verification?: string | Array<{ text: string }>;
   form_fields?: FormField[];
+  annotations?: Array<{
+    page: number;
+    index: number;
+    subtype: string;
+    name: string;
+    title: string;
+    contents: string;
+    widget: boolean;
+    rect: number[];
+  }>;
   annotation_count?: number;
   has_javascript?: boolean;
   warnings?: string[];
@@ -167,6 +182,13 @@ export interface JobResult {
   left?: { name: string; page_count: number; size_bytes: number };
   right?: { name: string; page_count: number; size_bytes: number };
   page_count_difference?: number;
+  page_summary?: {
+    changed_pages: number[];
+    added_pages: number[];
+    removed_pages: number[];
+    unchanged_pages: number;
+    text_available: boolean;
+  };
   metadata?: { left?: Record<string, string>; right?: Record<string, string> };
   verification?: { text_checked: boolean; terms_found: string[] };
   removed_pages?: number;

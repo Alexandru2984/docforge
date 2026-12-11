@@ -35,4 +35,5 @@
   <url><loc>https://docforge.micutu.com/tools/remove-blank-pages</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/compare-pdf</loc><priority>0.8</priority></url>
   <url><loc>https://docforge.micutu.com/tools/fill-pdf-forms</loc><priority>0.8</priority></url>
+  <url><loc>https://docforge.micutu.com/tools/flatten-pdf-form</loc><priority>0.8</priority></url>
 </urlset>

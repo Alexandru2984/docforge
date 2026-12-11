@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Columns2, RefreshCw } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ArrowRight, Columns2, Layers, RefreshCw } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { api } from '@/lib/api';
 import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { openPdf } from '@/lib/pdf';
-import type { Doc } from '@/lib/types';
-import { Alert, Badge, Button, ButtonLink, Spinner } from '@/components/ui';
+import type { Doc, Job } from '@/lib/types';
+import { Alert, Badge, Button, ButtonLink, Card, Spinner } from '@/components/ui';
 import { cn, formatBytes } from '@/lib/utils';
 
 function ComparePageCanvas({
@@ -28,7 +28,7 @@ function ComparePageCanvas({
     const node = ref.current;
     if (!node) return;
     const observer = new IntersectionObserver(
-      (entries) => entries.some((entry) => entry.isIntersecting) && setVisible(true),
+      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
       { rootMargin: '600px' },
     );
     observer.observe(node);
@@ -64,6 +64,11 @@ function ComparePageCanvas({
     })();
     return () => {
       cancelled = true;
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
   }, [visible, width, pdf, pageNumber]);
 
@@ -79,11 +84,13 @@ function ComparePane({
   scrollRef,
   onScroll,
   width,
+  pageIdPrefix,
 }: {
   doc: Doc;
   scrollRef: RefObject<HTMLDivElement | null>;
   onScroll: (ratio: number) => void;
   width: number;
+  pageIdPrefix: string;
 }) {
   const { t } = useI18n();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
@@ -130,15 +137,76 @@ function ComparePane({
         ) : (
           <div className="space-y-3">
             {Array.from({ length: pdf.numPages }, (_, index) => (
-              <ComparePageCanvas
-                key={index + 1}
-                pdf={pdf}
-                pageNumber={index + 1}
-                width={Math.max(200, width - 28)}
-              />
+              <div key={index + 1} id={`${pageIdPrefix}-page-${index + 1}`}>
+                <ComparePageCanvas
+                  pdf={pdf}
+                  pageNumber={index + 1}
+                  width={Math.max(200, width - 28)}
+                />
+              </div>
             ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function OverlayCompare({
+  left,
+  right,
+  page,
+  width,
+  opacity,
+}: {
+  left: Doc;
+  right: Doc;
+  page: number;
+  width: number;
+  opacity: number;
+}) {
+  const [leftPdf, setLeftPdf] = useState<PDFDocumentProxy | null>(null);
+  const [rightPdf, setRightPdf] = useState<PDFDocumentProxy | null>(null);
+  useEffect(() => {
+    const leftTask = openPdf(left.download_url);
+    const rightTask = openPdf(right.download_url);
+    leftTask.promise.then(setLeftPdf).catch(() => undefined);
+    rightTask.promise.then(setRightPdf).catch(() => undefined);
+    return () => {
+      void leftTask.destroy();
+      void rightTask.destroy();
+    };
+  }, [left.download_url, right.download_url]);
+  if (!leftPdf || !rightPdf) {
+    return (
+      <div className="flex h-96 items-center justify-center rounded-xl border border-line bg-surface">
+        <Spinner />
+      </div>
+    );
+  }
+  const pageCount = Math.min(leftPdf.numPages, rightPdf.numPages);
+  if (page > pageCount) {
+    return (
+      <Alert tone="info">
+        Overlay is available for pages present in both documents (1–{pageCount}).
+      </Alert>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-line bg-surface p-3">
+      <div className="relative mx-auto max-w-full" style={{ width: Math.max(200, width - 40) }}>
+        <ComparePageCanvas
+          pdf={leftPdf}
+          pageNumber={page}
+          width={Math.max(200, width - 40)}
+        />
+        <div className="pointer-events-none absolute inset-0" style={{ opacity }}>
+          <ComparePageCanvas
+            pdf={rightPdf}
+            pageNumber={page}
+            width={Math.max(200, width - 40)}
+          />
+        </div>
       </div>
     </div>
   );
@@ -151,6 +219,11 @@ export function ComparePage() {
   const [error, setError] = useState('');
   const [sync, setSync] = useState(true);
   const [width, setWidth] = useState(500);
+  const [mode, setMode] = useState<'side' | 'overlay'>('side');
+  const [opacity, setOpacity] = useState(50);
+  const [page, setPage] = useState(1);
+  const [params] = useSearchParams();
+  const [job, setJob] = useState<Job | null>(null);
   const leftRef = useRef<HTMLDivElement>(null);
   const rightRef = useRef<HTMLDivElement>(null);
   const syncing = useRef(false);
@@ -161,7 +234,15 @@ export function ComparePage() {
     Promise.all([api<Doc>(`/documents/${left}`), api<Doc>(`/documents/${right}`)])
       .then(([a, b]) => setDocs([a, b]))
       .catch((reason) => setError(errorMessage(t, reason)));
-  }, [left, right, t]);
+    const jobId = params.get('job');
+    if (jobId) {
+      api<{ job: Job }>(`/jobs/${jobId}`)
+        .then((response) => setJob(response.job))
+        .catch(() => undefined);
+    } else {
+      setJob(null);
+    }
+  }, [left, right, t, params]);
 
   useEffect(() => {
     const node = gridRef.current;
@@ -206,29 +287,130 @@ export function ComparePage() {
             {t('tool.compare')}
           </h1>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant={mode === 'side' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('side')}>
+            <Columns2 className="size-3.5" /> Side by side
+          </Button>
+          <Button variant={mode === 'overlay' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('overlay')}>
+            <Layers className="size-3.5" /> Overlay
+          </Button>
           <Button variant={sync ? 'secondary' : 'outline'} size="sm" onClick={() => setSync(!sync)}>
-            <Columns2 className="size-3.5" /> {t('viewer.continuous')}
+            {t('viewer.continuous')}
           </Button>
           <ButtonLink to={`/app/tools/compare?doc=${docs[0].id}`} size="sm" variant="outline">
             <RefreshCw className="size-3.5" /> {t('tools.run')}
           </ButtonLink>
         </div>
       </div>
-      <div ref={gridRef} className={cn('grid gap-3', 'lg:grid-cols-2')}>
-        <ComparePane
-          doc={docs[0]}
-          scrollRef={leftRef}
-          width={width}
-          onScroll={(ratio) => syncScroll('left', ratio)}
-        />
-        <ComparePane
-          doc={docs[1]}
-          scrollRef={rightRef}
-          width={width}
-          onScroll={(ratio) => syncScroll('right', ratio)}
-        />
+      {job?.result?.page_summary && (
+        <Card className="p-3">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            <span className="font-medium">Changed pages</span>
+            <Badge tone="warning">
+              {job.result.page_summary.changed_pages.length}
+            </Badge>
+            <Badge tone="success">
+              {job.result.page_summary.unchanged_pages} unchanged
+            </Badge>
+            <Badge>
+              +{job.result.page_summary.added_pages.length} / −
+              {job.result.page_summary.removed_pages.length} pages
+            </Badge>
+            <div className="flex flex-wrap gap-1">
+              {[
+                ...job.result.page_summary.changed_pages,
+                ...job.result.page_summary.added_pages,
+              ]
+                .slice(0, 30)
+                .map((number) => (
+                  <Button
+                    key={number}
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setPage(number);
+                      if (mode === 'side') {
+                        document
+                          .getElementById(`left-page-${number}`)
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }
+                    }}
+                  >
+                    {number}
+                  </Button>
+                ))}
+            </div>
+          </div>
+          {!job.result.page_summary.text_available && (
+            <p className="mt-2 text-xs text-warn">
+              Neither document has an extractable text layer. Text comparison cannot
+              establish that the pages are identical; use the visual overlay.
+            </p>
+          )}
+        </Card>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => Math.max(1, value - 1))}
+          >
+            <ArrowLeft className="size-3.5" />
+          </Button>
+          <span className="text-xs text-muted">Page {page}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= Math.min(docs[0].page_count, docs[1].page_count)}
+            onClick={() => setPage((value) => value + 1)}
+          >
+            <ArrowRight className="size-3.5" />
+          </Button>
+        </div>
+        {mode === 'overlay' && (
+          <label className="flex items-center gap-2 text-xs text-muted">
+            Overlay opacity
+            <input
+              type="range"
+              min={10}
+              max={90}
+              value={opacity}
+              onChange={(event) => setOpacity(Number(event.target.value))}
+              className="w-32"
+            />
+          </label>
+        )}
       </div>
+
+      {mode === 'overlay' ? (
+        <OverlayCompare
+          left={docs[0]}
+          right={docs[1]}
+          page={page}
+          width={width * 2}
+          opacity={opacity / 100}
+        />
+      ) : (
+        <div ref={gridRef} className={cn('grid gap-3', 'lg:grid-cols-2')}>
+          <ComparePane
+            doc={docs[0]}
+            scrollRef={leftRef}
+            width={width}
+            pageIdPrefix="left"
+            onScroll={(ratio) => syncScroll('left', ratio)}
+          />
+          <ComparePane
+            doc={docs[1]}
+            scrollRef={rightRef}
+            width={width}
+            pageIdPrefix="right"
+            onScroll={(ratio) => syncScroll('right', ratio)}
+          />
+        </div>
+      )}
     </div>
   );
 }

@@ -983,6 +983,18 @@ export function ToolRunnerPage() {
                     onChange={(checked) => setOptions({ ...options, rotate_pages: checked })}
                     label={t('tool.rotatePages')}
                   />
+                  <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>
+                    <Input
+                      value={String(options.pages ?? '')}
+                      placeholder="1-z"
+                      onChange={(event) => setOptions({ ...options, pages: event.target.value })}
+                    />
+                  </Field>
+                  <Checkbox
+                    checked={Boolean(options.export_text ?? false)}
+                    onChange={(checked) => setOptions({ ...options, export_text: checked })}
+                    label={t('tool.exportText')}
+                  />
                 </>
               )}
               {tool.kind === 'images_to_pdf' && (
@@ -1345,21 +1357,54 @@ export function ToolRunnerPage() {
                     <p className="text-sm text-muted">{t('tool.formNoFields')}</p>
                   ) : (
                     formFields.map((field) => (
-                      <Field key={field.name} label={field.name}>
-                        {field.type === 'button' ? (
+                      <Field
+                        key={field.name}
+                        label={field.name}
+                        required={field.required}
+                      >
+                        {field.type === 'checkbox' ? (
+                          <Checkbox
+                            checked={['Yes', 'On', 'true', '1'].includes(
+                              formValues[field.name] ?? '',
+                            )}
+                            onChange={(checked) =>
+                              setFormValues({
+                                ...formValues,
+                                [field.name]: checked ? 'Yes' : 'Off',
+                              })
+                            }
+                            disabled={field.read_only}
+                            label={t('workflows.formChecked')}
+                          />
+                        ) : field.type === 'radio' || field.type === 'choice' ? (
                           <Select
                             value={formValues[field.name] ?? ''}
                             onChange={(event) =>
                               setFormValues({ ...formValues, [field.name]: event.target.value })
                             }
+                            disabled={field.read_only}
                           >
                             <option value="">—</option>
-                            <option value="/Yes">Yes</option>
-                            <option value="/Off">No</option>
+                            {(field.options ?? []).map((option) => (
+                              <option key={option} value={option}>
+                                {option}
+                              </option>
+                            ))}
                           </Select>
+                        ) : field.multiline ? (
+                          <Textarea
+                            rows={4}
+                            value={formValues[field.name] ?? ''}
+                            maxLength={field.max_length}
+                            onChange={(event) =>
+                              setFormValues({ ...formValues, [field.name]: event.target.value })
+                            }
+                            disabled={field.read_only}
+                          />
                         ) : (
                           <Input
                             value={formValues[field.name] ?? ''}
+                            maxLength={field.max_length}
                             onChange={(event) =>
                               setFormValues({ ...formValues, [field.name]: event.target.value })
                             }

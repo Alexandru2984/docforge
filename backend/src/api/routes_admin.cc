@@ -111,6 +111,7 @@ Json::Value validate_setting(const std::string &key, const Json::Value &value)
         {"max_active_jobs_per_user", {1, 20}},
         {"temporary_upload_ttl_hours", {1, 720}},
         {"temporary_output_ttl_hours", {1, 2160}},
+        {"version_retention_count", {1, 500}},
     };
     auto range = ranges.find(key);
     if (range == ranges.end())

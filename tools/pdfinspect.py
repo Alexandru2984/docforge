@@ -39,38 +39,93 @@ def field_type(field):
     return ""
 
 
-def collect_fields(fields, out, depth=0):
+def button_options(field):
+    options = []
+    kids = field.get("/Kids")
+    if kids is None:
+        return options
+    for kid in kids:
+        try:
+            normal = kid.get("/AP", {}).get("/N", {})
+            for state in normal.keys():
+                name = str(state).lstrip("/")
+                if name and name != "Off" and name not in options:
+                    options.append(name)
+        except Exception:
+            continue
+    return options
+
+
+def choice_options(field):
+    options = []
+    for item in field.get("/Opt", []) or []:
+        try:
+            if isinstance(item, pikepdf.Array) and len(item) >= 2:
+                options.append(pdf_string(item[1]))
+            else:
+                options.append(pdf_string(item))
+        except Exception:
+            continue
+    return options[:500]
+
+
+def collect_fields(fields, out, depth=0, prefix=""):
     if depth > 12 or len(out) >= MAX_FIELDS:
         return
     for field in fields:
         try:
             name = pdf_string(field.get("/T", ""))
+            full = (prefix + "." + name) if prefix and name else (name or prefix)
             ft = field_type(field)
             value = field.get("/V")
+            flags = int(field.get("/Ff", 0) or 0)
+            kind = "unknown"
             if ft == "/Btn":
-                kind = "button"
+                if flags & 65536:
+                    kind = "button"
+                elif flags & 32768:
+                    kind = "radio"
+                else:
+                    kind = "checkbox"
             elif ft == "/Tx":
                 kind = "text"
             elif ft == "/Ch":
                 kind = "choice"
             elif ft == "/Sig":
                 kind = "signature"
-            else:
-                kind = "unknown"
-            if ft:
-                out.append(
-                    {
-                        "name": name,
-                        "type": kind,
-                        "value": ""
-                        if kind == "signature" or value is None
-                        else pdf_string(value),
-                        "read_only": bool(field.get("/Ff", 0) & 1),
-                    }
+            if ft and name:
+                if isinstance(value, pikepdf.Array):
+                    text_value = ", ".join(pdf_string(item) for item in value)
+                elif value is None or kind == "signature":
+                    text_value = ""
+                else:
+                    text_value = pdf_string(value).lstrip("/")
+                entry = {
+                    "name": full,
+                    "type": kind,
+                    "value": text_value,
+                    "read_only": bool(flags & 1),
+                    "required": bool(flags & 2),
+                    "multiline": bool(flags & 4096),
+                }
+                options = button_options(field) if ft == "/Btn" else (
+                    choice_options(field) if ft == "/Ch" else []
                 )
+                if options:
+                    entry["options"] = options
+                max_length = field.get("/MaxLen")
+                if max_length is not None:
+                    try:
+                        entry["max_length"] = int(max_length)
+                    except Exception:
+                        pass
+                default = field.get("/DV")
+                if default is not None and kind != "signature":
+                    entry["default"] = pdf_string(default).lstrip("/")
+                out.append(entry)
             kids = field.get("/Kids")
             if kids is not None:
-                collect_fields(kids, out, depth + 1)
+                collect_fields(kids, out, depth + 1, full)
         except Exception:
             continue
 
@@ -126,6 +181,7 @@ def main():
         "signatures": [],
         "has_javascript": False,
         "annotation_count": 0,
+        "annotations": [],
         "linearized": False,
         "pdf_version": "",
     }
@@ -216,9 +272,33 @@ def main():
             except Exception:
                 pass
             try:
-                result["annotation_count"] = sum(
-                    len(page.obj.get("/Annots", [])) for page in pdf.pages
-                )
+                count = 0
+                for page_number, page in enumerate(pdf.pages, start=1):
+                    annots = page.obj.get("/Annots", []) or []
+                    count += len(annots)
+                    for index, annot in enumerate(annots):
+                        if len(result["annotations"]) >= 500:
+                            break
+                        try:
+                            subtype = str(annot.get("/Subtype", "")).lstrip("/")
+                            rect = annot.get("/Rect")
+                            result["annotations"].append(
+                                {
+                                    "page": page_number,
+                                    "index": index,
+                                    "subtype": subtype,
+                                    "name": pdf_string(annot.get("/NM", "")),
+                                    "title": pdf_string(annot.get("/T", "")),
+                                    "contents": pdf_string(annot.get("/Contents", ""))[:1000],
+                                    "widget": subtype == "Widget",
+                                    "rect": [round(float(value), 2) for value in rect]
+                                    if rect is not None
+                                    else [],
+                                }
+                            )
+                        except Exception:
+                            continue
+                result["annotation_count"] = count
             except Exception:
                 pass
             try:

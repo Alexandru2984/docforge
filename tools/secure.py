@@ -4,12 +4,24 @@
 Subcommands read a JSON object from stdin and write a JSON result to stdout.
 Passwords are only accepted through stdin, never through argv.
 """
+import io
 import json
 import os
+import re
 import secrets
 import sys
 
 import pikepdf
+from reportlab.lib.utils import simpleSplit
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen import canvas
+
+FONT_NAME = "DocForgeSans"
+FONT_PATH = os.environ.get(
+    "DOCFORGE_FORM_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+)
+_FONT_REGISTERED = False
 
 METADATA_KEYS = {
     "title": "/Title",
@@ -153,40 +165,368 @@ def decrypt(payload):
     return {"ok": True}
 
 
+def field_type(field):
+    obj = field
+    for _ in range(8):
+        if "/FT" in obj:
+            return str(obj["/FT"])
+        parent = obj.get("/Parent")
+        if parent is None:
+            break
+        obj = parent
+    return ""
+
+
+def field_flags(field):
+    obj = field
+    for _ in range(8):
+        if "/Ff" in obj:
+            try:
+                return int(obj["/Ff"])
+            except Exception:
+                return 0
+        parent = obj.get("/Parent")
+        if parent is None:
+            break
+        obj = parent
+    return 0
+
+
+def walk_fields(fields, prefix="", depth=0):
+    if depth > 12:
+        return
+    for field in fields:
+        try:
+            name = str(field.get("/T", ""))
+            full = (prefix + "." + name) if prefix and name else (name or prefix)
+            if name:
+                yield full, field
+            kids = field.get("/Kids")
+            if kids is not None:
+                yield from walk_fields(kids, full, depth + 1)
+        except Exception:
+            continue
+
+
+def apply_value(field, kind, flags, value):
+    if kind == "signature" or (kind == "button" and flags & 65536):
+        return False
+    if flags & 1:
+        raise ValueError(f"field is read-only: {str(field.get('/T', ''))}")
+    if kind == "checkbox" or (kind == "radio" and flags & 32768):
+        text = str(value or "").strip()
+        accepted = {"", "off", "false", "0", "no", "/off"}
+        if isinstance(value, bool):
+            text = "yes" if value else "off"
+        if text.lower() in accepted:
+            field["/V"] = pikepdf.Name("/Off")
+        else:
+            field["/V"] = pikepdf.Name("/" + text.lstrip("/"))
+        return True
+    if kind == "choice":
+        options = []
+        for item in field.get("/Opt", []) or []:
+            try:
+                if isinstance(item, pikepdf.Array) and len(item) >= 2:
+                    options.append(str(item[1]))
+                else:
+                    options.append(str(item))
+            except Exception:
+                continue
+        text = str(value or "")
+        if options and text not in options:
+            raise ValueError(
+                f"value is not a valid option for {str(field.get('/T', ''))}: {text}"
+            )
+        field["/V"] = pikepdf.String(text)
+        return True
+    text = str(value if value is not None else "")
+    max_length = field.get("/MaxLen")
+    if max_length is not None:
+        try:
+            if len(text) > int(max_length):
+                raise ValueError(
+                    f"value exceeds maximum length for {str(field.get('/T', ''))}"
+                )
+        except ValueError:
+            raise
+        except Exception:
+            pass
+    field["/V"] = pikepdf.String(text)
+    return True
+
+
+def ensure_form_font():
+    global _FONT_REGISTERED
+    if not _FONT_REGISTERED:
+        pdfmetrics.registerFont(TTFont(FONT_NAME, FONT_PATH))
+        _FONT_REGISTERED = True
+
+
+def field_font_size(field, acro):
+    obj = field
+    for _ in range(8):
+        da = obj.get("/DA") if obj is not None else None
+        if da:
+            match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s+Tf", str(da))
+            if match:
+                return max(4.0, min(72.0, float(match.group(1))))
+        obj = obj.get("/Parent")
+        if obj is None:
+            break
+    da = acro.get("/DA")
+    if da:
+        match = re.search(r"([0-9]+(?:\.[0-9]+)?)\s+Tf", str(da))
+        if match:
+            return max(4.0, min(72.0, float(match.group(1))))
+    return 10.0
+
+
+def widget_boxes(field):
+    kids = field.get("/Kids")
+    boxes = []
+    if str(field.get("/Subtype", "")) == "/Widget" and field.get("/Rect") is not None:
+        boxes.append(field)
+    if kids is not None:
+        for kid in kids:
+            if str(kid.get("/Subtype", "")) == "/Widget" and kid.get("/Rect") is not None:
+                boxes.append(kid)
+    return boxes
+
+
+def make_appearance(pdf, width, height, text, size, multiline, alignment,
+                    checkbox=False, checked=False, radio=False):
+    ensure_form_font()
+    width = max(4.0, width)
+    height = max(4.0, height)
+    buffer = io.BytesIO()
+    drawing = canvas.Canvas(
+        buffer, pagesize=(width, height), pageCompression=1
+    )
+    drawing.setFillColorRGB(1, 1, 1)
+    drawing.rect(0, 0, width, height, fill=1, stroke=0)
+    drawing.setStrokeColorRGB(0.55, 0.55, 0.55)
+    drawing.setLineWidth(0.6)
+    drawing.rect(0.3, 0.3, max(0.1, width - 0.6), max(0.1, height - 0.6),
+                 fill=0, stroke=1)
+    drawing.setFillColorRGB(0, 0, 0)
+    if checkbox:
+        if checked:
+            drawing.setFont(FONT_NAME, min(size, height * 0.8))
+            drawing.drawCentredString(width / 2, height / 2 - size * 0.35, "✓")
+    elif radio:
+        drawing.setLineWidth(1)
+        drawing.circle(width / 2, height / 2, min(width, height) * 0.3, fill=0)
+        if checked:
+            drawing.circle(width / 2, height / 2, min(width, height) * 0.15, fill=1)
+    else:
+        drawing.setFont(FONT_NAME, size)
+        usable = max(1.0, width - 8)
+        lines = (
+            simpleSplit(text, FONT_NAME, size, usable)
+            if multiline
+            else [text]
+        )
+        max_lines = max(1, int((height - 8) // max(1.0, size * 1.2)) + 1)
+        lines = lines[:max_lines]
+        y = height - 4 - size
+        for line in lines:
+            if alignment == 1:
+                drawing.drawCentredString(width / 2, y, line)
+            elif alignment == 2:
+                drawing.drawRightString(width - 4, y, line)
+            else:
+                drawing.drawString(4, y, line)
+            y -= size * 1.2
+    drawing.showPage()
+    drawing.save()
+    buffer.seek(0)
+    appearance = pikepdf.open(buffer)
+    try:
+        source = appearance.pages[0]
+        content = source.obj.Contents.read_bytes()
+        resources = pdf.copy_foreign(appearance.make_indirect(source.obj.Resources))
+    finally:
+        appearance.close()
+    stream = pdf.make_stream(content)
+    stream["/Type"] = pikepdf.Name("/XObject")
+    stream["/Subtype"] = pikepdf.Name("/Form")
+    stream["/FormType"] = 1
+    stream["/BBox"] = [0, 0, width, height]
+    stream["/Resources"] = resources
+    return stream
+
+
+def iter_fields(fields, prefix="", depth=0):
+    if depth > 12:
+        return
+    for field in fields:
+        try:
+            name = str(field.get("/T", ""))
+            full = (prefix + "." + name) if prefix and name else (name or prefix)
+            if name:
+                yield full, field, widget_boxes(field)
+            kids = field.get("/Kids")
+            if kids is not None:
+                yield from iter_fields(kids, full, depth + 1)
+        except Exception:
+            continue
+
+
+def generate_form_appearances(pdf):
+    acro = pdf.Root.get("/AcroForm")
+    if acro is None:
+        raise ValueError("document has no form fields")
+    count = 0
+    seen = set()
+    for full, field, boxes in iter_fields(acro.get("/Fields", [])):
+        if not boxes:
+            continue
+        ft = field_type(field)
+        flags = field_flags(field)
+        if ft == "/Sig" or (ft == "/Btn" and flags & 65536):
+            continue
+        size = field_font_size(field, acro)
+        alignment = 0
+        try:
+            alignment = int(field.get("/Q", 0) or 0)
+        except Exception:
+            alignment = 0
+        multiline = ft == "/Tx" and bool(flags & 4096)
+        if ft == "/Btn":
+            value = str(field.get("/V", "") or "").lstrip("/")
+            for widget in boxes:
+                key = (id(widget.objgen) if hasattr(widget, "objgen") else id(widget))
+                if key in seen:
+                    continue
+                seen.add(key)
+                states = []
+                try:
+                    normal = widget.get("/AP", {}).get("/N", {})
+                    for state in normal.keys():
+                        state_name = str(state).lstrip("/")
+                        if state_name and state_name != "Off":
+                            states.append(state_name)
+                except Exception:
+                    pass
+                on_state = states[0] if states else "Yes"
+                selected = value == on_state or value.lower() in {"yes", "true", "1", "on"}
+                rect = widget.get("/Rect")
+                width = float(rect[2]) - float(rect[0])
+                height = float(rect[3]) - float(rect[1])
+                radio = bool(flags & 32768)
+                checked = make_appearance(
+                    pdf, width, height, "", size, False, 0,
+                    checkbox=not radio, checked=selected, radio=radio,
+                )
+                off = make_appearance(
+                    pdf, width, height, "", size, False, 0,
+                    checkbox=not radio, checked=False, radio=radio,
+                )
+                widget["/AP"] = {
+                    "/N": {"/" + on_state: checked, "/Off": off}
+                }
+                widget["/AS"] = pikepdf.Name("/" + on_state) if selected else pikepdf.Name("/Off")
+                count += 1
+        else:
+            value = field.get("/V")
+            if isinstance(value, pikepdf.Array):
+                text = ", ".join(str(item) for item in value)
+            else:
+                text = "" if value is None else str(value)
+            for widget in boxes:
+                rect = widget.get("/Rect")
+                width = float(rect[2]) - float(rect[0])
+                height = float(rect[3]) - float(rect[1])
+                widget["/AP"] = {
+                    "/N": make_appearance(
+                        pdf, width, height, text, size, multiline, alignment
+                    )
+                }
+                count += 1
+    if "/NeedAppearances" in acro:
+        del acro["/NeedAppearances"]
+    return count
+
+
+def fill_form_values(pdf, values):
+    acro = pdf.Root.get("/AcroForm")
+    if acro is None:
+        raise ValueError("document has no form fields")
+    known = {}
+    for full, field, _boxes in iter_fields(acro.get("/Fields", [])):
+        known[full] = field
+    unknown = [name for name in values if name not in known]
+    if unknown:
+        raise ValueError("unknown form fields: " + ", ".join(sorted(unknown)[:10]))
+
+    filled = 0
+    for name, value in values.items():
+        field = known[name]
+        kind = {
+            "/Btn": "radio" if field_flags(field) & 32768 else "checkbox",
+            "/Tx": "text",
+            "/Ch": "choice",
+            "/Sig": "signature",
+        }.get(field_type(field), "unknown")
+        if kind == "signature":
+            raise ValueError(f"signature fields cannot be filled: {name}")
+        if field_flags(field) & 2 and not str(value or "").strip():
+            raise ValueError(f"field is required: {name}")
+        if apply_value(field, kind, field_flags(field), value):
+            filled += 1
+    generate_form_appearances(pdf)
+    return filled
+
+
 def fill_forms(payload):
     values = payload.get("values") or {}
     if not isinstance(values, dict):
         raise ValueError("values must be an object")
     with open_pdf(payload["input"]) as pdf:
+        found = fill_form_values(pdf, values)
+        save(pdf, payload["output"])
+    return {"ok": True, "fields_filled": found}
+
+
+def flatten_forms(payload):
+    with open_pdf(payload["input"]) as pdf:
         acro = pdf.Root.get("/AcroForm")
         if acro is None:
             raise ValueError("document has no form fields")
-        acro["/NeedAppearances"] = True
-        found = 0
-
-        def walk(fields, prefix=""):
-            nonlocal found
-            for field in fields:
+        if payload.get("values"):
+            fill_form_values(pdf, payload["values"])
+        else:
+            generate_form_appearances(pdf)
+        saved = []
+        widgets = 0
+        for page in pdf.pages:
+            annots = page.obj.get("/Annots")
+            if annots is None:
+                continue
+            page_widgets = []
+            others = []
+            for annot in annots:
                 try:
-                    name = str(field.get("/T", ""))
-                    full = (prefix + "." + name) if prefix and name else name
-                    if full in values:
-                        value = values[full]
-                        ft = str(field.get("/FT", ""))
-                        if ft == "/Btn":
-                            field["/V"] = pikepdf.Name(str(value))
-                        else:
-                            field["/V"] = pikepdf.String(str(value))
-                        found += 1
-                    kids = field.get("/Kids")
-                    if kids is not None:
-                        walk(kids, full)
+                    if str(annot.get("/Subtype", "")) == "/Widget":
+                        page_widgets.append(annot)
+                    else:
+                        others.append(annot)
                 except Exception:
                     continue
-
-        walk(acro.get("/Fields", []))
+            widgets += len(page_widgets)
+            saved.append((page.obj, others))
+            page.obj["/Annots"] = pikepdf.Array(page_widgets)
+        if widgets == 0:
+            raise ValueError("document has no form widgets")
+        pdf.flatten_annotations()
+        for page_obj, others in saved:
+            if others:
+                page_obj["/Annots"] = pikepdf.Array(others)
+        if "/AcroForm" in pdf.Root:
+            del pdf.Root["/AcroForm"]
         save(pdf, payload["output"])
-    return {"ok": True, "fields_filled": found}
+    return {"ok": True, "fields_flattened": widgets}
 
 
 COMMANDS = {
@@ -195,6 +535,7 @@ COMMANDS = {
     "encrypt": encrypt,
     "decrypt": decrypt,
     "fill_forms": fill_forms,
+    "flatten_forms": flatten_forms,
 }
 
 

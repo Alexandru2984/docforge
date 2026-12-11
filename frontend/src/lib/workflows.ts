@@ -39,6 +39,7 @@ export const workflowKinds = [
   'remove_pages',
   'reorder_pages',
   'fill_forms',
+  'flatten_forms',
   'organize',
   'office_to_pdf',
   'merge',

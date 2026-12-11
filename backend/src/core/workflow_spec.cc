@@ -30,6 +30,7 @@ const std::vector<WorkflowStepCapability> kCapabilities = {
     {"remove_pages", true, false, 1, 1, "pdf"},
     {"reorder_pages", true, false, 1, 1, "pdf"},
     {"fill_forms", true, false, 1, 1, "pdf"},
+    {"flatten_forms", true, false, 1, 1, "pdf"},
     {"organize", true, false, 1, 1, "pdf"},
     {"office_to_pdf", true, false, 1, 1, "office"},
 };

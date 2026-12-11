@@ -110,12 +110,12 @@ class PdfHelperTests(unittest.TestCase):
             result = run_helper(
                 "organize.py",
                 {
-                    "input": source,
+                    "inputs": [source],
                     "output": output,
                     "pages": [
                         {"source": 3, "rotate": 90},
                         {"blank": True},
-                        {"source": 1, "crop_mm": 10},
+                        {"source": 1, "crop_left_mm": 10, "crop_right_mm": 10},
                         {"source": 3},
                     ],
                 },
@@ -141,6 +141,37 @@ class PdfHelperTests(unittest.TestCase):
             ).stdout
             self.assertLess(text.index("Helper test page 3"), text.index("Helper test page 1"))
 
+    def test_organize_multiple_sources_and_custom_blank(self):
+        with tempfile.TemporaryDirectory() as directory:
+            first = os.path.join(directory, "first.pdf")
+            second = os.path.join(directory, "second.pdf")
+            output = os.path.join(directory, "multi.pdf")
+            self._pdf(first, pages=2)
+            self._pdf(second, pages=3)
+            result = run_helper(
+                "organize.py",
+                {
+                    "inputs": [first, second],
+                    "output": output,
+                    "pages": [
+                        {"input": 0, "source": 2, "rotate": 90},
+                        {"blank": True, "width_mm": 100, "height_mm": 150},
+                        {"input": 1, "source": 3, "crop_top_mm": 5,
+                         "crop_bottom_mm": 5},
+                    ],
+                },
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            import pikepdf
+
+            with pikepdf.open(output) as pdf:
+                self.assertEqual(len(pdf.pages), 3)
+                self.assertEqual(int(pdf.pages[0].obj.get("/Rotate", 0)), 90)
+                self.assertAlmostEqual(float(pdf.pages[1].mediabox[2]), 100 * 72 / 25.4, places=1)
+                self.assertAlmostEqual(float(pdf.pages[1].mediabox[3]), 150 * 72 / 25.4, places=1)
+                cropped = pdf.pages[2].cropbox
+                self.assertLess(float(cropped[3]) - float(cropped[1]), 842)
+
     def test_organize_rejects_invalid_source(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "source.pdf")
@@ -149,7 +180,7 @@ class PdfHelperTests(unittest.TestCase):
             result = run_helper(
                 "organize.py",
                 {
-                    "input": source,
+                    "inputs": [source],
                     "output": output,
                     "pages": [{"source": 9}],
                 },

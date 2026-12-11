@@ -29,6 +29,71 @@ std::string document_text(AppState &state, const Document &doc)
 
 void register_document_routes(AppState &state);
 
+namespace {
+
+Json::Value validate_organizer_payload(AppState &state, const AuthContext &ctx,
+                                       const Json::Value &payload)
+{
+    if (!payload.isObject())
+        throw ApiError(400, "invalid_organizer_draft",
+                       "Organizer draft must be an object");
+    auto pages = payload["pages"];
+    if (!pages.isArray() || pages.empty() || pages.size() > 500)
+        throw ApiError(400, "invalid_organizer_draft",
+                       "Organizer draft needs 1 to 500 pages");
+    auto sources = payload["sources"];
+    if (!sources.isNull() && !sources.isArray())
+        throw ApiError(400, "invalid_organizer_draft",
+                       "Organizer sources must be an array");
+    if (sources.isArray() && sources.size() > 20)
+        throw ApiError(400, "invalid_organizer_draft",
+                       "Too many organizer sources");
+    for (const auto &source : sources)
+    {
+        if (!source.isString() || !is_uuid(source.asString()))
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Invalid organizer source");
+        state.documents.get(ctx.user.id, source.asString());
+    }
+    for (const auto &page : pages)
+    {
+        if (!page.isObject())
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Invalid organizer page");
+        if (!page["documentId"].isString())
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Organizer page is missing a document");
+        auto document_id = page["documentId"].asString();
+        if (!document_id.empty())
+        {
+            if (!is_uuid(document_id))
+                throw ApiError(400, "invalid_organizer_draft",
+                               "Invalid organizer document");
+            state.documents.get(ctx.user.id, document_id);
+        }
+        if (page.isMember("source") && !page["source"].isNull())
+        {
+            if (!page["source"].isInt())
+                throw ApiError(400, "invalid_organizer_draft",
+                               "Invalid organizer source page");
+        }
+        if (page.isMember("rotate") &&
+            (!page["rotate"].isInt() || page["rotate"].asInt() % 90 != 0))
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Invalid organizer rotation");
+        if (page.isMember("crop") && !page["crop"].isBool())
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Invalid organizer crop flag");
+    }
+    auto serialized = json_dump(payload);
+    if (serialized.size() > 2 * 1024 * 1024)
+        throw ApiError(413, "draft_too_large",
+                       "Organizer draft exceeds the size limit");
+    return payload;
+}
+
+}  // namespace
+
 void register_document_routes(AppState &state)
 {
     route(state, "/api/v1/documents", {drogon::Get, drogon::Post},
@@ -239,6 +304,66 @@ void register_document_routes(AppState &state)
                                                version_note);
                auto doc = state.documents.get(ctx->user.id, id);
                return json_response(state.documents.to_json(doc));
+           });
+
+    route1(state, "/api/v1/documents/{1}/organizer-draft",
+           {drogon::Get, drogon::Put, drogon::Delete},
+           [&state](const HttpRequestPtr &req, const std::string &id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto doc = state.documents.get(ctx->user.id, id);
+               if (!doc.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
+               if (req->method() == drogon::Get)
+               {
+                   if (!state.auth.has_scope(*ctx, "documents:read"))
+                       throw ApiError(403, "insufficient_scope",
+                                      "Token lacks documents:read");
+                   auto rows = state.db.query(
+                       "SELECT payload::text AS payload FROM organizer_drafts "
+                       "WHERE owner_id=$1 AND document_id=$2",
+                       pqxx::params{ctx->user.id, id});
+                   Json::Value out(Json::objectValue);
+                   if (!rows.empty())
+                   {
+                       try
+                       {
+                           out["draft"] = Json::Value(Json::objectValue);
+                           out["draft"]["payload"] = json_parse(rows[0]["payload"]);
+                       }
+                       catch (...)
+                       {
+                       }
+                   }
+                   return json_response(out);
+               }
+               check_origin(state, req);
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               if (req->method() == drogon::Delete)
+               {
+                   state.db.execute(
+                       "DELETE FROM organizer_drafts WHERE owner_id=$1 AND document_id=$2",
+                       pqxx::params{ctx->user.id, id});
+                   return empty_response(204);
+               }
+               auto body = request_json(req);
+               auto payload = validate_organizer_payload(
+                   state, *ctx, body["payload"]);
+               state.db.execute(
+                   "INSERT INTO organizer_drafts(owner_id, document_id, payload) "
+                   "VALUES ($1,$2,$3::jsonb) ON CONFLICT (owner_id, document_id) "
+                   "DO UPDATE SET payload=EXCLUDED.payload, updated_at=now()",
+                   pqxx::params{ctx->user.id, id, json_dump(payload)});
+               Json::Value out(Json::objectValue);
+               out["draft"] = Json::Value(Json::objectValue);
+               out["draft"]["payload"] = payload;
+               return json_response(out);
            });
 
     route1(state, "/api/v1/documents/{1}/versions", {drogon::Get},

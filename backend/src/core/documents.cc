@@ -638,6 +638,20 @@ void Documents::cleanup_expired(int limit)
             LOG_WARN << "expired document cleanup failed for " << doc.id;
         }
     }
+    auto keep_versions = settings_.get_int("version_retention_count", 50);
+    if (keep_versions > 0)
+    {
+        db_.execute(
+            "WITH ranked AS ("
+            " SELECT id, row_number() OVER ("
+            "   PARTITION BY owner_id, version_group_id "
+            "   ORDER BY version_number DESC) AS rn "
+            " FROM documents WHERE trashed_at IS NULL"
+            ") UPDATE documents SET trashed_at=now(), updated_at=now() "
+            "WHERE id IN (SELECT id FROM ranked WHERE rn > $1::int)",
+            pqxx::params{std::to_string(
+                std::clamp(static_cast<int>(keep_versions), 1, 500))});
+    }
     auto retention = settings_.get_int("trash_retention_days", 30);
     auto trash_rows = db_.query(
         std::string("SELECT ") + kColumns +

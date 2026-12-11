@@ -288,7 +288,7 @@ export function JobDetailPage() {
           )}
           {job.kind === 'compare' && job.input_ids.length === 2 && (
             <ButtonLink
-              to={`/app/compare/${job.input_ids[0]}/${job.input_ids[1]}`}
+              to={`/app/compare/${job.input_ids[0]}/${job.input_ids[1]}?job=${job.id}`}
               variant="outline"
             >
               <GitCompare className="size-4" />

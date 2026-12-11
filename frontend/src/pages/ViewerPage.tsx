@@ -5,6 +5,7 @@ import {
   Download,
   Fingerprint,
   FolderOpen,
+  Highlighter,
   LayoutGrid,
   Lock,
   MoreHorizontal,
@@ -241,6 +242,17 @@ export function ViewerPage() {
                 >
                   {t('viewer.backToLibrary')}
                 </MenuItem>
+                {doc.mime === 'application/pdf' && !doc.analysis.encrypted && (
+                  <MenuItem
+                    icon={<Highlighter className="size-4" />}
+                    onClick={() => {
+                      close();
+                      navigate(`/app/documents/${doc.id}/annotations`);
+                    }}
+                  >
+                    {t('annotations.title')}
+                  </MenuItem>
+                )}
                 {doc.mime === 'application/pdf' && !doc.analysis.encrypted && (
                   <MenuItem
                     icon={<LayoutGrid className="size-4" />}

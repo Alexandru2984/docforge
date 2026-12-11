@@ -575,38 +575,57 @@ void do_page_operation(ProcessorContext &ctx)
 
 void do_organize(ProcessorContext &ctx)
 {
-    if (ctx.inputs.size() != 1)
-        throw ApiError(400, "one_input", "Select exactly one PDF");
-    const auto &doc = ctx.inputs[0];
-    require_pdf(doc);
-    int pages = pdf_page_count(ctx, ctx.input_path(0));
-    auto plan = parse_page_plan(ctx.params["pages"], pages);
+    if (ctx.inputs.empty() || ctx.inputs.size() > 20)
+        throw ApiError(400, "invalid_inputs",
+                       "Select between 1 and 20 organizer sources");
+    std::vector<int> page_counts;
+    Json::Value inputs(Json::arrayValue);
+    for (size_t index = 0; index < ctx.inputs.size(); ++index)
+    {
+        require_pdf(ctx.inputs[index]);
+        page_counts.push_back(pdf_page_count(ctx, ctx.input_path(index)));
+        inputs.append(ctx.input_path(index));
+    }
+    auto plan = parse_page_plan(ctx.params["pages"], page_counts);
 
     Json::Value payload(Json::objectValue);
-    payload["input"] = ctx.input_path(0);
+    payload["inputs"] = inputs;
     payload["output"] = ctx.work_path("organized.pdf");
     Json::Value entries(Json::arrayValue);
     for (const auto &entry : plan)
     {
         Json::Value item(Json::objectValue);
+        item["input"] = entry.input - 1;
         if (entry.blank)
+        {
             item["blank"] = true;
+            if (entry.blank_width_mm > 0)
+                item["width_mm"] = entry.blank_width_mm;
+            if (entry.blank_height_mm > 0)
+                item["height_mm"] = entry.blank_height_mm;
+        }
         else
             item["source"] = entry.source;
         if (entry.rotate != 0)
             item["rotate"] = entry.rotate;
-        if (entry.crop_mm > 0)
-            item["crop_mm"] = entry.crop_mm;
+        if (entry.crop_left_mm > 0 || entry.crop_bottom_mm > 0 ||
+            entry.crop_right_mm > 0 || entry.crop_top_mm > 0)
+        {
+            item["crop_left_mm"] = entry.crop_left_mm;
+            item["crop_bottom_mm"] = entry.crop_bottom_mm;
+            item["crop_right_mm"] = entry.crop_right_mm;
+            item["crop_top_mm"] = entry.crop_top_mm;
+        }
         entries.append(item);
     }
     payload["pages"] = entries;
     run_helper(ctx, "organize.py", payload, 300);
     auto out = payload["output"].asString();
     validate_pdf_output(ctx, out);
-    ctx.add_output(out, stem_of(doc.name) + "-organized.pdf",
+    ctx.add_output(out, stem_of(ctx.inputs.front().name) + "-organized.pdf",
                    "application/pdf");
     ctx.result["page_count"] = static_cast<int>(plan.size());
-    ctx.result["source_page_count"] = pages;
+    ctx.result["source_page_count"] = page_counts.front();
 }
 
 void do_odd_even(ProcessorContext &ctx)
@@ -1062,14 +1081,32 @@ void do_ocr(ProcessorContext &ctx)
         argv.push_back("--deskew");
     if (json_bool(ctx.params, "rotate_pages", true))
         argv.push_back("--rotate-pages");
+    auto page_spec = trim(json_str(ctx.params, "pages", ""));
+    if (!page_spec.empty() && is_pdf_mime(doc.mime))
+    {
+        int pages = pdf_page_count(ctx, input);
+        auto selected = parse_page_selection(page_spec, pages);
+        argv.push_back("--pages");
+        argv.push_back(range_spec(selected));
+    }
     auto out = ctx.work_path("ocr.pdf");
+    auto sidecar = ctx.work_path("ocr.txt");
+    bool export_text = json_bool(ctx.params, "export_text", false);
+    if (export_text)
+    {
+        argv.push_back("--sidecar");
+        argv.push_back(sidecar);
+    }
     argv.push_back(input);
     argv.push_back(out);
     run_tool(ctx, argv, 600);
     validate_pdf_output(ctx, out);
     ctx.add_output(out, stem_of(doc.name) + "-ocr.pdf", "application/pdf");
+    if (export_text && fs::exists(sidecar) && fs::file_size(sidecar) > 0)
+        ctx.add_output(sidecar, stem_of(doc.name) + "-ocr.txt", "text/plain");
     ctx.result["languages"] = join(languages, "+");
     ctx.result["page_count"] = pdf_page_count(ctx, out);
+    ctx.result["text_exported"] = export_text;
 }
 
 Json::Value text_object(double x, double y, double w, const std::string &text,
@@ -1429,6 +1466,61 @@ void do_compare(ProcessorContext &ctx)
     result["metadata"]["left"] = left_meta["metadata"];
     result["metadata"]["right"] = right_meta["metadata"];
     result["page_count_difference"] = left_pages - right_pages;
+    // Page-level text summary. A missing text layer is not evidence that two
+    // scanned pages are identical.
+    auto left_text_data = read_file_limited(left_text, 8 * 1024 * 1024);
+    auto right_text_data = read_file_limited(right_text, 8 * 1024 * 1024);
+    auto split_pages = [](const std::string &text) {
+        std::vector<std::string> pages;
+        std::string current;
+        for (char ch : text)
+        {
+            if (ch == '\f')
+            {
+                pages.push_back(current);
+                current.clear();
+            }
+            else
+                current.push_back(ch);
+        }
+        if (!current.empty() || pages.empty())
+            pages.push_back(current);
+        return pages;
+    };
+    auto left_pages_text = split_pages(left_text_data);
+    auto right_pages_text = split_pages(right_text_data);
+    Json::Value page_summary(Json::objectValue);
+    Json::Value changed_pages(Json::arrayValue);
+    Json::Value added_pages(Json::arrayValue);
+    Json::Value removed_pages(Json::arrayValue);
+    int unchanged = 0;
+    for (int page = 1; page <= std::max(left_pages, right_pages); ++page)
+    {
+        bool has_left = page <= static_cast<int>(left_pages_text.size());
+        bool has_right = page <= static_cast<int>(right_pages_text.size());
+        if (!has_left && has_right)
+            added_pages.append(page);
+        else if (has_left && !has_right)
+            removed_pages.append(page);
+        else if (has_left && has_right &&
+                 trim(left_pages_text[page - 1]) !=
+                     trim(right_pages_text[page - 1]))
+        {
+            changed_pages.append(page);
+        }
+        else
+            ++unchanged;
+    }
+    page_summary["changed_pages"] = changed_pages;
+    page_summary["added_pages"] = added_pages;
+    page_summary["removed_pages"] = removed_pages;
+    page_summary["unchanged_pages"] = unchanged;
+    page_summary["text_available"] =
+        std::any_of(left_pages_text.begin(), left_pages_text.end(),
+                    [](const std::string &page) { return !trim(page).empty(); }) ||
+        std::any_of(right_pages_text.begin(), right_pages_text.end(),
+                    [](const std::string &page) { return !trim(page).empty(); });
+    result["page_summary"] = page_summary;
     ctx.result = result;
 }
 
@@ -1494,6 +1586,56 @@ void do_fill_forms(ProcessorContext &ctx)
     }
 }
 
+
+void do_flatten_forms(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("flattened.pdf");
+    auto output = run_helper(ctx, "secure.py", payload, 180, {"flatten_forms"});
+    validate_pdf_output(ctx, payload["output"].asString());
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-flattened.pdf", "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_delete_annotations(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    const auto &items = ctx.params["items"];
+    if (!items.isArray() || items.empty() || items.size() > 500)
+        throw ApiError(400, "invalid_annotations",
+                       "Select between 1 and 500 annotations");
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("annotations-removed.pdf");
+    payload["items"] = items;
+    auto output = run_helper(ctx, "annotations.py", payload, 180);
+    validate_pdf_output(ctx, payload["output"].asString());
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-annotations-removed.pdf",
+                   "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
 
 void do_nup(ProcessorContext &ctx, bool booklet)
 {
@@ -2025,6 +2167,10 @@ void process_job(ProcessorContext &ctx)
         do_editor_export(ctx);
     else if (kind == "fill_forms")
         do_fill_forms(ctx);
+    else if (kind == "flatten_forms")
+        do_flatten_forms(ctx);
+    else if (kind == "delete_annotations")
+        do_delete_annotations(ctx);
     else if (kind == "nup")
         do_nup(ctx, false);
     else if (kind == "booklet")

@@ -199,6 +199,7 @@ export function AdminPage() {
       'max_active_jobs_per_user',
       'temporary_upload_ttl_hours',
       'temporary_output_ttl_hours',
+      'version_retention_count',
     ]) {
       if (settings[key] !== undefined) payload[key] = Number(settings[key]);
     }
@@ -617,6 +618,15 @@ export function AdminPage() {
                 value={Number(settings.max_active_jobs_per_user ?? 3)}
                 onChange={(event) =>
                   setSettings({ ...settings, max_active_jobs_per_user: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label={t('admin.versionRetention')}>
+              <Input
+                type="number"
+                value={Number(settings.version_retention_count ?? 50)}
+                onChange={(event) =>
+                  setSettings({ ...settings, version_retention_count: Number(event.target.value) })
                 }
               />
             </Field>

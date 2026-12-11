@@ -52,6 +52,12 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
             throw ApiError(400, "need_two",
                            "Comparison requires exactly two documents");
     }
+    else if (kind == "organize")
+    {
+        if (count < 1 || count > 20)
+            throw ApiError(400, "invalid_inputs",
+                           "Select between 1 and 20 organizer sources");
+    }
     else if (count != 1)
         throw ApiError(400, "one_input",
                        "Select exactly one document for this operation");
@@ -89,7 +95,8 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
              kind == "compare" || kind == "editor_export" ||
              kind == "fill_forms" || kind == "nup" || kind == "booklet" ||
              kind == "crop_pages" || kind == "extract_attachments" ||
-             kind == "organize") &&
+             kind == "organize" || kind == "flatten_forms" ||
+             kind == "delete_annotations") &&
             doc.mime != "application/pdf")
             throw ApiError(400, "not_pdf", "This operation requires a PDF");
     }
@@ -215,7 +222,12 @@ void register_job_routes(AppState &state)
                       signature_error(state, inputs);
               }
               if (kind == "organize")
-                  parse_page_plan(params["pages"], inputs[0].page_count);
+              {
+                  std::vector<int> counts;
+                  for (const auto &doc : inputs)
+                      counts.push_back(doc.page_count);
+                  parse_page_plan(params["pages"], counts);
+              }
               if (kind == "redact" &&
                   (!params.isMember("pages") ||
                    !params["pages"].isArray() ||
