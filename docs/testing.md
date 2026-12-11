@@ -43,10 +43,11 @@ catalog coverage, workflow templates/defaults and nested parameter helpers).
 python3 -m unittest discover -s tests/python -v
 ```
 
-Result: **10/10 passed** (text-diff totals/truncation, N-up, booklet, crop,
+Result: **14/14 passed** (text-diff totals/truncation, N-up, booklet, crop,
 attachment extraction, organizer multi-source ordering/duplicates/blanks/
-rotation/crop, form fill validation, Unicode appearance generation, flattening
-and invalid-plan rejection).
+rotation/crop, form fill validation, Unicode appearance generation, flattening,
+native annotation creation, DOCX reconstruction, table CSV/XLSX export, PDF/A
+conversion + veraPDF validation and invalid-plan rejection).
 
 ### End-to-end (production URL, synthetic data)
 
@@ -55,7 +56,7 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **14/14 passed** (shared authenticated storage state avoids repeated
+Result: **16/16 passed** (shared authenticated storage state avoids repeated
 login rate-limit pressure):
 
 1. public landing and tools pages render; console errors limited to blocked
@@ -77,7 +78,9 @@ login rate-limit pressure):
     job, verifies the five-page output and the viewer version lineage;
 13. Workflow Studio creates/saves a workflow, selects documents, runs it and
     verifies step results;
-14. batch UI processes independent documents and shows batch results.
+14. batch UI processes independent documents and shows batch results;
+15. command palette opens tools/sections;
+16. bookmark editor writes a validated outline.
 
 ### Manual functional matrix
 
@@ -134,7 +137,7 @@ npm run build
 npm run check:seo
 ```
 
-Result: **passed** for 36 sitemap URLs (32 tool pages), with unique titles and
+Result: **passed** for 41 sitemap URLs (37 tool pages), with unique titles and
 descriptions, correct canonical URLs, `index, follow` robots, parseable JSON-LD,
 no-script fallbacks, no private routes and a complete sitemap. The production
 domain was also checked with `curl`: `/tools/merge-pdf` returns the static page
@@ -142,10 +145,7 @@ directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
 `/login`, `/register` and API responses carry noindex directives, including
 after the `try_files` internal redirect to `/index.html`.
 
-CI run **48826363273** was green for backend, frontend and isolated PostgreSQL +
-Playwright E2E jobs. The frontend job also ran the enforcing production
-dependency audit and generated an npm SPDX SBOM artifact; the backend job ran
-Python syntax checks, helper tests and backup-script syntax validation.
+The 1.5 CI run is recorded in the implementation report after the release push.
 
 ### Sanitizers
 

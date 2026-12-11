@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DocForge API
-  version: 1.4.0
+  version: 1.5.0
   description: >
     Private document-processing API. Browser sessions use an HttpOnly cookie
     plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
@@ -643,7 +643,9 @@ paths:
                      redact, extract_images, remove_blank, compare,
                      editor_export, fill_forms, nup, booklet, crop_pages,
                      extract_attachments, organize, flatten_forms,
-                     delete_annotations]
+                     delete_annotations, pdf_to_docx, extract_tables,
+                     repair_pdf, linearize_pdf, pdfa, add_annotations,
+                     set_outline]
                 document_ids:
                   type: array
                   items: { type: string, format: uuid }

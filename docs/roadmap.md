@@ -1,6 +1,6 @@
 # Roadmap and known gaps
 
-## Implemented through 1.4
+## Implemented through 1.5
 
 - Private account system, invitations, TOTP, sessions, API tokens.
 - Document library, temporary processing, quotas, folders, tags, favorites.
@@ -24,7 +24,11 @@
 - Trash with restore, permanent deletion, retention cleanup and empty-trash.
 - Durable worker queue with attempt-scoped leases, heartbeats, cancellation,
   retries, source-job output cleanup, progress and ZIP bundles.
-- Public SEO pages for 32 tools with static metadata, canonical URLs, Open Graph,
+- Local PDF→DOCX reconstruction (text-first/best-effort/OCR), PDF table extraction
+  to CSV/XLSX, qpdf repair/linearization, PDF/A conversion with independent veraPDF
+  validation and report, native annotation creation, bookmark/outline editing and
+  a Ctrl/Cmd+K command palette.
+- Public SEO pages for 37 tools with static metadata, canonical URLs, Open Graph,
   JSON-LD, a generated sitemap and noindex protection for private routes.
 - Administration, audit log, security events, limits and feature flags.
 - EN/RO UI, light/dark/system themes, responsive layout.
@@ -33,41 +37,33 @@
 
 ## High-value next steps
 
-1. **Cryptographic signing and trust** — an isolated, user-controlled signing
-   path (for example pyHanko with a user-provided PKCS#12 key or hardware-backed
-   provider), certificate chain building, CRL/OCSP, EU trusted lists and clear
-   separation between integrity, trust and qualification. Never persist private
-   keys or label visual signatures as qualified.
-2. **PDF/A** — Ghostscript conversion is feasible, but independent conformance
-   validation (veraPDF or equivalent) is not installed on this host. Do not
-   advertise PDF/A compliance until conversion and independent validation are
-   both verified.
-3. **PDF to editable office / table export** — evaluate locally licensed
-   reconstruction libraries; text extraction is not layout-preserving DOCX and
-   must not be advertised as such.
-4. **Native annotation editing** — inspection and deletion of non-widget
-   annotations are implemented; creating/moving native annotations and editing
-   their properties remain deferred.
-5. **Immutable version snapshots** — history is a lineage with restorable copies,
-   not a cryptographically immutable archive. Tamper-proof claims require a
-   separate design.
-6. **Shared rate limiting** — PostgreSQL-backed limiter if the API is scaled
+1. **Cryptographic signing and trust** — isolated user-controlled signing with
+   PKCS#12/hardware-backed keys, certificate chain building, CRL/OCSP, EU trusted
+   lists and clear separation between integrity, trust and qualification. Never
+   persist private keys or label visual signatures as qualified.
+2. **Editor multi-selection and grouping** — multi-object selection, alignment,
+   distribution, grouping, locking, reusable stamps and cross-page object copy.
+   Existing overlay editing, drafts and autosave remain stable.
+3. **Bilingual public SEO** — natural Romanian route/content strategy with
+   reciprocal hreflang, localized metadata and sitemap entries. Do not duplicate
+   English pages mechanically.
+4. **Accessibility and performance gates** — axe-core checks, keyboard/screen-reader
+   review, Lighthouse lab budgets and public route/code splitting.
+5. **Production-like NGINX CI** — isolated vhost test for static routes, CSP,
+   cache headers, direct navigation and downloads, replacing sole reliance on
+   Vite Preview.
+6. **Advanced comparison reports** — visual difference regions and exportable
+   HTML/PDF reports; text/page summaries and overlay already work.
+7. **Immutable version snapshots** — current history is a lineage with restorable
+   copies, not a tamper-proof archive.
+8. **Shared rate limiting** — PostgreSQL-backed limiter if the API is scaled
    beyond one process.
-7. **Resend email** — configure a DocForge-specific key, verify sender domain,
-   enable email verification/reset without manual link sharing.
-8. **Advanced comparison** — page-level textual summary and visual overlay with
-   bounded rendering are implemented; exportable comparison reports and
-   pixel-region diff reports remain deferred.
-9. **ClamAV integration** — optional bounded malware scanning of uploads if the
-   instance serves untrusted public users.
-10. **Accessibility audit** — automated axe checks plus manual screen-reader and
-    keyboard testing for the editor, viewer and workflow designer.
-11. **Observability** — richer queue/storage metrics and alerting without a full
-    monitoring stack; backup status is already visible in administration.
-12. **Backup observability** — failure notifications and periodic isolated restore
-    drills; the daily scoped backup timer and status file are installed.
-13. **Production-like NGINX E2E** — the isolated CI suite still uses Vite Preview;
-    a controlled NGINX-based path would close the remaining gap.
+9. **Resend email** — configure a DocForge-specific key and verified sender domain.
+10. **ClamAV integration** — optional bounded malware scanning for untrusted
+    uploads.
+11. **Observability** — richer queue/storage metrics and backup failure
+    notifications without a separate monitoring stack.
+12. **PDF/X and advanced preflight** — only with independent validation evidence.
 
 ## Explicit non-goals / limitations
 

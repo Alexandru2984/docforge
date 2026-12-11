@@ -33,12 +33,15 @@ only for account messages, if configured.
 | Versions | Stable version groups, revision numbers/names/notes, operation attribution, restore-as-new-version, duplicate and comparison |
 | Public SEO | Static per-tool landing pages, canonical/Open Graph/JSON-LD metadata, generated sitemap and noindex for private routes |
 | Compression | Lossless optimization, balanced/high/custom presets, image downsampling, JPEG quality, per-file target size, combined target for multiple files |
-| Conversion | Images to PDF, PDF to images, PDF to text, office documents to PDF (LibreOffice headless), raster exports |
+| Conversion | Images to PDF, PDF to images, PDF to text, office documents to PDF, PDF to editable DOCX (text-first or best-effort layout), PDF table extraction to CSV/XLSX |
+| Archival & recovery | Ghostscript PDF/A-2b conversion with independent veraPDF validation and downloadable report, qpdf repair, linearization |
+| Bookmarks & preflight | Native outline inspection/editing, native annotation creation/deletion, technical metadata, forms, signatures and page geometry inspection |
 | OCR | OCRmyPDF/Tesseract, Romanian + English, searchable PDFs, deskew, auto-rotate, skip/redo/force modes |
 | Security tools | Metadata editing/removal, sanitization, AES-256 encryption/decryption, area redaction with verification, signature detection and modification warnings |
 | Forms & analysis | Hierarchical AcroForm inspection/filling with validation, embedded-font appearance generation, flattening, metadata/font inspection, native annotation inspection/removal, embedded image/attachment extraction, blank-page removal, visual/text comparison, document duplication |
 | Jobs | PostgreSQL-backed durable queue, attempt-scoped worker leases, heartbeats, progress, cancellation, retries after worker loss, source-job output attribution, timeouts, quotas, output ZIP bundles |
 | Administration | Users, invitations, jobs, limits, feature flags, storage/queue/email statistics, audit log, security events |
+| Workspace | Ctrl/Cmd+K command palette over tools, sections and authorized documents; bulk move/tag/download; responsive EN/RO interface |
 | Platform | REST API with OpenAPI, scoped API tokens, EN/RO interface, light/dark/system theme, responsive layout, accessibility-oriented components |
 
 ### Screenshots

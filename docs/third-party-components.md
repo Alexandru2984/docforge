@@ -85,3 +85,11 @@ DocForge form appearance generation embeds the system DejaVu Sans font
 streams so Romanian diacritics and supported Unicode text remain visible. DejaVu
 fonts are distributed under the Bitstream Vera/DejaVu license; the font is not
 copied into this repository.
+
+## Validation
+
+- veraPDF 1.30.4 (GPL-3.0 / MPL-2.0) is installed project-scoped at
+  `/opt/docforge/verapdf` and invoked on demand for PDF/A validation. It is not a
+  permanent service. The worker runs it with a bounded Java heap/class space.
+- LibreOffice Writer/Calc (MPL-2.0/LGPL) is used locally for DOCX reconstruction
+  and conversion; no external office service is involved.

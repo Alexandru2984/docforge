@@ -231,6 +231,7 @@ export function JobDetailPage() {
       : null;
   const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
   const batchItems = Array.isArray(result.items) ? result.items : [];
+  const tableSummary = Array.isArray(result.summary) ? result.summary : [];
 
   const cancel = async () => {
     setBusy(true);
@@ -390,6 +391,78 @@ export function JobDetailPage() {
             ))}
           </ul>
         </Card>
+      )}
+
+      {tableSummary.length > 0 && (
+        <Card className="p-4">
+          <h2 className="font-serif text-lg font-semibold">{t('jobs.tablesDetected')}</h2>
+          <div className="mt-3 space-y-3">
+            {tableSummary.map((table) => (
+              <div key={table.index} className="rounded-lg border border-line p-3">
+                <p className="text-xs text-muted">
+                  {t('jobs.tableSummary', {
+                    index: table.index,
+                    page: table.page,
+                    rows: table.rows,
+                    columns: table.columns,
+                  })}
+                </p>
+                <div className="mt-2 overflow-x-auto">
+                  <table className="text-xs">
+                    <tbody>
+                      {table.preview.slice(0, 5).map((row, rowIndex) => (
+                        <tr key={rowIndex} className="border-b border-line/60">
+                          {row.map((cell, cellIndex) => (
+                            <td key={cellIndex} className="px-2 py-1">
+                              {cell || '—'}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {result.repaired && (
+        <Alert tone={result.source_errors ? 'warning' : 'success'}>
+          {result.source_errors ? t('jobs.repairedPartial') : t('jobs.repaired')}
+        </Alert>
+      )}
+      {result.linearized && <Alert tone="info">{t('jobs.linearized')}</Alert>}
+      {result.conversion === 'succeeded' && (
+        <Alert
+          tone={
+            result.validation === 'passed'
+              ? 'success'
+              : result.validation === 'failed'
+                ? 'danger'
+                : 'info'
+          }
+          title={
+            result.validation === 'passed'
+              ? t('tool.pdfaValidationPassed')
+              : result.validation === 'failed'
+                ? t('tool.pdfaValidationFailed')
+                : t('tool.pdfaValidationUnavailable')
+          }
+        >
+          <p className="text-xs">
+            {result.profile}
+            {result.validator ? ` · ${result.validator}` : ''}
+          </p>
+          {result.failures && result.failures.length > 0 && (
+            <ul className="mt-2 list-disc pl-4 text-xs">
+              {result.failures.slice(0, 10).map((failure) => (
+                <li key={failure}>{failure}</li>
+              ))}
+            </ul>
+          )}
+        </Alert>
       )}
 
       {compression && (

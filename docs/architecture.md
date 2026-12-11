@@ -122,6 +122,18 @@ operation independently per selected document. It bounds inputs to ten and
 continues after a per-document failure, returning partial-success details and
 registering only successful outputs.
 
+### Conversion, archival and outline tools
+
+`pdf_to_docx.py` uses LibreOffice to reconstruct editable DOCX. Text-first mode
+builds clean HTML paragraphs with page breaks before conversion; layout mode uses
+LibreOffice's PDF import and is explicitly best-effort. `tables.py` detects
+aligned text columns with `pdftotext -layout` and writes CSV or a minimal OOXML
+workbook with one sheet per table; values are inline strings and formula-like
+values are prefixed. `pdfa.py` converts with Ghostscript and validates with the
+project-scoped veraPDF CLI, reporting conversion and validation separately.
+`annotations.py` creates/deletes native annotations and `outline.py` replaces the
+bookmark tree with validated page destinations.
+
 ### Form processing
 
 `secure.py` resolves hierarchical AcroForm fields, validates read-only, required,

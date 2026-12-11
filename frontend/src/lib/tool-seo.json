@@ -702,5 +702,115 @@
         "answer": "Widget annotations are flattened. Other annotations are preserved where the PDF library supports them; inspect the result before sharing."
       }
     ]
+  },
+  "pdf-to-word": {
+    "kind": "pdf_to_docx",
+    "slug": "pdf-to-word",
+    "title": "Convert PDF to editable Word",
+    "description": "Reconstruct an editable DOCX locally with text-first or best-effort layout modes.",
+    "intro": "Turn a PDF into an editable Word document without sending it to an external conversion service. Text-first mode creates clean paragraphs and page breaks; layout mode uses a local LibreOffice import for a best-effort visual reconstruction. Neither mode promises Adobe Acrobat-equivalent fidelity.",
+    "benefits": [
+      "Local conversion with no external document API.",
+      "Text-first mode preserves editable paragraphs and page breaks.",
+      "Layout mode is available with an explicit fidelity warning."
+    ],
+    "faq": [
+      {
+        "question": "Does the result preserve the exact layout?",
+        "answer": "Not guaranteed. Text-first mode deliberately favors clean editable text. Layout mode is best-effort and may duplicate text frames or lose blank pages."
+      },
+      {
+        "question": "Are scanned PDFs supported?",
+        "answer": "Use OCR-assisted mode. The page is OCRed locally first, then reconstructed as editable text; recognition quality depends on the scan."
+      }
+    ]
+  },
+  "extract-pdf-tables": {
+    "kind": "extract_tables",
+    "slug": "extract-pdf-tables",
+    "title": "Extract tables from PDF",
+    "description": "Detect text-based tables in PDF pages and export CSV files or an XLSX workbook.",
+    "intro": "Recover tabular data from text-based PDFs into CSV or XLSX. The extraction is conservative and works best with aligned columns; scanned pages require OCR first. Generated spreadsheet values are written as data, never executable formulas.",
+    "benefits": [
+      "CSV export for one or multiple detected tables.",
+      "XLSX workbook with a separate worksheet per table.",
+      "Selected pages, minimum row/column filters and a preview in the job result."
+    ],
+    "faq": [
+      {
+        "question": "Are scanned tables supported?",
+        "answer": "Run OCR first so the pages gain a text layer. Complex or borderless layouts may still be misdetected."
+      },
+      {
+        "question": "Are formulas preserved?",
+        "answer": "No. Document-derived values are written as text/data and formula-like values are prefixed so spreadsheets do not execute them."
+      }
+    ]
+  },
+  "repair-pdf": {
+    "kind": "repair_pdf",
+    "slug": "repair-pdf",
+    "title": "Repair a damaged PDF",
+    "description": "Attempt structural repair of a PDF with qpdf and validate the recovered document.",
+    "intro": "Try to recover a structurally damaged PDF without overwriting the original. Repair is best-effort: some files are partially recoverable and some are unrecoverable. The output is validated with qpdf before it is offered.",
+    "benefits": [
+      "Non-destructive: the original file is never modified.",
+      "Structural validation of the recovered output.",
+      "Clear success or failure instead of silently returning a corrupt file."
+    ],
+    "faq": [
+      {
+        "question": "Can every damaged PDF be repaired?",
+        "answer": "No. qpdf can recover many structural problems, but severe or encrypted damage may be unrecoverable. A successful repair is not a guarantee of semantic completeness."
+      },
+      {
+        "question": "Does repair preserve signatures?",
+        "answer": "Any structural rewrite can invalidate existing signatures; DocForge warns before processing signed files."
+      }
+    ]
+  },
+  "linearize-pdf": {
+    "kind": "linearize_pdf",
+    "slug": "linearize-pdf",
+    "title": "Linearize a PDF",
+    "description": "Create a linearized PDF for faster progressive viewing without claiming a smaller file.",
+    "intro": "Linearization reorganizes a PDF so a reader can display the first page before the entire file is downloaded. It can improve perceptions of speed on slow connections but does not necessarily reduce size or change visible content.",
+    "benefits": [
+      "Progressive viewing for large PDFs.",
+      "Validated output and preserved original.",
+      "No unnecessary rasterization."
+    ],
+    "faq": [
+      {
+        "question": "Will the file become smaller?",
+        "answer": "Not necessarily. Linearization changes object ordering; use compression for size reduction."
+      },
+      {
+        "question": "Is the content changed?",
+        "answer": "Visible page content is preserved. Existing signatures may be invalidated by the rewrite."
+      }
+    ]
+  },
+  "pdfa-conversion": {
+    "kind": "pdfa",
+    "slug": "pdfa-conversion",
+    "title": "Convert PDF to PDF/A",
+    "description": "Create a PDF/A-2b archival copy locally and validate it independently with veraPDF.",
+    "intro": "Produce an archival PDF/A-2b copy with Ghostscript, then validate the result independently with veraPDF. Conversion and validation are separate results: if the validator is unavailable, DocForge does not claim PDF/A conformance. The original document is preserved.",
+    "benefits": [
+      "Local Ghostscript conversion with a supported PDF/A-2b profile.",
+      "Separate independent veraPDF validation result and downloadable report.",
+      "Original document remains unchanged."
+    ],
+    "faq": [
+      {
+        "question": "Is the output guaranteed to be PDF/A compliant?",
+        "answer": "Only when independent veraPDF validation passes. The download page shows conversion and validation as separate states, and the validation report identifies failures."
+      },
+      {
+        "question": "Does conversion preserve signatures?",
+        "answer": "No. Rewriting the PDF invalidates existing signatures; DocForge asks for confirmation before processing signed documents."
+      }
+    ]
   }
 }

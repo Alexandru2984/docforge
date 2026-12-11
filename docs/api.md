@@ -107,6 +107,12 @@ written to job params or logs.
 | `editor_export` | `overlay.pages`, `name` |
 | `fill_forms` | `values` object, keyed by the full hierarchical field name |
 | `flatten_forms` | none; renders appearances and removes form widgets |
+| `pdf_to_docx` | `mode` (`text`/`layout`/`ocr`), `pages` |
+| `extract_tables` | `pages`, `format` (`csv`/`xlsx`), `min_rows`, `min_columns` |
+| `repair_pdf`, `linearize_pdf` | none |
+| `pdfa` | `profile` (`2b`/`1b`/`3b`); result separates conversion and independent validation |
+| `add_annotations` | `items[] {page,type,rect,color,opacity,contents,border_width}` |
+| `set_outline` | `outline[] {title,page,children[]}` |
 | `delete_annotations` | `items[] {page, index}` for non-widget native annotations |
 | `workflow` | internal job kind created by `/workflows/{id}/run` |
 | `batch` | internal job kind created by `/batch` |

@@ -40,16 +40,24 @@ export interface FormField {
   default?: string;
 }
 
+export interface OutlineNode {
+  title: string;
+  page: number | null;
+  children: OutlineNode[];
+}
+
 export interface DocumentAnalysis {
   type?: 'pdf' | 'image' | 'office' | 'text';
   encrypted?: boolean;
   page_count?: number;
+  pages?: Array<{ width: number; height: number; rotation: number }>;
   width?: number;
   height?: number;
   metadata?: Record<string, string>;
   signatures?: SignatureInfo[];
   signature_verification?: string | Array<{ text: string }>;
   form_fields?: FormField[];
+  outline?: OutlineNode[];
   annotations?: Array<{
     page: number;
     index: number;
@@ -212,6 +220,24 @@ export interface JobResult {
   succeeded?: number;
   failed?: number;
   partial?: boolean;
+  mode?: string;
+  repaired?: boolean;
+  source_errors?: boolean;
+  linearized?: boolean;
+  conversion?: string;
+  validation?: 'passed' | 'failed' | 'unavailable';
+  profile?: string;
+  validated_profile?: string;
+  validator?: string;
+  failures?: string[];
+  output_names?: string[];
+  summary?: Array<{
+    index: number;
+    page: number;
+    rows: number;
+    columns: number;
+    preview: string[][];
+  }>;
   items?: Array<{
     document_id: string;
     name: string;

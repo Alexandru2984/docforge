@@ -40,6 +40,9 @@ export const workflowKinds = [
   'reorder_pages',
   'fill_forms',
   'flatten_forms',
+  'repair_pdf',
+  'linearize_pdf',
+  'pdfa',
   'organize',
   'office_to_pdf',
   'merge',
@@ -79,6 +82,8 @@ export function defaultParams(kind: string): Record<string, unknown> {
       return { values: {} };
     case 'organize':
       return { pages: [] };
+    case 'pdfa':
+      return { profile: '2b' };
     case 'images_to_pdf':
       return { page_size: 'a4', margin_mm: 0 };
     default:
@@ -254,6 +259,19 @@ export function workflowFields(kind: string): WorkflowField[] {
           labelKey: 'workflow.organizePlan',
           type: 'json',
           hintKey: 'workflow.organizeHint',
+        },
+      ];
+    case 'pdfa':
+      return [
+        {
+          key: 'profile',
+          labelKey: 'tool.pdfaProfile',
+          type: 'select',
+          options: [
+            { value: '2b', labelKey: 'workflows.pdfa2b' },
+            { value: '1b', labelKey: 'workflows.pdfa1b' },
+            { value: '3b', labelKey: 'workflows.pdfa3b' },
+          ],
         },
       ];
     default:

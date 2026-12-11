@@ -98,8 +98,10 @@ RunResult run_process(const std::vector<std::string> &argv,
         ::dup2(in_pipe[0], STDIN_FILENO);
         ::close(in_pipe[0]);
         ::umask(077);
-        set_limit(RLIMIT_AS, 2ULL * 1024 * 1024 * 1024,
-                  2ULL * 1024 * 1024 * 1024);
+        // Java-based validators reserve a large virtual address space; the
+        // worker cgroup still bounds physical memory.
+        set_limit(RLIMIT_AS, 3ULL * 1024 * 1024 * 1024,
+                  3ULL * 1024 * 1024 * 1024);
         set_limit(RLIMIT_CPU,
                   static_cast<rlim_t>(options.timeout_seconds + 10),
                   static_cast<rlim_t>(options.timeout_seconds + 20));

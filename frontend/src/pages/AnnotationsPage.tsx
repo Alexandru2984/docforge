@@ -13,8 +13,13 @@ import {
   ButtonLink,
   Card,
   Checkbox,
+  Dialog,
   EmptyState,
+  Field,
+  Input,
+  Select,
   Spinner,
+  Textarea,
 } from '@/components/ui';
 
 export function AnnotationsPage() {
@@ -27,6 +32,15 @@ export function AnnotationsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [kind, setKind] = useState('highlight');
+  const [page, setPage] = useState(1);
+  const [rect, setRect] = useState({ x: 10, y: 10, w: 50, h: 5 });
+  const [contents, setContents] = useState('');
+  const [color, setColor] = useState('#facc15');
+  const [borderWidth, setBorderWidth] = useState(2);
+  const [opacity, setOpacity] = useState(100);
+  const [confirm, setConfirm] = useState(false);
   usePageMeta({ title: 'Annotations — DocForge', noindex: true });
 
   useEffect(() => {
@@ -46,6 +60,46 @@ export function AnnotationsPage() {
   );
   const widgets = annotations.length - editable.length;
   const key = (item: { page: number; index: number }) => `${item.page}:${item.index}`;
+
+  const add = async () => {
+    if (!doc) return;
+    const pageInfo = doc.analysis.pages?.[page - 1];
+    const width = pageInfo?.width ?? 595;
+    const height = pageInfo?.height ?? 842;
+    const x0 = (rect.x / 100) * width;
+    const y0 = (1 - (rect.y + rect.h) / 100) * height;
+    const x1 = ((rect.x + rect.w) / 100) * width;
+    const y1 = (1 - rect.y / 100) * height;
+    setBusy(true);
+    try {
+      const response = await api<{ job: Job }>('/jobs', {
+        method: 'POST',
+        json: {
+          kind: 'add_annotations',
+          document_ids: [doc.id],
+          params: {
+            items: [
+              {
+                page,
+                type: kind,
+                rect: [x0, y0, x1, y1],
+                color,
+                opacity: opacity / 100,
+                contents,
+                border_width: borderWidth,
+              },
+            ],
+          },
+          confirm_signatures: confirm,
+        },
+      });
+      navigate(`/app/jobs/${response.job.id}`);
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const remove = async () => {
     if (!doc || selected.size === 0) return;
@@ -101,7 +155,11 @@ export function AnnotationsPage() {
             {t('annotations.subtitle', { name: doc.name })}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setAddOpen(true)}>
+            <Highlighter className="size-4" />
+            {t('annotations.add')}
+          </Button>
           <ButtonLink to={`/app/documents/${doc.id}`} variant="outline">
             {t('common.cancel')}
           </ButtonLink>
@@ -179,6 +237,104 @@ export function AnnotationsPage() {
           </div>
         </Card>
       )}
+
+      <Dialog
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        title={t('annotations.addTitle')}
+        description={t('annotations.addHint')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAddOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button onClick={() => void add()} disabled={busy}>
+              {t('annotations.add')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('annotations.type')}>
+              <Select value={kind} onChange={(event) => setKind(event.target.value)}>
+                {['highlight', 'underline', 'strikeout', 'text', 'freetext', 'square', 'line', 'ink', 'stamp'].map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label={t('annotations.pageLabel')}>
+              <Input
+                type="number"
+                min={1}
+                max={doc.page_count}
+                value={page}
+                onChange={(event) => setPage(Number(event.target.value))}
+              />
+            </Field>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {(['x', 'y', 'w', 'h'] as const).map((key) => (
+              <Field key={key} label={`${key.toUpperCase()} %`}>
+                <Input
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={rect[key]}
+                  onChange={(event) =>
+                    setRect((current) => ({
+                      ...current,
+                      [key]: Number(event.target.value),
+                    }))
+                  }
+                />
+              </Field>
+            ))}
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label={t('annotations.color')}>
+              <Input type="color" value={color} onChange={(event) => setColor(event.target.value)} />
+            </Field>
+            <Field label={t('annotations.opacity')}>
+              <Input
+                type="number"
+                min={5}
+                max={100}
+                value={opacity}
+                onChange={(event) => setOpacity(Number(event.target.value))}
+              />
+            </Field>
+          </div>
+          {(kind === 'square' || kind === 'line') && (
+            <Field label={t('annotations.borderWidth')}>
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                value={borderWidth}
+                onChange={(event) => setBorderWidth(Number(event.target.value))}
+              />
+            </Field>
+          )}
+          <Field label={t('annotations.contents')}>
+            <Textarea
+              rows={3}
+              value={contents}
+              maxLength={4000}
+              onChange={(event) => setContents(event.target.value)}
+            />
+          </Field>
+          {(doc.analysis.signatures?.length ?? 0) > 0 && (
+            <Checkbox
+              checked={confirm}
+              onChange={setConfirm}
+              label={t('annotations.confirmSignature')}
+            />
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

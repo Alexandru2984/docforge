@@ -92,6 +92,53 @@ class FormHelperTests(unittest.TestCase):
                     for annot in page.obj.get("/Annots", []):
                         self.assertNotEqual(str(annot.get("/Subtype")), "/Widget")
 
+    def test_native_annotation_add_and_delete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.pdf")
+            annotated = os.path.join(directory, "annotated.pdf")
+            cleaned = os.path.join(directory, "cleaned.pdf")
+            self._form(source)
+            result = run_helper(
+                "annotations.py",
+                {
+                    "input": source,
+                    "output": annotated,
+                    "items": [
+                        {
+                            "page": 1,
+                            "type": "highlight",
+                            "rect": [40, 240, 300, 260],
+                            "color": "#facc15",
+                            "contents": "Approved",
+                        },
+                        {
+                            "page": 1,
+                            "type": "freetext",
+                            "rect": [40, 150, 300, 220],
+                            "contents": "Notă Ștefan",
+                        },
+                    ],
+                },
+                ["add"],
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result = subprocess.run(
+                [sys.executable, os.path.join(TOOLS, "pdfinspect.py"), annotated],
+                text=True, capture_output=True, timeout=120,
+            )
+            data = json.loads(result.stdout)
+            added = [item for item in data["annotations"] if not item["widget"]]
+            self.assertGreaterEqual(len(added), 2)
+            result = run_helper(
+                "annotations.py",
+                {
+                    "input": annotated,
+                    "output": cleaned,
+                    "items": [{"page": 1, "index": added[0]["index"]}],
+                },
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_invalid_choice_and_unknown_field_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "form.pdf")

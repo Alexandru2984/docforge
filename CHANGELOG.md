@@ -4,6 +4,47 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.5.0 — 2026-12-11
+
+### Added
+
+- Local PDF-to-DOCX conversion with text-first, best-effort layout and
+  OCR-assisted modes; DOCX structure and text are validated independently.
+- PDF table extraction from text-based pages with CSV/ZIP and XLSX multi-sheet
+  export, minimum row/column filters and previews.
+- Ghostscript PDF/A-1b/2b/3b conversion with independent veraPDF validation,
+  separate conversion/validation states and downloadable validation reports.
+- qpdf structural repair and linearization tools.
+- Native annotation creation for highlights, underlines, strikeouts, notes,
+  free text, ink, rectangles, lines and stamps, with property controls.
+- Native bookmark/outline editor with nested hierarchy, page destinations,
+  reordering and validation.
+- Ctrl/Cmd+K command palette for tools, sections and authorized documents.
+- Library bulk move, tag and ZIP download.
+- OCR selected-page support and optional sidecar text export.
+- Comparison jobs produce a downloadable JSON report; page summaries remain.
+- CI installs veraPDF, validates PDF/A outputs, runs LibreOffice conversion tests,
+  and generates an npm SPDX SBOM.
+
+### Changed
+
+- Worker subprocess virtual-address limit raised to 3 GiB so the bounded Java
+  validator can run; the systemd cgroup still bounds physical memory.
+- PDF/A and conversion tools are exposed with explicit fidelity/validation
+  warnings rather than compliance claims.
+- Version metadata reports 1.5.0.
+
+### Known limitations
+
+- Layout-preserving PDF→DOCX is best-effort; text-first mode intentionally does
+  not reconstruct images or exact positioning.
+- Table detection is conservative and requires a text layer for scanned pages.
+- Native annotation creation uses numeric page-coordinate controls rather than
+  drag-and-drop; unsupported annotation types remain untouched.
+- Bilingual Romanian public SEO routes, full editor multi-selection/grouping,
+  Lighthouse/axe CI gates and production-like NGINX E2E remain deferred.
+- Resend remains unconfigured without a DocForge-specific credential.
+
 ## 1.4.0 — 2026-12-11
 
 ### Added

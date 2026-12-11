@@ -96,7 +96,10 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
              kind == "fill_forms" || kind == "nup" || kind == "booklet" ||
              kind == "crop_pages" || kind == "extract_attachments" ||
              kind == "organize" || kind == "flatten_forms" ||
-             kind == "delete_annotations") &&
+             kind == "delete_annotations" || kind == "pdf_to_docx" ||
+             kind == "extract_tables" || kind == "repair_pdf" ||
+             kind == "linearize_pdf" || kind == "pdfa" ||
+             kind == "add_annotations" || kind == "set_outline") &&
             doc.mime != "application/pdf")
             throw ApiError(400, "not_pdf", "This operation requires a PDF");
     }

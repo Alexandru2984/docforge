@@ -200,6 +200,21 @@ report.
 - Native annotation deletion only accepts non-widget annotations and is
   confirmed through the normal signed-document warning path.
 
+## Conversion and validation subprocesses
+
+- PDF→DOCX, table extraction, PDF/A and outline/annotation rewriting run in the
+  isolated worker with fixed argv, timeouts, output validation and temporary
+  directories. LibreOffice and Ghostscript never receive shell input.
+- veraPDF is a project-scoped Java CLI invoked with a bounded heap; the worker
+  subprocess virtual-address limit is 3 GiB while the systemd cgroup continues to
+  bound physical memory.
+- Table exports write document-derived values as inline strings and prefix
+  formula-like values so spreadsheet cells are not executed as formulas.
+- Native annotation creation validates page bounds, types, colours, opacity and
+  text lengths. Bookmark destinations are validated against the page count.
+- The command palette only queries the authenticated user's documents through the
+  existing API; it does not introduce a separate search index or cross-user reads.
+
 ## Backup confidentiality
 
 - Local backups remain 0700 and include secret-bearing configuration. Offsite

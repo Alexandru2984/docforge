@@ -1024,6 +1024,89 @@ export function ToolRunnerPage() {
                   </Field>
                 </>
               )}
+              {tool.kind === 'pdfa' && (
+                <>
+                  <Field label={t('tool.pdfaProfile')}>
+                    <Select
+                      value={String(options.profile ?? '2b')}
+                      onChange={(event) => setOptions({ ...options, profile: event.target.value })}
+                    >
+                      <option value="2b">PDF/A-2b</option>
+                      <option value="1b">PDF/A-1b</option>
+                      <option value="3b">PDF/A-3b</option>
+                    </Select>
+                  </Field>
+                  <Alert tone="info">{t('tool.pdfaHint')}</Alert>
+                </>
+              )}
+              {tool.kind === 'pdf_to_docx' && (
+                <>
+                  <Field label={t('tool.docxMode')} hint={t('tool.docxTextHint')}>
+                    <Select
+                      value={String(options.mode ?? 'text')}
+                      onChange={(event) => setOptions({ ...options, mode: event.target.value })}
+                    >
+                      <option value="text">{t('tool.docxTextMode')}</option>
+                      <option value="layout">{t('tool.docxLayoutMode')}</option>
+                      <option value="ocr">{t('tool.docxOcrMode')}</option>
+                    </Select>
+                  </Field>
+                  <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>
+                    <Input
+                      value={String(options.pages ?? '')}
+                      placeholder="1-z"
+                      onChange={(event) => setOptions({ ...options, pages: event.target.value })}
+                    />
+                  </Field>
+                  {String(options.mode ?? 'text') === 'layout' && (
+                    <Alert tone="warning">{t('tool.docxLayoutHint')}</Alert>
+                  )}
+                </>
+              )}
+              {tool.kind === 'extract_tables' && (
+                <>
+                  <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>
+                    <Input
+                      value={String(options.pages ?? '1-z')}
+                      onChange={(event) => setOptions({ ...options, pages: event.target.value })}
+                    />
+                  </Field>
+                  <Field label={t('tool.tableFormat')}>
+                    <Select
+                      value={String(options.format ?? 'csv')}
+                      onChange={(event) => setOptions({ ...options, format: event.target.value })}
+                    >
+                      <option value="csv">{t('tool.tableCsv')}</option>
+                      <option value="xlsx">{t('tool.tableXlsx')}</option>
+                    </Select>
+                  </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t('tool.tableMinRows')}>
+                      <Input
+                        type="number"
+                        min={2}
+                        max={50}
+                        value={Number(options.min_rows ?? 2)}
+                        onChange={(event) =>
+                          setOptions({ ...options, min_rows: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                    <Field label={t('tool.tableMinColumns')}>
+                      <Input
+                        type="number"
+                        min={2}
+                        max={30}
+                        value={Number(options.min_columns ?? 2)}
+                        onChange={(event) =>
+                          setOptions({ ...options, min_columns: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                  </div>
+                  <Alert tone="info">{t('tool.tableHint')}</Alert>
+                </>
+              )}
               {tool.kind === 'pdf_to_images' && (
                 <>
                   <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>

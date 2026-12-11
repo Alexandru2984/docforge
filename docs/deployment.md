@@ -270,6 +270,8 @@ Created outside the repository:
 - systemd units `docforge-api.service`, `docforge-worker.service`,
   `docforge-backup.service` and `docforge-backup.timer`
 - optional `/etc/docforge/backup.env` for encrypted rclone offsite backup
+- project-scoped veraPDF CLI at `/opt/docforge/verapdf` for PDF/A validation
+- LibreOffice Writer/Calc for local DOCX reconstruction
 - NGINX vhost, security snippet and rate-limit zone
 - Let's Encrypt certificate for `docforge.micutu.com`
 - AppArmor local qpdf/gs rules

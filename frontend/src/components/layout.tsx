@@ -26,6 +26,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
+  Search,
   Sun,
   Upload,
   Users,
@@ -37,6 +38,7 @@ import { useI18n } from '@/lib/i18n';
 import { useTheme, type Theme } from '@/lib/theme';
 import { cn, formatBytes, initials } from '@/lib/utils';
 import { Badge, Button, ButtonLink, Menu as PopMenu, MenuItem } from '@/components/ui';
+import { CommandPalette } from '@/components/command-palette';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
@@ -312,10 +314,22 @@ export function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [drawer, setDrawer] = useState(false);
+  const [commandOpen, setCommandOpen] = useState(false);
 
   useEffect(() => {
     setDrawer(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((value) => !value);
+      }
+    };
+    window.addEventListener('keydown', listener);
+    return () => window.removeEventListener('keydown', listener);
+  }, []);
 
   if (!user) return null;
   const quota = user.storage_quota_bytes || 1;
@@ -434,6 +448,7 @@ export function AppShell() {
           </aside>
         </div>
       )}
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line/80 bg-canvas/90 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2">
@@ -455,6 +470,17 @@ export function AppShell() {
             </Link>
           </div>
           <div className="flex items-center gap-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="hidden gap-2 text-muted sm:flex"
+              onClick={() => setCommandOpen(true)}
+              aria-label={t('palette.open')}
+            >
+              <Search className="size-4" />
+              <span className="hidden text-xs md:inline">{t('palette.title')}</span>
+              <span className="rounded border border-line px-1 py-0.5 text-[9px]">Ctrl K</span>
+            </Button>
             <LanguageToggle />
             <ThemeMenu />
             <PopMenu

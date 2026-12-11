@@ -1521,6 +1521,15 @@ void do_compare(ProcessorContext &ctx)
         std::any_of(right_pages_text.begin(), right_pages_text.end(),
                     [](const std::string &page) { return !trim(page).empty(); });
     result["page_summary"] = page_summary;
+    Json::Value report = result;
+    report["report_version"] = 1;
+    report["generated_at"] = now_iso8601();
+    auto report_path = ctx.work_path("comparison-report.json");
+    {
+        std::ofstream out(report_path, std::ios::binary | std::ios::trunc);
+        out << json_dump(report);
+    }
+    ctx.add_output(report_path, "comparison-report.json", "application/json");
     ctx.result = result;
 }
 
@@ -1628,6 +1637,191 @@ void do_delete_annotations(ProcessorContext &ctx)
     ctx.add_output(payload["output"].asString(),
                    stem_of(doc.name) + "-annotations-removed.pdf",
                    "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_pdf_to_docx(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("converted.docx");
+    payload["mode"] = json_str(ctx.params, "mode", "text");
+    payload["pages"] = json_str(ctx.params, "pages", "");
+    auto output = run_helper(ctx, "pdf_to_docx.py", payload, 900);
+    ctx.add_output(payload["output"].asString(), stem_of(doc.name) + ".docx",
+                   "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_extract_tables(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    auto format = lower(json_str(ctx.params, "format", "csv"));
+    if (format != "csv" && format != "xlsx")
+        throw ApiError(400, "invalid_format", "Format must be csv or xlsx");
+    auto output_dir = ctx.work_path("tables");
+    fs::create_directories(output_dir);
+    ::chmod(output_dir.c_str(), 0700);
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output_dir"] = output_dir;
+    payload["pages"] = json_str(ctx.params, "pages", "1-z");
+    payload["format"] = format;
+    payload["min_rows"] = static_cast<int>(json_int(ctx.params, "min_rows", 2));
+    payload["min_columns"] =
+        static_cast<int>(json_int(ctx.params, "min_columns", 2));
+    auto output = run_helper(ctx, "tables.py", payload, 300);
+    Json::Value parsed = json_parse(output);
+    auto mime = format == "xlsx"
+                    ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    : "text/csv";
+    Json::Value names(Json::arrayValue);
+    if (parsed.isMember("files") && parsed["files"].isArray())
+    {
+        for (const auto &file : parsed["files"])
+        {
+            auto path = file.asString();
+            auto name = fs::path(path).filename().string();
+            ctx.add_output(path, name, mime);
+            names.append(name);
+        }
+    }
+    if (names.empty())
+        throw ApiError(422, "table_extraction_failed",
+                       "No table files were produced");
+    parsed.removeMember("files");
+    parsed["output_names"] = names;
+    ctx.result = parsed;
+}
+
+void do_repair(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    auto out = ctx.work_path("repaired.pdf");
+    auto result = run_tool(ctx, {"qpdf", ctx.input_path(0), out}, 300, {}, true);
+    std::error_code ec;
+    if (!fs::exists(out, ec) || fs::file_size(out, ec) == 0)
+        throw ApiError(422, "repair_failed", "The PDF could not be repaired");
+    validate_pdf_output(ctx, out);
+    ctx.add_output(out, stem_of(doc.name) + "-repaired.pdf", "application/pdf");
+    ctx.result["repaired"] = true;
+    ctx.result["source_errors"] = result.exit_code >= 2;
+    ctx.result["page_count"] = pdf_page_count(ctx, out);
+}
+
+void do_linearize(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    auto out = ctx.work_path("linearized.pdf");
+    run_tool(ctx, {"qpdf", "--linearize", ctx.input_path(0), out}, 300);
+    validate_pdf_output(ctx, out);
+    ctx.add_output(out, stem_of(doc.name) + "-linearized.pdf",
+                   "application/pdf");
+    ctx.result["linearized"] = true;
+    ctx.result["page_count"] = pdf_page_count(ctx, out);
+}
+
+void do_pdfa(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    auto profile = lower(json_str(ctx.params, "profile", "2b"));
+    if (profile != "2b" && profile != "1b" && profile != "3b")
+        throw ApiError(400, "invalid_profile", "Unsupported PDF/A profile");
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("pdfa.pdf");
+    payload["report"] = ctx.work_path("pdfa-validation.txt");
+    payload["profile"] = profile;
+    auto output = run_helper(ctx, "pdfa.py", payload, 600);
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-pdfa-" + profile + ".pdf",
+                   "application/pdf");
+    if (fs::exists(payload["report"].asString()) &&
+        fs::file_size(payload["report"].asString()) > 0)
+        ctx.add_output(payload["report"].asString(),
+                       stem_of(doc.name) + "-pdfa-validation.txt",
+                       "text/plain");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_add_annotations(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    const auto &items = ctx.params["items"];
+    if (!items.isArray() || items.empty() || items.size() > 200)
+        throw ApiError(400, "invalid_annotations",
+                       "Provide between 1 and 200 annotations");
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("annotated.pdf");
+    payload["items"] = items;
+    auto output = run_helper(ctx, "annotations.py", payload, 180, {"add"});
+    validate_pdf_output(ctx, payload["output"].asString());
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-annotated.pdf", "application/pdf");
+    try
+    {
+        ctx.result = json_parse(output);
+    }
+    catch (...)
+    {
+    }
+}
+
+void do_set_outline(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    const auto &outline = ctx.params["outline"];
+    if (!outline.isArray() || outline.empty() || outline.size() > 500)
+        throw ApiError(400, "invalid_outline", "Provide a non-empty outline");
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("outline.pdf");
+    payload["outline"] = outline;
+    auto output = run_helper(ctx, "outline.py", payload, 180);
+    validate_pdf_output(ctx, payload["output"].asString());
+    ctx.add_output(payload["output"].asString(),
+                   stem_of(doc.name) + "-bookmarks.pdf", "application/pdf");
     try
     {
         ctx.result = json_parse(output);
@@ -2171,6 +2365,20 @@ void process_job(ProcessorContext &ctx)
         do_flatten_forms(ctx);
     else if (kind == "delete_annotations")
         do_delete_annotations(ctx);
+    else if (kind == "pdf_to_docx")
+        do_pdf_to_docx(ctx);
+    else if (kind == "extract_tables")
+        do_extract_tables(ctx);
+    else if (kind == "repair_pdf")
+        do_repair(ctx);
+    else if (kind == "linearize_pdf")
+        do_linearize(ctx);
+    else if (kind == "pdfa")
+        do_pdfa(ctx);
+    else if (kind == "add_annotations")
+        do_add_annotations(ctx);
+    else if (kind == "set_outline")
+        do_set_outline(ctx);
     else if (kind == "nup")
         do_nup(ctx, false);
     else if (kind == "booklet")

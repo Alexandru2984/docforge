@@ -84,7 +84,9 @@ std::vector<std::string> Jobs::public_kinds()
         "fill_forms",     "nup",          "booklet",
         "crop_pages",     "extract_attachments", "organize",
         "workflow",       "batch",        "flatten_forms",
-        "delete_annotations"};
+        "delete_annotations", "pdf_to_docx", "extract_tables",
+        "repair_pdf", "linearize_pdf", "pdfa", "add_annotations",
+        "set_outline"};
 }
 
 Job Jobs::enqueue(const std::string &owner_id, const std::string &kind,

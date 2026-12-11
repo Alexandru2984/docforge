@@ -130,6 +130,54 @@ def collect_fields(fields, out, depth=0, prefix=""):
             continue
 
 
+def page_number_map(pdf):
+    mapping = {}
+    for index, page in enumerate(pdf.pages, start=1):
+        try:
+            mapping[page.obj.objgen] = index
+        except Exception:
+            continue
+    return mapping
+
+
+def outline_destination(item, pages):
+    try:
+        dest = item.get("/Dest")
+        if dest is None:
+            action = item.get("/A")
+            if action is not None:
+                dest = action.get("/D")
+        if isinstance(dest, pikepdf.Array) and len(dest) > 0:
+            target = dest[0]
+            return pages.get(target.objgen)
+        if isinstance(dest, pikepdf.String):
+            return None
+    except Exception:
+        pass
+    return None
+
+
+def collect_outline(outlines, pages, depth=0):
+    if outlines is None or depth > 12:
+        return []
+    result = []
+    item = outlines.get("/First")
+    seen = 0
+    while item is not None and seen < 500:
+        try:
+            entry = {
+                "title": pdf_string(item.get("/Title", "Untitled")),
+                "page": outline_destination(item, pages),
+                "children": collect_outline(item, pages, depth + 1),
+            }
+            result.append(entry)
+            item = item.get("/Next")
+            seen += 1
+        except Exception:
+            break
+    return result
+
+
 def collect_signatures(fields, out, depth=0):
     if depth > 12:
         return
@@ -182,6 +230,7 @@ def main():
         "has_javascript": False,
         "annotation_count": 0,
         "annotations": [],
+        "outline": [],
         "linearized": False,
         "pdf_version": "",
     }
@@ -301,6 +350,12 @@ def main():
                 result["annotation_count"] = count
             except Exception:
                 pass
+            try:
+                result["outline"] = collect_outline(
+                    pdf.Root.get("/Outlines"), page_number_map(pdf)
+                )
+            except Exception:
+                result["outline"] = []
             try:
                 result["linearized"] = "/Linearized" in pdf.Root
             except Exception:

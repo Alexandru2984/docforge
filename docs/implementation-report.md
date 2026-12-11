@@ -246,20 +246,76 @@ is bounded but not a streaming parser end-to-end.
 - Comparison page summaries are text-based; visual-only changes require the
   overlay and are not claimed to be pixel-identical analysis.
 
+## 1.5.0 professional conversions and advanced PDF tools
+
+### Added
+
+- Local PDF→DOCX reconstruction with three explicit modes: text-first, LibreOffice
+  best-effort layout and OCR-assisted text-first. DOCX packages are validated for
+  structure and text; layout fidelity is not claimed.
+- Conservative text-table extraction with CSV/ZIP and XLSX multi-sheet export,
+  selected pages, minimum row/column filters and previews. Values are written as
+  data and formula-like strings are prefixed.
+- Ghostscript PDF/A-2b (also 1b/3b) conversion with independent veraPDF 1.30.4
+  validation, separate conversion/validation states and downloadable reports.
+- qpdf repair and linearization tools with output validation.
+- Native annotation creation for highlight, underline, strikeout, text, free text,
+  ink, square, line and stamp; coordinate/property validation and signed-document
+  warnings.
+- Native outline/bookmark editor with nested hierarchy, page destinations,
+  reordering, deletion and validated output.
+- Ctrl/Cmd+K command palette over tools, navigation and authorized documents.
+- Library bulk move, tag and ZIP download; per-document partial semantics remain.
+- OCR selected pages and optional sidecar text export.
+- Comparison jobs now emit a downloadable JSON report.
+
+### Confirmed defects and corrections
+
+- XLSX generation under the worker's `SOURCE_DATE_EPOCH=0` failed because ZIP
+  timestamps were before 1980; entries now use a fixed valid timestamp.
+- Table detection initially treated every blank line as a table boundary and
+  missed normally spaced tables; single blank lines are retained and two blank
+  lines delimit a table.
+- PDF/A validation was initially unavailable because the worker's 2 GiB virtual
+  address limit prevented the Java validator from starting. The limit is now
+  3 GiB (physical memory is still cgroup-bounded) and veraPDF runs with a bounded
+  heap/class-space configuration.
+- The bookmark helper initially produced a malformed recursive outline; inspection
+  and output were corrected and covered by API tests.
+- The organizer table/annotation helpers use explicit fixed timestamps and safe
+  data representation instead of environment-dependent defaults.
+
+### Limits and honest scope
+
+- Text-first DOCX does not reconstruct images or exact positions. Layout mode can
+  duplicate text frames and omit blank pages; it is marked best-effort.
+- Table extraction requires a text layer and aligned columns; complex borderless
+  layouts are not guaranteed. Scanned tables require OCR.
+- PDF/A success is claimed only when veraPDF reports PASS. Conversion warnings are
+  retained in the validation report.
+- Native annotation creation uses numeric percentage coordinates rather than
+  drag-and-drop; unsupported subtypes are preserved and not silently removed.
+- Bookmark editing rewrites the PDF and invalidates existing signatures.
+- No cryptographic signing, trust-chain/OCSP/CRL validation or eIDAS claim.
+- Bilingual Romanian public routes, editor grouping/multi-selection, axe/Lighthouse
+  CI gates and production-like NGINX E2E remain deferred.
+- Resend remains unconfigured without a DocForge-specific credential.
+
 ## Testing
 
 ### Executed
 
 - Backend unit tests: **12/12 passed**.
 - Frontend unit tests: **10/10 passed**.
-- Python helper tests: **10/10 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **14/14
+- Python helper tests: **14/14 passed**.
+- Playwright E2E against the production URL with synthetic fixtures: **16/16
   passed** (public desktop/mobile/tool-page SEO, login, upload, analysis, viewer,
   compress, editor export, redaction UI + verification, N-up UI, persistent
   editor draft recovery, trash/restore, organizer batch, version lineage,
-  Workflow Studio, independent batch, navigation, cleanup). The suite logs in
-  once via a shared storage state to avoid rate-limit pressure.
-- SEO/static build check: **passed** for 36 sitemap URLs and 32 tool pages
+  Workflow Studio, independent batch, command palette, bookmark editor,
+  navigation, cleanup). The suite logs in once via a shared storage state to avoid
+  rate-limit pressure.
+- SEO/static build check: **passed** for 41 sitemap URLs and 37 tool pages
   (canonical, robots, Open Graph, JSON-LD, no-script fallback, private-route
   exclusion).
 - Backup restore drill: latest verified backup restored into an isolated database,
