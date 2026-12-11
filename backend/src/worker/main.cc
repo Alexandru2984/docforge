@@ -55,6 +55,7 @@ std::string output_thumbnail(ProcessorContext &ctx, const Document &doc,
             (*analysis)["page_count"] = 0;
             return {};
         }
+        *analysis = inspect_pdf(ctx, path);
         try
         {
             *page_count = pdf_page_count(ctx, path);
@@ -112,18 +113,18 @@ std::vector<RegisteredOutput> register_outputs(
         auto operation = file.operation.empty() ? ctx.job.kind : file.operation;
         auto doc = ctx.documents.create_output(
             ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary,
-            ctx.job.id, operation);
+            ctx.job.id, operation, ctx.job.lease_id);
+        created.push_back(doc.id);
         Json::Value analysis(Json::objectValue);
-        analysis["generated"] = true;
-        analysis["source_job"] = ctx.job.kind;
         int page_count = 0;
         auto thumb = output_thumbnail(ctx, doc, ctx.storage.path_for_key(
                                                    doc.storage_key),
                                       &page_count, &analysis);
+        analysis["generated"] = true;
+        analysis["source_job"] = ctx.job.kind;
         ctx.documents.set_analysis(doc.id, json_dump(analysis), page_count, thumb,
                                    "ready", "");
         registered.push_back({doc.id, doc.name});
-        created.push_back(doc.id);
     }
     return registered;
 }
@@ -167,9 +168,14 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
     ::chmod(dir.c_str(), 0700);
     ::chmod((dir + "/tmp").c_str(), 0700);
 
-    std::atomic<bool> heartbeat{true};
-    std::thread heartbeat_thread([&] {
-        while (heartbeat.load())
+    struct ScratchDirectory
+    {
+        Storage &storage;
+        const std::string &path;
+        ~ScratchDirectory() { storage.remove_tree(path); }
+    } scratch{storage, dir};
+    std::jthread heartbeat_thread([&](std::stop_token stop) {
+        while (!stop.stop_requested())
         {
             try
             {
@@ -178,7 +184,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             catch (...)
             {
             }
-            for (int i = 0; i < 50 && heartbeat.load(); ++i)
+            for (int i = 0; i < 50 && !stop.stop_requested(); ++i)
                 std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
     });
@@ -207,8 +213,9 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
                                              "job_timeout_seconds",
                                              config.job_timeout_seconds))),
                                      30, 900)),
-                             jobs.take_secret(job.id)};
+                             jobs.read_secret(job.id, job.lease_id)};
         process_job(ctx);
+        ctx.check_cancel();
 
         bool temporary = json_bool(params, "temporary", false);
         for (const auto &doc : inputs)
@@ -220,8 +227,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             ids.push_back(item.id);
         if (!jobs.succeed(job.id, job.lease_id, ids, ctx.result))
         {
-            LOG_WARN << "job " << job.id
-                     << " lost its lease before finalization";
+            jobs.mark_canceled(job.id, job.lease_id);
             for (const auto &item : registered)
             {
                 try
@@ -233,6 +239,10 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
                 }
             }
         }
+    }
+    catch (const pqxx::in_doubt_error &)
+    {
+        LOG_ERROR << "job " << job.id << " database commit outcome is unknown";
     }
     catch (const JobCanceled &e)
     {
@@ -327,9 +337,6 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         }
     }
 
-    heartbeat.store(false);
-    heartbeat_thread.join();
-    storage.remove_tree(dir);
     (void)thread_name;
 }
 
@@ -387,7 +394,8 @@ int main()
                             continue;
                         }
                         if (job->attempt > 1)
-                            documents.purge_by_source_job(job->owner_id, job->id);
+                            documents.purge_by_source_job(job->owner_id, job->id,
+                                                          job->lease_id);
                         run_job(config, db, settings, storage, documents, jobs,
                                 *job, name);
                     }

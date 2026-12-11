@@ -68,7 +68,7 @@ def write_csv(path, rows):
 
 
 def cell_xml(value, row, column):
-    text = escape(safe_csv(value))
+    text = escape(str(value))
     return (
         f'<c r="{column}{row}" t="inlineStr"><is><t xml:space="preserve">'
         f"{text}</t></is></c>"

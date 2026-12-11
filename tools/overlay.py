@@ -23,6 +23,7 @@ import os
 import sys
 
 import pikepdf
+from page_geometry import visible_box
 from reportlab.lib.colors import HexColor
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
@@ -320,15 +321,14 @@ def main():
                 targets[index] = objects
         for index, objects in sorted(targets.items()):
             page = pdf.pages[index]
-            box = page.mediabox
-            width = float(box[2]) - float(box[0])
-            height = float(box[3]) - float(box[1])
+            x0, y0, x1, y1 = visible_box(page)
+            width, height = x1 - x0, y1 - y0
             if width <= 1 or height <= 1:
                 continue
             tmp_path = output + f".overlay-{index}.pdf"
             render_page(objects, width, height, tmp_path)
             with pikepdf.open(tmp_path) as overlay:
-                pikepdf.Page(page).add_overlay(overlay.pages[0])
+                page.add_overlay(overlay.pages[0], rect=pikepdf.Rectangle(x0, y0, x1, y1))
             try:
                 os.unlink(tmp_path)
             except OSError:

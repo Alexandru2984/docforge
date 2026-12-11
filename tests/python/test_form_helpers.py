@@ -139,6 +139,56 @@ class FormHelperTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_edit_preserves_native_identity_and_widgets(self):
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, annotated, edited, cleaned = (
+                os.path.join(directory, name + ".pdf")
+                for name in ("source", "annotated", "edited", "cleaned")
+            )
+            self._form(source)
+            items = [
+                {"page": 1, "type": "square", "rect": [40, 100, 120, 130]},
+                {"page": 1, "type": "text", "rect": [140, 110, 150, 125]},
+            ]
+            result = run_helper("annotations.py", {
+                "input": source, "output": annotated, "items": items,
+            }, ["add"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(annotated) as pdf:
+                previous = pdf.pages[0].obj["/Annots"]
+                square_index = len(previous) - 2
+                square_name = str(previous[square_index]["/NM"])
+                widget_count = sum(str(item["/Subtype"]) == "/Widget" for item in previous)
+                self.assertGreater(widget_count, 0)
+            result = run_helper("annotations.py", {
+                "input": annotated, "output": edited, "items": [{
+                    **items[0], "index": square_index, "rect": [50, 80, 175, 140],
+                    "color": "#2a55f0", "opacity": .4, "contents": "Revizuit: Ștefan",
+                }],
+            }, ["add"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(edited) as pdf:
+                existing = pdf.pages[0].obj["/Annots"]
+                self.assertEqual(len(existing), square_index + 2)
+                square = existing[square_index]
+                self.assertEqual(str(square["/NM"]), square_name)
+                self.assertEqual(list(square["/Rect"]), [50, 80, 175, 140])
+                self.assertEqual(str(square["/Contents"]), "Revizuit: Ștefan")
+                self.assertAlmostEqual(float(square["/CA"]), .4)
+                self.assertEqual(list(square["/AP"]["/N"]["/BBox"]), [0, 0, 125, 60])
+                self.assertIn(b" gs", square["/AP"]["/N"].read_bytes())
+            result = run_helper("annotations.py", {
+                "input": edited, "output": cleaned,
+                "items": [{"page": 1, "index": square_index + offset} for offset in (0, 1)],
+            })
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(cleaned) as pdf:
+                remaining = pdf.pages[0].obj["/Annots"]
+                self.assertEqual(len(remaining), widget_count)
+                self.assertTrue(all(str(item["/Subtype"]) == "/Widget" for item in remaining))
+
     def test_invalid_choice_and_unknown_field_are_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "form.pdf")

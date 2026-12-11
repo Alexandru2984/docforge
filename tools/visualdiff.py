@@ -7,12 +7,16 @@ not a semantic-equivalence or pixel-perfect certification.
 """
 import html
 import json
+import math
 import os
 import subprocess
 import sys
 import tempfile
 
 from PIL import Image, ImageChops, ImageStat
+import pikepdf
+
+from page_geometry import visible_box
 
 MAX_PAGES = 40
 DPI = 72
@@ -20,22 +24,23 @@ DPI = 72
 MAX_PIXELS = 3_000_000
 
 
-def page_count(path):
-    result = subprocess.run(
-        ["pdfinfo", path], capture_output=True, text=True, timeout=60
-    )
-    for line in result.stdout.splitlines():
-        if line.startswith("Pages:"):
-            return int(line.split(":", 1)[1].strip())
-    raise ValueError("could not read page count")
+def dimensions(page):
+    x0, y0, x1, y1 = visible_box(page)
+    unit = float(page.obj.get("/UserUnit", 1))
+    width, height = (x1 - x0) * unit, (y1 - y0) * unit
+    if int(page.obj.get("/Rotate", 0)) % 180:
+        width, height = height, width
+    return width, height
 
 
-def render(path, page, directory):
+def render(path, page, directory, size):
     prefix = os.path.join(directory, f"p{page}")
+    longest = max(size)
+    scaling = ["-scale-to", str(math.isqrt(MAX_PIXELS))] if longest > math.isqrt(MAX_PIXELS) else []
     result = subprocess.run(
         [
             "pdftoppm", "-f", str(page), "-l", str(page), "-r", str(DPI),
-            "-png", "-singlefile", path, prefix,
+            "-cropbox", *scaling, "-png", "-singlefile", path, prefix,
         ],
         capture_output=True,
         text=True,
@@ -44,20 +49,18 @@ def render(path, page, directory):
     image_path = prefix + ".png"
     if result.returncode != 0 or not os.path.exists(image_path):
         raise ValueError("page rendering failed")
-    image = Image.open(image_path).convert("RGB")
-    if image.width * image.height > MAX_PIXELS:
-        scale = (MAX_PIXELS / (image.width * image.height)) ** 0.5
-        image = image.resize(
-            (max(1, int(image.width * scale)), max(1, int(image.height * scale)))
-        )
-    return image
+    with Image.open(image_path) as image:
+        if image.width * image.height > MAX_PIXELS:
+            raise ValueError("rendered page exceeds the comparison limit")
+        return image.convert("RGB")
 
 
-def compare_page(left, right, tolerance):
+def compare_page(left, right, tolerance, size_changed):
     if left.size != right.size:
         right = right.resize(left.size)
-    diff = ImageChops.difference(left, right).convert("L")
-    threshold = max(0, min(255, int(tolerance * 2.55)))
+    red, green, blue = ImageChops.difference(left, right).split()
+    diff = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    threshold = int(tolerance * 255 / 100)
     mask = diff.point(lambda value: 255 if value > threshold else 0)
     bbox = mask.getbbox()
     changed = ImageStat.Stat(mask).sum[0] / 255
@@ -84,7 +87,8 @@ def compare_page(left, right, tolerance):
                         ]
                     )
     return {
-        "status": "changed" if bbox else "unchanged",
+        "status": "changed" if bbox or size_changed else "unchanged",
+        "dimensions_changed": size_changed,
         "difference_percent": percent,
         "regions": cells[:64],
         "bounding_box": [
@@ -100,9 +104,15 @@ def compare_page(left, right, tolerance):
 
 def write_html(path, left_name, right_name, pages, summary, tolerance):
     rows = "".join(
-        f"<tr><td>{page['page']}</td><td>{page['status']}</td>"
+        f"<tr><td>{page['page']}</td><td>{page['status']}"
+        f"{' (page dimensions)' if page.get('dimensions_changed') else ''}</td>"
         f"<td>{page.get('difference_percent', 0)}%</td></tr>"
         for page in pages
+    )
+    coverage = (
+        f"<p>Partial comparison. Only the first {len(pages)} of "
+        f"{max(summary['left_pages'], summary['right_pages'])} pages were checked.</p>"
+        if summary["truncated"] else ""
     )
     document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -119,6 +129,7 @@ th{{background:#f5f5f4}}.muted{{color:#57534e;font-size:.9rem}}
 <p class="muted">Tolerance: {tolerance}% · Added: {summary['added']} ·
 Removed: {summary['removed']} · Changed: {summary['changed']} ·
 Unchanged: {summary['unchanged']}</p>
+{coverage}
 <table><thead><tr><th>Page</th><th>Status</th><th>Pixel difference</th></tr></thead>
 <tbody>{rows}</tbody></table>
 <p class="muted">Low-resolution raster comparison. It does not prove semantic
@@ -134,19 +145,23 @@ def main():
     left = payload["left_pdf"]
     right = payload["right_pdf"]
     tolerance = max(0, min(100, float(payload.get("tolerance", 3))))
-    left_pages = page_count(left)
-    right_pages = page_count(right)
     pages = []
-    with tempfile.TemporaryDirectory(prefix="docforge-visual-") as directory:
+    with (tempfile.TemporaryDirectory(prefix="docforge-visual-") as directory,
+          pikepdf.open(left) as left_pdf, pikepdf.open(right) as right_pdf):
+        left_pages = len(left_pdf.pages)
+        right_pages = len(right_pdf.pages)
         for number in range(1, min(MAX_PAGES, max(left_pages, right_pages)) + 1):
             if number > left_pages:
                 pages.append({"page": number, "status": "added", "regions": []})
             elif number > right_pages:
                 pages.append({"page": number, "status": "removed", "regions": []})
             else:
-                left_image = render(left, number, directory)
-                right_image = render(right, number, directory)
-                entry = compare_page(left_image, right_image, tolerance)
+                left_size = dimensions(left_pdf.pages[number - 1])
+                right_size = dimensions(right_pdf.pages[number - 1])
+                left_image = render(left, number, directory, left_size)
+                right_image = render(right, number, directory, right_size)
+                size_changed = any(abs(a - b) > 0.01 for a, b in zip(left_size, right_size))
+                entry = compare_page(left_image, right_image, tolerance, size_changed)
                 entry["page"] = number
                 pages.append(entry)
     summary = {

@@ -22,6 +22,7 @@ import pikepdf
 from PIL import Image, ImageDraw
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
+from page_geometry import visible_box
 
 Image.MAX_IMAGE_PIXELS = 50_000_000
 
@@ -36,6 +37,7 @@ def render_page(source, page_number, dpi, prefix):
             str(page_number),
             "-r",
             str(dpi),
+            "-cropbox",
             "-png",
             "-singlefile",
             source,
@@ -101,12 +103,20 @@ def main():
                 if index < 0 or index >= total or not rects:
                     continue
                 page = pdf.pages[index]
-                box = page.mediabox
-                width = float(box[2]) - float(box[0])
-                height = float(box[3]) - float(box[1])
+                x0, y0, x1, y1 = visible_box(page)
+                unit = float(page.obj.get("/UserUnit", 1))
+                if unit <= 0:
+                    raise ValueError("invalid page unit")
+                width, height = (x1 - x0) * unit, (y1 - y0) * unit
+                rotation = int(page.obj.get("/Rotate", 0)) % 360
+                if rotation not in (0, 90, 180, 270):
+                    raise ValueError("unsupported page rotation")
+                if rotation in (90, 270):
+                    width, height = height, width
                 prefix = os.path.join(workdir, f"page-{index + 1}")
                 png = render_page(source, index + 1, dpi, prefix)
-                image = Image.open(png).convert("RGB")
+                with Image.open(png) as rendered:
+                    image = rendered.convert("RGB")
                 draw = ImageDraw.Draw(image)
                 iw, ih = image.size
                 for rect in rects:
@@ -176,8 +186,8 @@ def main():
             verification["terms_found"] = found
             if found:
                 raise RuntimeError("redaction verification failed")
-        except subprocess.SubprocessError:
-            verification["text_checked"] = False
+        except subprocess.SubprocessError as exc:
+            raise RuntimeError("redaction text verification could not complete") from exc
 
     print(
         json.dumps(

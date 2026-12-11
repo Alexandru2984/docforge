@@ -67,39 +67,38 @@ class Db
     {
         using R = std::invoke_result_t<F, pqxx::work &>;
         auto conn = lease();
-        std::unique_ptr<pqxx::connection> owned;
-        pqxx::connection *raw = conn.get();
         try
         {
-            pqxx::work tx(*raw);
+            auto transact = [&]() -> R {
+                pqxx::work tx(*conn);
+                if constexpr (std::is_void_v<R>)
+                {
+                    fn(tx);
+                    tx.commit();
+                }
+                else
+                {
+                    auto result = fn(tx);
+                    tx.commit();
+                    return result;
+                }
+            };
             if constexpr (std::is_void_v<R>)
             {
-                fn(tx);
-                tx.commit();
+                transact();
                 release(std::move(conn));
             }
             else
             {
-                auto result = fn(tx);
-                tx.commit();
+                auto result = transact();
                 release(std::move(conn));
                 return result;
             }
         }
         catch (...)
         {
-            if (raw && !raw->is_open())
-            {
-                try
-                {
-                    conn = std::make_unique<pqxx::connection>(conninfo_);
-                    configure(*conn);
-                }
-                catch (...)
-                {
-                }
-            }
-            release(std::move(conn));
+            if (conn)
+                release(std::move(conn));
             throw;
         }
     }

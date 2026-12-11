@@ -326,25 +326,39 @@ void register_auth_routes(AppState &state)
               auto body = request_json(req);
               auto token = json_str(body, "token");
               auto password = json_str(body, "password");
-              auto user_id =
-                  state.auth.consume_auth_token("reset_password", token);
-              if (!user_id)
-                  throw ApiError(400, "invalid_token",
-                                 "The reset link is invalid or expired");
+              auto token_hash = sha256_hex(token);
               auto rows = state.db.query(
-                  "SELECT email::text AS email FROM users WHERE id=$1",
-                  pqxx::params{*user_id});
+                  "SELECT u.id, u.email::text AS email FROM auth_tokens t "
+                  "JOIN users u ON u.id=t.user_id WHERE t.token_hash=$1 "
+                  "AND t.kind='reset_password' AND t.used_at IS NULL AND t.expires_at>now() "
+                  "AND u.status='active'", pqxx::params{token_hash});
               if (rows.empty())
                   throw ApiError(400, "invalid_token",
                                  "The reset link is invalid or expired");
               auto error = Auth::password_error(password, rows[0]["email"]);
               if (!error.empty())
                   throw ApiError(400, "weak_password", error);
-              state.db.execute(
-                  "UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1",
-                  pqxx::params{*user_id, state.auth.hash_password(password)});
-              state.auth.revoke_all_sessions(*user_id);
-              state.auth.log_event(*user_id, "password_reset_completed",
+              auto user_id = rows[0]["id"];
+              auto password_hash = state.auth.hash_password(password);
+              state.db.run([&](pqxx::work &tx) {
+                  auto user = tx.exec("SELECT id FROM users WHERE id=$1 AND status='active' FOR UPDATE",
+                                      pqxx::params{user_id});
+                  auto consumed = tx.exec(
+                      "UPDATE auth_tokens SET used_at=now() WHERE user_id=$1 AND token_hash=$2 "
+                      "AND kind='reset_password' AND used_at IS NULL AND expires_at>now()",
+                      pqxx::params{user_id, token_hash});
+                  if (user.empty() || consumed.affected_rows() == 0)
+                      throw ApiError(400, "invalid_token",
+                                     "The reset link is invalid or expired");
+                  tx.exec("UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1",
+                          pqxx::params{user_id, password_hash});
+                  tx.exec("UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
+                          pqxx::params{user_id});
+                  tx.exec("UPDATE auth_tokens SET used_at=now() WHERE user_id=$1 "
+                          "AND kind='reset_password' AND used_at IS NULL",
+                          pqxx::params{user_id});
+              });
+              state.auth.log_event(user_id, "password_reset_completed",
                                    client_ip(req), request_user_agent(req));
               return json_response(Json::Value(Json::objectValue));
           });

@@ -52,8 +52,15 @@ std::unique_ptr<pqxx::connection> Db::lease()
     lock.unlock();
     if (!conn->is_open())
     {
-        conn = std::make_unique<pqxx::connection>(conninfo_);
-        configure(*conn);
+        try
+        {
+            conn = create();
+        }
+        catch (...)
+        {
+            release(std::move(conn));
+            throw;
+        }
     }
     return conn;
 }

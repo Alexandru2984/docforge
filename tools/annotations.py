@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Delete selected native PDF annotations without touching page content."""
+"""Add, edit and delete selected native PDF annotations."""
 import io
 import json
 import os
@@ -34,13 +34,15 @@ def color(value):
     return [int(text[index:index + 2], 16) / 255 for index in (0, 2, 4)]
 
 
-def appearance(pdf, width, height, draw):
+def appearance(pdf, width, height, draw, opacity):
     ensure_font()
     buffer = io.BytesIO()
     drawing = canvas.Canvas(buffer, pagesize=(max(4, width), max(4, height)),
                             pageCompression=1)
     drawing.setFillColorRGB(1, 1, 1)
     drawing.setStrokeColorRGB(0, 0, 0)
+    drawing.setFillAlpha(opacity)
+    drawing.setStrokeAlpha(opacity)
     draw(drawing, width, height)
     drawing.showPage()
     drawing.save()
@@ -77,7 +79,9 @@ def add_annotation(pdf, item):
     if x1 <= x0 or y1 <= y0:
         raise ValueError("annotation rectangle is invalid")
     box = page.mediabox
-    if x0 < float(box[0]) or y0 < float(box[1]) or x1 > float(box[2]) or y1 > float(box[3]):
+    epsilon = 0.0001  # PDF.js viewport round trips can introduce small rounding errors.
+    if (x0 < float(box[0]) - epsilon or y0 < float(box[1]) - epsilon
+            or x1 > float(box[2]) + epsilon or y1 > float(box[3]) + epsilon):
         raise ValueError("annotation rectangle is outside the page")
     kind = str(item.get("type", "text"))
     allowed = {
@@ -104,11 +108,19 @@ def add_annotation(pdf, item):
         "/Border": [0, 0, 0],
     }))
     add_color(annot, item.get("color", "#eab308"))
-    annot["/CA"] = max(0.05, min(1.0, float(item.get("opacity", 1) or 1)))
+    opacity = max(0.05, min(1.0, float(item.get("opacity", 1))))
+    annot["/CA"] = opacity
     width = x1 - x0
     height = y1 - y0
     if kind in ("highlight", "underline", "strikeout"):
-        annot["/QuadPoints"] = [x0, y1, x1, y1, x0, y0, x1, y0]
+        rotation = int(page.obj.get("/Rotate", 0)) % 360
+        corners = {
+            0: [x0, y1, x1, y1, x0, y0, x1, y0],
+            90: [x0, y0, x0, y1, x1, y0, x1, y1],
+            180: [x1, y0, x0, y0, x1, y1, x0, y1],
+            270: [x1, y1, x1, y0, x0, y1, x0, y0],
+        }
+        annot["/QuadPoints"] = corners[rotation]
     elif kind == "text":
         annot["/Name"] = pikepdf.Name("/Comment")
         annot["/Open"] = False
@@ -128,11 +140,11 @@ def add_annotation(pdf, item):
                      for index, line in enumerate(
                          simpleSplit(text, FONT_NAME, 11, max(1, w - 8))[:max(1, int(h // 14))]
                      )],
-                )
+                ), opacity
             )
         }
     elif kind == "square":
-        size = float(item.get("border_width", 2) or 2)
+        size = max(1.0, min(20.0, float(item.get("border_width", 2))))
         annot["/BS"] = pikepdf.Dictionary({"/W": size, "/S": "/S"})
         annot["/AP"] = {
             "/N": appearance(
@@ -141,7 +153,7 @@ def add_annotation(pdf, item):
                     drawing.setLineWidth(size),
                     drawing.setStrokeColorRGB(*color(item.get("color", "#eab308"))),
                     drawing.rect(size / 2, size / 2, max(1, w - size), max(1, h - size), fill=0),
-                )
+                ), opacity
             )
         }
     elif kind == "line":
@@ -152,13 +164,13 @@ def add_annotation(pdf, item):
         points = item.get("points")
         if not isinstance(points, list) or len(points) < 2:
             points = [[x0, y0], [x1, y0], [x1, y1]]
-        annot["/InkList"] = [
-            [float(value) for value in point]
-            for point in points if isinstance(point, list) and len(point) == 2
-        ]
+        if len(points) > 4000 or any(not isinstance(point, list) or len(point) != 2
+                                     for point in points):
+            raise ValueError("invalid ink points")
+        annot["/InkList"] = [[float(value) for point in points for value in point]]
     elif kind == "stamp":
         text = str(item.get("contents") or "DRAFT")[:40]
-        annot["/Name"] = pikepdf.Name("/" + re.sub(r"[^A-Za-z]", "", text) or "Draft")
+        annot["/Name"] = pikepdf.Name("/" + (re.sub(r"[^A-Za-z]", "", text) or "Draft"))
         annot["/AP"] = {
             "/N": appearance(
                 pdf, width, height,
@@ -171,12 +183,25 @@ def add_annotation(pdf, item):
                     drawing.setFillColorRGB(*color(item.get("color", "#eab308"))),
                     drawing.setFont(FONT_NAME, min(22, max(8, h / 2))),
                     drawing.drawCentredString(w / 2, h / 2 - 6, text),
-                )
+                ), opacity
             )
         }
-    page.obj["/Annots"] = pikepdf.Array(
-        list(page.obj.get("/Annots", [])) + [annot]
-    )
+    existing = page.obj.get("/Annots", [])
+    if "index" in item:
+        index = int(item["index"])
+        if kind not in ("square", "text") or not 0 <= index < len(existing):
+            raise ValueError("annotation cannot be edited")
+        target = existing[index]
+        if str(target.get("/Subtype")) != subtype_map[kind]:
+            raise ValueError("selected annotation type does not match")
+        for key in ("/Rect", "/C", "/CA", "/Contents", "/AP", "/BS"):
+            if key in annot:
+                target[key] = annot[key]
+            elif key == "/AP" and key in target:
+                del target[key]
+        return target
+
+    page.obj["/Annots"] = pikepdf.Array(list(existing) + [annot])
     return annot
 
 
@@ -189,7 +214,8 @@ def add(payload):
             add_annotation(pdf, item)
         pdf.save(payload["output"], object_stream_mode=pikepdf.ObjectStreamMode.generate,
                  compress_streams=True)
-    print(json.dumps({"ok": True, "added": len(items)}))
+    edited = sum("index" in item for item in items)
+    print(json.dumps({"ok": True, "added": len(items) - edited, "edited": edited}))
     return 0
 
 
@@ -204,9 +230,8 @@ def main():
         raise ValueError("too many annotations selected")
     with pikepdf.open(payload["input"]) as pdf:
         removed = 0
-        for item in items:
-            page_number = int(item.get("page", 0))
-            index = int(item.get("index", -1))
+        targets = {(int(item.get("page", 0)), int(item.get("index", -1))) for item in items}
+        for page_number, index in sorted(targets, reverse=True):
             if page_number < 1 or page_number > len(pdf.pages):
                 raise ValueError("annotation page is out of range")
             page = pdf.pages[page_number - 1]

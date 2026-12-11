@@ -11,13 +11,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TOOLS = os.path.join(ROOT, "tools")
 
 
-def run_helper(name, payload, args=()):
+def run_helper(name, payload, args=(), env=None):
     return subprocess.run(
         [sys.executable, os.path.join(TOOLS, name), *args],
         input=json.dumps(payload),
         text=True,
         capture_output=True,
         timeout=600,
+        env=env,
     )
 
 
@@ -88,25 +89,29 @@ class ConversionHelperTests(unittest.TestCase):
             output = os.path.join(directory, "archive.pdf")
             report = os.path.join(directory, "validation.txt")
             self._pdf(source)
-            result = run_helper(
-                "pdfa.py",
-                {
-                    "input": source,
-                    "output": output,
-                    "report": report,
-                    "profile": "2b",
-                },
-            )
-            self.assertEqual(result.returncode, 0, result.stderr)
-            data = json.loads(result.stdout)
-            self.assertEqual(data["conversion"], "succeeded")
-            self.assertEqual(data["profile"], "PDF/A-2b")
-            if data["validation"] == "unavailable":
-                self.skipTest("veraPDF is not installed")
-            self.assertEqual(data["validation"], "passed")
-            self.assertIn("veraPDF", data["validator"])
+            for profile in ("1b", "2b", "3b"):
+                with self.subTest(profile=profile):
+                    result = run_helper("pdfa.py", {
+                        "input": source, "output": output, "report": report, "profile": profile,
+                    })
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    data = json.loads(result.stdout)
+                    self.assertEqual(data["conversion"], "succeeded")
+                    self.assertEqual(data["profile"], f"PDF/A-{profile}")
+                    if data["validation"] == "unavailable":
+                        self.skipTest("veraPDF is not installed")
+                    self.assertEqual(data["validation"], "passed", data)
+                    self.assertIn("veraPDF", data["validator"])
+                    with open(report, encoding="utf-8") as handle:
+                        self.assertIn("PASS", handle.read())
+
+            unavailable = run_helper("pdfa.py", {
+                "input": source, "output": output, "report": report, "profile": "2b",
+            }, env={**os.environ, "DOCFORGE_VERAPDF": os.path.join(directory, "unavailable")})
+            self.assertEqual(unavailable.returncode, 0, unavailable.stdout + unavailable.stderr)
+            self.assertEqual(json.loads(unavailable.stdout)["validation"], "unavailable")
             with open(report, encoding="utf-8") as handle:
-                self.assertIn("PASS", handle.read())
+                self.assertIn("has not been validated", handle.read())
 
     def test_table_csv_and_xlsx(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -141,6 +146,7 @@ class ConversionHelperTests(unittest.TestCase):
                     "pages": "1",
                     "format": "xlsx",
                 },
+                env={**os.environ, "SOURCE_DATE_EPOCH": "0"},
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             workbook = os.path.join(xlsx_dir, "tables.xlsx")
@@ -148,7 +154,9 @@ class ConversionHelperTests(unittest.TestCase):
                 self.assertIn("xl/workbook.xml", archive.namelist())
                 sheet = archive.read("xl/worksheets/sheet1.xml").decode("utf-8")
                 self.assertIn("Ion Pop", sheet)
-                self.assertIn("SUM(A1:A2)", sheet)
+                self.assertIn('t="inlineStr"', sheet)
+                self.assertIn(">=SUM(A1:A2)<", sheet)
+                self.assertNotIn("<f>", sheet)
 
 
 def shutil_which(name):

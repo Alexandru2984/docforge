@@ -9,6 +9,7 @@
 # offsite upload uses an explicitly configured rclone remote.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 APP_ENV="${APP_ENV:-/etc/docforge/docforge.env}"
 MIGRATE_ENV="${MIGRATE_ENV:-/etc/docforge/migrate.env}"
 BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/docforge}"
@@ -17,6 +18,15 @@ RETENTION_DAYS="${RETENTION_DAYS:-14}"
 RCLONE_REMOTE="${BACKUP_RCLONE_REMOTE:-}"
 RCLONE_RETENTION_DAYS="${BACKUP_RCLONE_RETENTION_DAYS:-7}"
 ATTEMPTS="${BACKUP_CONSISTENCY_ATTEMPTS:-3}"
+CONFIG_ROOT="${BACKUP_CONFIG_ROOT:-/}"
+LOCAL_COPY=0
+if [[ ${1:-} == "--local-copy" && $# -eq 1 ]]; then
+  LOCAL_COPY=1
+  RCLONE_REMOTE=""
+elif (( $# != 0 )); then
+  echo "Usage: backup.sh [--local-copy]" >&2
+  exit 2
+fi
 
 if [[ ! -r "$APP_ENV" || ! -r "$MIGRATE_ENV" ]]; then
   echo "Missing $APP_ENV or $MIGRATE_ENV" >&2
@@ -30,7 +40,7 @@ source "$MIGRATE_ENV"
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 FINAL="$BACKUP_ROOT/$STAMP"
-PARTIAL="$BACKUP_ROOT/.partial-$STAMP"
+PARTIAL=""
 STARTED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 DOC_SUMMARY=""
 DOC_COUNT=0
@@ -69,7 +79,9 @@ write_status() {
 
 cleanup() {
   local code=$?
-  rm -rf -- "$PARTIAL"
+  if [[ -n "$PARTIAL" ]]; then
+    rm -rf -- "$PARTIAL"
+  fi
   if [[ $code -ne 0 && $STATUS_WRITTEN -eq 0 ]]; then
     write_status "failed" "backup exited with status $code" || true
   fi
@@ -86,15 +98,15 @@ fail() {
 # One backup at a time. The lock lives outside the storage tree.
 install -d -m 0700 -o root -g root "$BACKUP_ROOT"
 exec 9>"$BACKUP_ROOT/.backup.lock"
-flock -n 9 || fail "another backup is already running"
+flock -n 9 || { echo "Another backup is already running" >&2; trap - EXIT; exit 1; }
 
 if [[ -e "$FINAL" ]]; then
   fail "backup directory already exists: $FINAL"
 fi
-install -d -m 0700 -o root -g root "$PARTIAL"
+PARTIAL="$(mktemp -d "$BACKUP_ROOT/.partial-$STAMP.XXXXXXXX")"
 
 export PGPASSWORD="$MIGRATE_DB_PASSWORD"
-PSQL=(psql -h 127.0.0.1 -p "${DOCFORGE_DB_PORT:-5432}" -U docforge_owner
+PSQL=(psql -X -h "${MIGRATE_DB_HOST:-127.0.0.1}" -p "${DOCFORGE_DB_PORT:-5432}" -U docforge_owner
       -d "${DOCFORGE_DB_NAME:-docforge}" -v ON_ERROR_STOP=1 -At)
 
 doc_summary() {
@@ -126,16 +138,21 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
   DOC_SUMMARY="$(doc_summary)"
   DOC_COUNT="$(doc_count)"
 
-  tar --create --file storage.tar --one-file-system \
+  if ! tar --create --file storage.tar --one-file-system \
     -C "$(dirname "$DOCFORGE_STORAGE_ROOT")" \
     --exclude="$(basename "$DOCFORGE_STORAGE_ROOT")/tmp" \
-    "$(basename "$DOCFORGE_STORAGE_ROOT")"
+    "$(basename "$DOCFORGE_STORAGE_ROOT")"; then
+    echo "Storage changed or could not be read during backup attempt $attempt." >&2
+    continue
+  fi
 
-  pg_dump -h 127.0.0.1 -p "${DOCFORGE_DB_PORT:-5432}" -U docforge_owner \
+  pg_dump -h "${MIGRATE_DB_HOST:-127.0.0.1}" -p "${DOCFORGE_DB_PORT:-5432}" -U docforge_owner \
     -d "${DOCFORGE_DB_NAME:-docforge}" -Fc -f database.dump
 
   AFTER_SUMMARY="$(doc_summary)"
-  if [[ "$DOC_SUMMARY" == "$AFTER_SUMMARY" ]]; then
+  if [[ "$DOC_SUMMARY" == "$AFTER_SUMMARY" ]] &&
+     pg_restore --data-only --table=documents --file=- database.dump |
+       /usr/bin/python3 "$SCRIPT_DIR/verify-backup.py" storage.tar "$(basename "$DOCFORGE_STORAGE_ROOT")"; then
     CONSISTENT=1
     break
   fi
@@ -148,20 +165,25 @@ fi
 unset PGPASSWORD
 
 # Configuration is secret-bearing; it stays inside the 0700 backup directory.
-tar --create --file config.tar \
-  /etc/docforge/docforge.env /etc/docforge/migrate.env \
-  /etc/docforge/backup.env \
-  /etc/systemd/system/docforge-api.service \
-  /etc/systemd/system/docforge-worker.service \
-  /etc/systemd/system/docforge-backup.service \
-  /etc/systemd/system/docforge-backup.timer \
-  /etc/nginx/sites-available/docforge.micutu.com \
-  /etc/nginx/snippets/docforge-security.conf \
-  /etc/nginx/conf.d/docforge-limits.conf
+config=(
+  etc/docforge/docforge.env etc/docforge/migrate.env
+  etc/systemd/system/docforge-api.service
+  etc/systemd/system/docforge-worker.service
+  etc/systemd/system/docforge-backup.service
+  etc/systemd/system/docforge-backup.timer
+  etc/nginx/sites-available/docforge.micutu.com
+  etc/nginx/snippets/docforge-security.conf
+  etc/nginx/conf.d/docforge-limits.conf
+)
+if [[ -f "$CONFIG_ROOT/etc/docforge/backup.env" ]]; then
+  config+=(etc/docforge/backup.env)
+fi
+tar --create --file config.tar -C "$CONFIG_ROOT" -- "${config[@]}"
 
 sha256sum database.dump storage.tar config.tar >sha256sums
 sha256sum -c sha256sums >/dev/null
 tar -tf storage.tar >/dev/null
+tar -tf config.tar >/dev/null
 
 if ! pg_restore -l database.dump >/dev/null; then
   fail "database dump failed archive validation"
@@ -180,8 +202,13 @@ cat >manifest.json <<EOF
 EOF
 
 # Publish only a fully validated backup.
-mv -- "$PARTIAL" "$FINAL"
+mv -T -- "$PARTIAL" "$FINAL"
 trap - EXIT
+
+if (( LOCAL_COPY )); then
+  echo "Local backup written to $FINAL"
+  exit 0
+fi
 
 # Optional offsite copy. Use an explicitly configured remote (normally an
 # encrypted rclone remote) and a DocForge-scoped folder.

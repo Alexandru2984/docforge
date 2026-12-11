@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(DocForge VERSION 1.6.0 LANGUAGES CXX)
+project(DocForge VERSION 1.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,6 +66,7 @@ add_executable(docforge-api
   backend/src/api/routes_public.cc
 )
 target_link_libraries(docforge-api PRIVATE docforge_core)
+target_compile_definitions(docforge-api PRIVATE DOCFORGE_VERSION="${PROJECT_VERSION}")
 
 add_executable(docforge-worker
   backend/src/worker/main.cc
@@ -77,14 +78,19 @@ target_link_libraries(docforge-worker PRIVATE docforge_core)
 enable_testing()
 find_package(GTest QUIET)
 if(GTest_FOUND)
-  add_executable(docforge-tests backend/tests/unit_tests.cc)
+  add_executable(docforge-tests backend/tests/unit_tests.cc
+    backend/tests/lifecycle_tests.cc backend/src/worker/exec.cc)
   target_link_libraries(docforge-tests PRIVATE docforge_core GTest::gtest GTest::gtest_main)
   add_test(NAME unit COMMAND docforge-tests)
+  add_executable(docforge-db-tests backend/tests/job_lifecycle_tests.cc)
+  target_link_libraries(docforge-db-tests PRIVATE docforge_core GTest::gtest)
+  add_test(NAME job-lifecycle COMMAND docforge-db-tests)
 else()
   message(STATUS "GoogleTest not found; unit test target skipped")
 endif()
 
 install(TARGETS docforge-api docforge-worker RUNTIME DESTINATION bin)
 install(DIRECTORY tools/ DESTINATION helpers FILES_MATCHING PATTERN "*.py")
-install(FILES migrations/001_init.sql DESTINATION share/docforge/migrations)
+install(DIRECTORY migrations/ DESTINATION share/docforge/migrations FILES_MATCHING PATTERN "*.sql")
+install(PROGRAMS scripts/backup.sh scripts/verify-backup.py DESTINATION libexec)
 install(FILES docs/openapi.yaml DESTINATION share/docforge)

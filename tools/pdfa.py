@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert a PDF to PDF/A-2b with Ghostscript and validate with veraPDF.
+"""Convert a PDF to PDF/A-1b, PDF/A-2b or PDF/A-3b and validate with veraPDF.
 
 Conversion success is reported separately from validation success. If the
 validator is unavailable the result says so; it never claims conformance.
@@ -26,7 +26,9 @@ def run(argv, timeout=300):
 def validator_version():
     if not os.path.exists(VERAPDF):
         return ""
-    result = run([VERAPDF, "--version"], timeout=60)
+    result = run([VERAPDF, "--version"], timeout=20)
+    if result.returncode != 0:
+        return ""
     for line in (result.stdout or "").splitlines():
         if line.startswith("veraPDF"):
             return line.strip()
@@ -55,24 +57,27 @@ def main():
             + (result.stderr or result.stdout or "unknown error")[:300]
         )
 
-    version = validator_version()
     outcome = {
         "ok": True,
         "conversion": "succeeded",
         "profile": f"PDF/A-{profile}",
-        "validation": "unavailable" if not version else "failed",
-        "validator": version,
+        "validation": "unavailable",
+        "validator": "",
         "failures": [],
     }
-    if version:
-        check = run(
-            [VERAPDF, "-f", profile, "--format", "text", output],
-            timeout=300,
-        )
+    text = "veraPDF is unavailable. The converted document has not been validated.\n"
+    try:
+        version = validator_version()
+        outcome["validator"] = version
+        check = run([VERAPDF, "-f", profile, "--format", "text", output], timeout=240) if version else None
+    except subprocess.TimeoutExpired:
+        check = None
+        outcome["validation"] = "timed_out"
+        text = "veraPDF exceeded its validation time limit. No conformance result is available.\n"
+    except OSError:
+        check = None
+    if check is not None:
         text = (check.stdout or "") + (check.stderr or "")
-        if report:
-            with open(report, "w", encoding="utf-8") as handle:
-                handle.write(text)
         passed = any(
             line.startswith("PASS ") for line in text.splitlines()
         ) and check.returncode == 0
@@ -85,6 +90,9 @@ def main():
             ][:50]
         if passed:
             outcome["validated_profile"] = f"PDF/A-{profile}"
+    if report:
+        with open(report, "w", encoding="utf-8") as handle:
+            handle.write(text)
     print(json.dumps(outcome))
     return 0
 

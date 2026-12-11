@@ -154,13 +154,14 @@ Document Documents::create_output(const std::string &owner_id,
                                   const std::string &mime,
                                   const std::string &parent_id, bool temporary,
                                   const std::string &source_job_id,
-                                  const std::string &version_operation)
+                                  const std::string &version_operation,
+                                  const std::string &source_job_lease)
 {
     auto clean_name = sanitize_filename(name.empty() ? "output" : name);
     clean_name = ensure_extension(clean_name, mime);
     return insert_checked(owner_id, temp_path, clean_name, mime, parent_id,
                           temporary, "output", false, source_job_id,
-                          version_operation);
+                          version_operation, source_job_lease);
 }
 
 Document Documents::insert_checked(const std::string &owner_id,
@@ -170,15 +171,19 @@ Document Documents::insert_checked(const std::string &owner_id,
                                    const std::string &parent_id, bool temporary,
                                    const std::string &kind, bool validate_upload,
                                    const std::string &source_job_id,
-                                   const std::string &version_operation)
+                                   const std::string &version_operation,
+                                   const std::string &source_job_lease)
 {
     (void)validate_upload;
     std::string digest;
     long long size = 0;
     auto extension = extension_for_mime(mime);
-    auto key = storage_.import_file(temp_path, &digest, &size, extension);
     auto final_name = unique_name(owner_id, name);
     auto id = uuid4();
+    auto ttl = temporary ? (kind == "output"
+                   ? settings_.get_int("temporary_output_ttl_hours", 168)
+                   : settings_.get_int("temporary_upload_ttl_hours", 24)) : 0;
+    auto key = storage_.import_file(temp_path, &digest, &size, extension);
     try
     {
         db_.run([&](pqxx::work &tx) {
@@ -187,12 +192,21 @@ Document Documents::insert_checked(const std::string &owner_id,
                 pqxx::params{owner_id});
             if (user.empty())
                 throw ApiError(404, "user_missing", "Account not found");
+            if (!source_job_id.empty())
+            {
+                auto lease = tx.exec(
+                    "SELECT id FROM jobs WHERE id=$1 AND owner_id=$2 AND lease_id=$3 "
+                    "AND status='running' AND NOT cancel_requested FOR UPDATE",
+                    pqxx::params{source_job_id, owner_id, source_job_lease});
+                if (lease.empty())
+                    throw ApiError(409, "job_inactive", "The job attempt is no longer active");
+            }
             auto used = tx.exec(
                 "SELECT COALESCE(sum(size_bytes),0)::text AS used FROM documents WHERE owner_id=$1",
                 pqxx::params{owner_id});
             long long quota = std::stoll(user[0]["quota"].c_str());
             long long current = std::stoll(used[0]["used"].c_str());
-            if (current + size > quota)
+            if (current > quota || size > quota - current)
                 throw ApiError(413, "quota_exceeded",
                                "Storage quota exceeded for this account");
             std::string group_id = id;
@@ -213,9 +227,6 @@ Document Documents::insert_checked(const std::string &owner_id,
                     pqxx::params{owner_id, group_id});
                 version_number = static_cast<int>(number[0]["n"].as<long long>());
             }
-            auto ttl = kind == "output"
-                           ? settings_.get_int("temporary_output_ttl_hours", 168)
-                           : settings_.get_int("temporary_upload_ttl_hours", 24);
             tx.exec(
                 "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, "
                 "storage_key, kind, parent_id, temporary, expires_at, source_job_id, "
@@ -230,6 +241,12 @@ Document Documents::insert_checked(const std::string &owner_id,
                              std::to_string(ttl), source_job_id, group_id,
                              std::to_string(version_number), version_operation});
         });
+    }
+    catch (const pqxx::in_doubt_error &)
+    {
+        // PostgreSQL may have committed the row. Preserve its file until the
+        // commit outcome can be determined.
+        throw;
     }
     catch (...)
     {
@@ -603,18 +620,18 @@ void Documents::empty_trash(const std::string &owner_id, int limit)
 }
 
 void Documents::purge_by_source_job(const std::string &owner_id,
-                                    const std::string &job_id)
+                                    const std::string &job_id,
+                                    const std::string &lease_id)
 {
     auto rows = db_.query(
-        std::string("SELECT ") + kColumns +
-            " FROM documents WHERE owner_id=$1 AND source_job_id=$2::uuid",
-        pqxx::params{owner_id, job_id});
+        std::string("WITH active_lease AS (SELECT id FROM jobs WHERE owner_id=$1 "
+                    "AND id=$2 AND lease_id=$3 AND status='running' FOR UPDATE) "
+                    "DELETE FROM documents WHERE owner_id=$1 "
+                    "AND source_job_id=(SELECT id FROM active_lease) RETURNING ") +
+            kColumns, pqxx::params{owner_id, job_id, lease_id});
     for (const auto &row : rows)
     {
-        auto doc = from_row(row);
-        db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
-                    pqxx::params{doc.id, owner_id});
-        remove_row_and_files(doc);
+        remove_row_and_files(from_row(row));
     }
 }
 

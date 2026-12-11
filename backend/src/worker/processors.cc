@@ -318,22 +318,7 @@ void analyze_document(ProcessorContext &ctx)
                        "The PDF is damaged and cannot be used");
     }
 
-    Json::Value analysis(Json::objectValue);
-    auto inspected = run_tool(
-        ctx, {ctx.config.python_bin, ctx.config.helpers_dir + "/pdfinspect.py",
-              ctx.input_path(0)},
-        60, {}, true);
-    if (inspected.exit_code == 0 && !inspected.out.empty())
-    {
-        try
-        {
-            analysis = json_parse(inspected.out);
-        }
-        catch (...)
-        {
-            analysis = Json::Value(Json::objectValue);
-        }
-    }
+    Json::Value analysis = inspect_pdf(ctx, ctx.input_path(0));
     analysis["type"] = "pdf";
     analysis["page_count"] = page_count;
     if (check.exit_code == 2)
@@ -1434,16 +1419,17 @@ void do_compare(ProcessorContext &ctx)
     auto right_text = ctx.work_path("right.txt");
     run_tool(ctx, {"pdftotext", "-layout", ctx.input_path(0), left_text}, 240);
     run_tool(ctx, {"pdftotext", "-layout", ctx.input_path(1), right_text}, 240);
+    auto text_report = ctx.work_path("text-diff.json");
     auto diff = run_tool(
         ctx, {ctx.config.python_bin, ctx.config.helpers_dir + "/textdiff.py",
-              left_text, right_text},
+              left_text, right_text, text_report},
         120, {}, true);
     if (diff.exit_code != 0)
         throw ApiError(422, "comparison_failed", "Text comparison failed");
     Json::Value result = Json::Value(Json::objectValue);
     try
     {
-        result = json_parse(diff.out);
+        result = json_parse(read_file_limited(text_report, 16 * 1024 * 1024));
     }
     catch (...)
     {
@@ -1466,6 +1452,7 @@ void do_compare(ProcessorContext &ctx)
     result["metadata"]["left"] = left_meta["metadata"];
     result["metadata"]["right"] = right_meta["metadata"];
     result["page_count_difference"] = left_pages - right_pages;
+    result["exact_match"] = ctx.inputs[0].sha256 == ctx.inputs[1].sha256;
     // Page-level text summary. A missing text layer is not evidence that two
     // scanned pages are identical.
     auto left_text_data = read_file_limited(left_text, 8 * 1024 * 1024);
@@ -1494,16 +1481,20 @@ void do_compare(ProcessorContext &ctx)
     Json::Value added_pages(Json::arrayValue);
     Json::Value removed_pages(Json::arrayValue);
     int unchanged = 0;
+    int unknown = 0;
     for (int page = 1; page <= std::max(left_pages, right_pages); ++page)
     {
         bool has_left = page <= static_cast<int>(left_pages_text.size());
         bool has_right = page <= static_cast<int>(right_pages_text.size());
-        if (!has_left && has_right)
+        if (page > left_pages)
             added_pages.append(page);
-        else if (has_left && !has_right)
+        else if (page > right_pages)
             removed_pages.append(page);
-        else if (has_left && has_right &&
-                 trim(left_pages_text[page - 1]) !=
+        else if (!has_left || !has_right ||
+                 (trim(left_pages_text[page - 1]).empty() &&
+                  trim(right_pages_text[page - 1]).empty()))
+            ++unknown;
+        else if (trim(left_pages_text[page - 1]) !=
                      trim(right_pages_text[page - 1]))
         {
             changed_pages.append(page);
@@ -1515,21 +1506,13 @@ void do_compare(ProcessorContext &ctx)
     page_summary["added_pages"] = added_pages;
     page_summary["removed_pages"] = removed_pages;
     page_summary["unchanged_pages"] = unchanged;
+    page_summary["unknown_pages"] = unknown;
     page_summary["text_available"] =
         std::any_of(left_pages_text.begin(), left_pages_text.end(),
                     [](const std::string &page) { return !trim(page).empty(); }) ||
         std::any_of(right_pages_text.begin(), right_pages_text.end(),
                     [](const std::string &page) { return !trim(page).empty(); });
     result["page_summary"] = page_summary;
-    Json::Value report = result;
-    report["report_version"] = 1;
-    report["generated_at"] = now_iso8601();
-    auto report_path = ctx.work_path("comparison-report.json");
-    {
-        std::ofstream out(report_path, std::ios::binary | std::ios::trunc);
-        out << json_dump(report);
-    }
-    ctx.add_output(report_path, "comparison-report.json", "application/json");
     try
     {
         Json::Value visual_payload(Json::objectValue);
@@ -1553,6 +1536,15 @@ void do_compare(ProcessorContext &ctx)
     {
         result["visual_error"] = error.what();
     }
+    Json::Value report = result;
+    report["report_version"] = 1;
+    report["generated_at"] = now_iso8601();
+    auto report_path = ctx.work_path("comparison-report.json");
+    {
+        std::ofstream out(report_path, std::ios::binary | std::ios::trunc);
+        out << json_dump(report);
+    }
+    ctx.add_output(report_path, "comparison-report.json", "application/json");
     ctx.result = result;
 }
 
@@ -1784,6 +1776,7 @@ void do_pdfa(ProcessorContext &ctx)
     payload["report"] = ctx.work_path("pdfa-validation.txt");
     payload["profile"] = profile;
     auto output = run_helper(ctx, "pdfa.py", payload, 600);
+    validate_pdf_output(ctx, payload["output"].asString());
     ctx.add_output(payload["output"].asString(),
                    stem_of(doc.name) + "-pdfa-" + profile + ".pdf",
                    "application/pdf");
@@ -1959,7 +1952,7 @@ void ProcessorContext::check_cancel()
 {
     if (stop.load())
         throw JobCanceled(false);
-    if (jobs.cancel_requested(job.id))
+    if (jobs.should_stop(job.id, job.lease_id))
         throw JobCanceled(true);
     if (std::chrono::steady_clock::now() > deadline)
         throw JobTimedOut();
@@ -2011,12 +2004,12 @@ RunResult run_tool(ProcessorContext &ctx, const std::vector<std::string> &argv,
     options.environment = env;
     options.stdin_data = stdin_data;
     options.cancel = [&ctx] {
-        return ctx.stop.load() || ctx.jobs.cancel_requested(ctx.job.id);
+        return ctx.stop.load() || ctx.jobs.should_stop(ctx.job.id, ctx.job.lease_id);
     };
     auto result = run_process(argv, options);
     if (result.canceled)
     {
-        bool user = ctx.jobs.cancel_requested(ctx.job.id);
+        bool user = ctx.jobs.should_stop(ctx.job.id, ctx.job.lease_id);
         throw JobCanceled(user);
     }
     if (result.timed_out)
@@ -2068,6 +2061,27 @@ std::string run_helper(ProcessorContext &ctx, const std::string &helper,
         throw ApiError(422, code, detail);
     }
     return result.out;
+}
+
+Json::Value inspect_pdf(ProcessorContext &ctx, const std::string &path)
+{
+    const auto report = ctx.work_path("inspection.json");
+    auto inspected = run_tool(
+        ctx, {ctx.config.python_bin, ctx.config.helpers_dir + "/pdfinspect.py", path, report},
+        60, {}, true);
+    if (inspected.exit_code == 0)
+    {
+        try
+        {
+            auto analysis = json_parse(read_file_limited(report, 16 * 1024 * 1024));
+            if (analysis.isObject())
+                return analysis;
+        }
+        catch (const std::exception &)
+        {
+        }
+    }
+    return Json::Value(Json::objectValue);
 }
 
 int pdf_page_count(ProcessorContext &ctx, const std::string &path)

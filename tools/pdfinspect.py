@@ -213,7 +213,7 @@ def collect_signatures(fields, out, depth=0):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         print(json.dumps({"error": "usage"}))
         return 2
     path = sys.argv[1]
@@ -443,6 +443,12 @@ def main():
                         try:
                             subtype = str(annot.get("/Subtype", "")).lstrip("/")
                             rect = annot.get("/Rect")
+                            components = list(annot.get("/C", []))
+                            color = (
+                                "#" + "".join(f"{round(255 * max(0, min(1, float(v)))):02x}"
+                                               for v in components)
+                                if len(components) == 3 else None
+                            )
                             result["annotations"].append(
                                 {
                                     "page": page_number,
@@ -450,8 +456,11 @@ def main():
                                     "subtype": subtype,
                                     "name": pdf_string(annot.get("/NM", "")),
                                     "title": pdf_string(annot.get("/T", "")),
-                                    "contents": pdf_string(annot.get("/Contents", ""))[:1000],
+                                    "contents": pdf_string(annot.get("/Contents", ""))[:4000],
                                     "widget": subtype == "Widget",
+                                    "color": color,
+                                    "opacity": float(annot.get("/CA", 1)),
+                                    "border_width": float(annot.get("/BS", {}).get("/W", 2)),
                                     "rect": [round(float(value), 2) for value in rect]
                                     if rect is not None
                                     else [],
@@ -478,7 +487,11 @@ def main():
     except Exception as exc:
         result["error"] = "invalid_pdf"
         result["detail"] = str(exc)[:200]
-    print(json.dumps(result, ensure_ascii=False))
+    if len(sys.argv) > 2:
+        with open(sys.argv[2], "w", encoding="utf-8") as handle:
+            json.dump(result, handle, ensure_ascii=False)
+    else:
+        print(json.dumps(result, ensure_ascii=False))
     return 0
 
 

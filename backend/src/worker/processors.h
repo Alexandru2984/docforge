@@ -89,6 +89,7 @@ std::string run_helper(ProcessorContext &ctx, const std::string &helper,
                        const std::vector<std::string> &args = {});
 
 int pdf_page_count(ProcessorContext &ctx, const std::string &path);
+Json::Value inspect_pdf(ProcessorContext &ctx, const std::string &path);
 bool pdf_is_encrypted(ProcessorContext &ctx, const std::string &path);
 std::string output_stem(const Document &doc);
 

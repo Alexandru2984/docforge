@@ -70,7 +70,7 @@ class Jobs
     std::optional<Job> claim(const std::string &worker_id);
     void heartbeat(const std::string &id, const std::string &lease_id,
                    int progress);
-    bool cancel_requested(const std::string &id);
+    bool should_stop(const std::string &id, const std::string &lease_id);
     bool succeed(const std::string &id, const std::string &lease_id,
                  const std::vector<std::string> &output_ids,
                  const Json::Value &result);
@@ -81,7 +81,8 @@ class Jobs
     void cleanup_expired(int limit = 200);
 
     void set_secret(const std::string &job_id, const std::string &secret);
-    std::optional<std::string> take_secret(const std::string &job_id);
+    std::optional<std::string> read_secret(const std::string &job_id,
+                                           const std::string &lease_id);
 
     Json::Value to_json(const Job &job, bool include_params = false) const;
     Json::Value stats() const;

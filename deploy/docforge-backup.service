@@ -2,7 +2,7 @@
 Description=DocForge scoped backup
 Documentation=https://docforge.micutu.com
 After=postgresql.service
-ConditionPathExists=/home/micu/docforge/scripts/backup.sh
+ConditionPathExists=/opt/docforge/libexec/backup.sh
 
 [Service]
 Type=oneshot
@@ -12,7 +12,7 @@ Nice=10
 IOSchedulingClass=idle
 UMask=0077
 EnvironmentFile=-/etc/docforge/backup.env
-ExecStart=/usr/bin/bash /home/micu/docforge/scripts/backup.sh
+ExecStart=/usr/bin/bash /opt/docforge/libexec/backup.sh
 ReadWritePaths=/var/backups/docforge /var/lib/docforge
 ProtectSystem=strict
 ProtectKernelTunables=true

@@ -8,6 +8,7 @@ import sys
 
 import pikepdf
 from pikepdf import Rectangle
+from page_geometry import visible_box
 
 MM = 72.0 / 25.4
 
@@ -25,6 +26,8 @@ def parse_pages(spec, count):
             first, last = token.split("-", 1)
             first = count if first == "z" else int(first)
             last = count if last == "z" else int(last)
+            if not 1 <= first <= last <= count:
+                raise ValueError("invalid page range")
             pages.update(range(first, last + 1))
         else:
             pages.add(count if token == "z" else int(token))
@@ -44,7 +47,7 @@ def main():
         for index, page in enumerate(pdf.pages, start=1):
             if index not in selected:
                 continue
-            box = page.mediabox
+            box = visible_box(page)
             x0 = float(box[0]) + margin
             y0 = float(box[1]) + margin
             x1 = float(box[2]) - margin

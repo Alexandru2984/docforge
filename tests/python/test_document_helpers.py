@@ -54,6 +54,13 @@ class TextDiffTests(unittest.TestCase):
         self.assertFalse(data["truncated"])
         self.assertEqual(len(data["entries"]), 1)
 
+    def test_comparison_checks_text_beyond_report_excerpt(self):
+        prefix = "A" * 550
+        data = self._diff(prefix + "left\n", prefix + "right\n")
+        self.assertFalse(data["identical"])
+        self.assertEqual(data["changed"], 1)
+        self.assertLess(len(data["entries"][0]["before"]), len(prefix))
+
     def test_large_changed_document_keeps_totals(self):
         left = "".join(f"left {index}\n" for index in range(2500))
         right = "".join(f"right {index}\n" for index in range(2500))
@@ -66,6 +73,51 @@ class TextDiffTests(unittest.TestCase):
 
 
 class PdfHelperTests(unittest.TestCase):
+    def test_redaction_uses_rotated_visible_page_coordinates(self):
+        import pikepdf
+        from PIL import Image
+        from reportlab.pdfgen import canvas
+
+        with tempfile.TemporaryDirectory() as directory:
+            original, source, output = [
+                os.path.join(directory, name + ".pdf")
+                for name in ("original", "source", "redacted")
+            ]
+            drawing = canvas.Canvas(original, pagesize=(300, 240))
+            drawing.setFillColorRGB(1, 0, 0)
+            drawing.rect(0, 0, 300, 240, fill=1, stroke=0)
+            drawing.setFillColorRGB(0, 1, 0)
+            drawing.rect(60, 40, 100, 90, fill=1, stroke=0)
+            drawing.setFillColorRGB(0, 0, 0)
+            drawing.drawString(75, 65, "Synthetic redaction marker")
+            drawing.showPage()
+            drawing.save()
+            with pikepdf.open(original) as pdf:
+                page = pdf.pages[0]
+                page.obj["/MediaBox"] = [20, 10, 300, 240]
+                page.obj["/CropBox"] = [60, 40, 260, 140]
+                page.obj["/Rotate"] = 90
+                pdf.save(source)
+
+            def sample(path, prefix):
+                subprocess.run(["pdftoppm", "-cropbox", "-r", "72", "-png",
+                                "-singlefile", path, prefix], check=True, timeout=30)
+                with Image.open(prefix + ".png") as image:
+                    self.assertEqual(image.size, (100, 200))
+                    return image.getpixel((20, 30)), image.getpixel((60, 160))
+
+            self.assertEqual(sample(source, os.path.join(directory, "before")),
+                             ((0, 255, 0), (255, 0, 0)))
+            result = run_helper("redact.py", {
+                "input": source, "output": output, "dpi": 72,
+                "pages": [{"page": 1, "rects": [{"x": .1, "y": .1, "w": .3, "h": .35}]}],
+                "terms": ["Synthetic redaction marker"],
+            })
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(json.loads(result.stdout)["verification"]["text_checked"])
+            self.assertEqual(sample(output, os.path.join(directory, "after")),
+                             ((0, 0, 0), (255, 0, 0)))
+
     def _pdf(self, path, pages=4):
         from reportlab.lib.pagesizes import A4
         from reportlab.pdfgen import canvas

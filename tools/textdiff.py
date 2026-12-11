@@ -12,24 +12,20 @@ MAX_LINES = 2000
 MAX_LINE_LENGTH = 500
 
 
-def clean(lines):
-    result = []
-    for line in lines:
-        value = line.rstrip("\n\r")
-        if len(value) > MAX_LINE_LENGTH:
-            value = value[:MAX_LINE_LENGTH] + "…"
-        result.append(value)
-    return result
+def excerpt(line):
+    if len(line) > MAX_LINE_LENGTH:
+        return line[:MAX_LINE_LENGTH] + "…"
+    return line
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         print(json.dumps({"error": "usage"}))
         return 2
     with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as handle:
-        left = clean(handle.readlines())
+        left = [line.rstrip("\n\r") for line in handle]
     with open(sys.argv[2], "r", encoding="utf-8", errors="replace") as handle:
-        right = clean(handle.readlines())
+        right = [line.rstrip("\n\r") for line in handle]
     matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False)
     added = removed = changed = 0
     entries = []
@@ -42,14 +38,14 @@ def main():
                 for line in right[j1:j2]:
                     if len(entries) >= MAX_LINES:
                         break
-                    entries.append({"type": "added", "text": line})
+                    entries.append({"type": "added", "text": excerpt(line)})
         elif tag == "delete":
             removed += i2 - i1
             if len(entries) < MAX_LINES:
                 for line in left[i1:i2]:
                     if len(entries) >= MAX_LINES:
                         break
-                    entries.append({"type": "removed", "text": line})
+                    entries.append({"type": "removed", "text": excerpt(line)})
         else:
             changed += max(i2 - i1, j2 - j1)
             if len(entries) < MAX_LINES:
@@ -59,23 +55,23 @@ def main():
                     before = left[i1 + offset] if i1 + offset < i2 else ""
                     after = right[j1 + offset] if j1 + offset < j2 else ""
                     entries.append(
-                        {"type": "changed", "before": before, "after": after}
+                        {"type": "changed", "before": excerpt(before), "after": excerpt(after)}
                     )
-    print(
-        json.dumps(
-            {
-                "left_lines": len(left),
-                "right_lines": len(right),
-                "added": added,
-                "removed": removed,
-                "changed": changed,
-                "identical": added == 0 and removed == 0 and changed == 0,
-                "entries": entries,
-                "truncated": added + removed + changed > len(entries),
-            },
-            ensure_ascii=False,
-        )
-    )
+    result = {
+        "left_lines": len(left),
+        "right_lines": len(right),
+        "added": added,
+        "removed": removed,
+        "changed": changed,
+        "identical": added == 0 and removed == 0 and changed == 0,
+        "entries": entries,
+        "truncated": added + removed + changed > len(entries),
+    }
+    if len(sys.argv) == 4:
+        with open(sys.argv[3], "w", encoding="utf-8") as handle:
+            json.dump(result, handle, ensure_ascii=False)
+    else:
+        print(json.dumps(result, ensure_ascii=False))
     return 0
 
 
