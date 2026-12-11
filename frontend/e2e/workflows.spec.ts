@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -6,6 +6,23 @@ import { login } from './login';
 
 const email = process.env.DOCFORGE_E2E_EMAIL;
 const password = process.env.DOCFORGE_E2E_PASSWORD;
+
+async function createOutputFolder(request: APIRequestContext, csrf: string, label: string) {
+  const response = await request.post('/api/v1/folders', {
+    headers: { 'X-CSRF-Token': csrf },
+    data: { name: `${label} ${Date.now()}` },
+  });
+  expect(response.status()).toBe(201);
+  return (await response.json()).id as string;
+}
+
+async function expectOutputsInFolder(request: APIRequestContext, ids: string[], folderId: string) {
+  for (const id of ids) {
+    const response = await request.get(`/api/v1/documents/${id}`);
+    expect(response.ok()).toBeTruthy();
+    expect((await response.json()).folder_id).toBe(folderId);
+  }
+}
 
 test.describe('DocForge workflow studio', () => {
   test.skip(!email || !password, 'credentials not configured');
@@ -15,6 +32,7 @@ test.describe('DocForge workflow studio', () => {
     await login(page);
     const me = await (await request.get('/api/v1/auth/me')).json();
     const csrf = me.csrf_token as string;
+    const folderId = await createOutputFolder(request, csrf, 'Workflow output');
     const fixture = path.join(process.cwd(), 'e2e', 'fixtures', 'sample.pdf');
     const names: string[] = [];
     const ids: string[] = [];
@@ -51,6 +69,7 @@ test.describe('DocForge workflow studio', () => {
     for (const name of names) {
       await page.getByText(name, { exact: true }).click();
     }
+    await page.getByLabel(/save results to folder|salvează rezultatele în folder/i).selectOption(folderId);
     await page.getByRole('button', { name: /start workflow|pornește fluxul/i }).click();
     await page.waitForURL(/\/app\/jobs\//);
     const jobId = page.url().split('/').pop()!;
@@ -64,6 +83,7 @@ test.describe('DocForge workflow studio', () => {
     const result = job?.result as Record<string, unknown>;
     expect(Array.isArray(result.steps)).toBeTruthy();
     expect((job?.output_ids as string[]).length).toBe(2);
+    await expectOutputsInFolder(request, job?.output_ids as string[], folderId);
     await expect(page.getByText(/workflow steps|pașii fluxului/i)).toBeVisible({
       timeout: 30_000,
     });
@@ -72,6 +92,8 @@ test.describe('DocForge workflow studio', () => {
   test('runs an independent batch through the UI', async ({ page }) => {
     const request = page.context().request;
     await login(page);
+    const me = await (await request.get('/api/v1/auth/me')).json();
+    const folderId = await createOutputFolder(request, me.csrf_token, 'Batch output');
     await page.goto('/app/batch');
     await expect(page.getByRole('heading', { name: /batch processing|procesare în lot/i })).toBeVisible();
 
@@ -83,6 +105,7 @@ test.describe('DocForge workflow studio', () => {
     for (const doc of ready) {
       await page.getByText(doc.name, { exact: true }).first().click();
     }
+    await page.getByLabel(/save results to folder|salvează rezultatele în folder/i).selectOption(folderId);
     await page.getByRole('button', { name: /start batch|pornește lotul/i }).click();
     await page.waitForURL(/\/app\/jobs\//);
     const jobId = page.url().split('/').pop()!;
@@ -94,6 +117,7 @@ test.describe('DocForge workflow studio', () => {
     }
     expect(job?.status).toBe('succeeded');
     expect(((job?.output_ids as string[]) ?? []).length).toBeGreaterThan(0);
+    await expectOutputsInFolder(request, job?.output_ids as string[], folderId);
     await expect(page.getByText(/batch results|rezultate lot/i)).toBeVisible({
       timeout: 30_000,
     });

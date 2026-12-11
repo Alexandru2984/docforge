@@ -35,6 +35,7 @@ Historical results are kept in the original milestone and implementation reports
 | Reliability concern | Connection recreation could lose a pool slot. Database work now releases a slot after transaction destruction and preserves it when reconnect fails. Output TTL lookup no longer recursively leases inside the quota transaction. Sustained outage/reconnect under load remains open. |
 | Reliability concern | Exceptions escaping worker finalization could unwind past a joinable thread. The heartbeat is scope-bound. Subprocess stdin can no longer block a job before its timeout starts, and exceptions in cancellation checks terminate and reap the child. |
 | Data-integrity concern | A rejected replacement password consumed the reset token. Token consumption, password change and browser-session revocation now commit together, with other reset links invalidated. An isolated invitation/reset/login workflow verified the fix. |
+| Confirmed defensive security issue | Starting a new enrollment could disable an active TOTP factor. The server now protects active enrollment and validates pending codes against the secret locked for the update. The new synthetic test detected the original behavior and passed after the fix. |
 | Confirmed functional defect | Metadata stripping silently left the Info dictionary intact. The stripping operation now removes descriptive metadata while preserving document structures such as attachments. Sanitization uses the same metadata removal alongside its own structure-removal options. |
 | Confirmed functional defect | Watermarks could ignore a horizontal angle, overflow small pages and lose opacity during color assignment. The new fixture checks complete extracted text and rendered opacity on a small page. |
 | Confirmed functional defect | Redaction used the media box for a selection made against the visible viewport. A rotated, cropped, non-zero-origin fixture checks exact raster dimensions, pixels in and out of the selected area and text verification. Crop and overlay now use the visible box. |
@@ -44,6 +45,7 @@ Historical results are kept in the original milestone and implementation reports
 | Performance concern | The static fallback shifted when the SPA mounted. Static content now stays outside the document flow when React mounts. PDF.js page canvases cancel pending renders and release their backing allocation on unmount. |
 | Accessibility issue | Expanded axe tests found an unnamed login password control. Password controls and shared direct form controls now have programmatically linked labels. |
 | Usability issue | The Romanian experience lacked matching URLs for landing, help and privacy. Locale follows the public route, and the language toggle preserves the equivalent page. Static no-script navigation and hreflang are tested. |
+| Confirmed functional defect | Workflow and batch submissions accepted a destination folder without placing outputs in it. Output registration now resolves the selected folder under the owner's account and reports a clear conflict if it disappears. |
 | Confirmed defensive security issue | The root-run backup entry point depended on a writable source checkout. The release installs a root-owned entry point. Backups also compare document paths, sizes and hashes in the dump with archived bytes before publication. |
 | Documentation discrepancy | PDF/A and axe are implemented. The current subprocess virtual-address cap is 3 GiB. Historical release records retain their original scope. |
 
@@ -79,6 +81,16 @@ Historical results are kept in the original milestone and implementation reports
   An initial editor failure was traced to the local tool profile denying writes
   in the first scratch directory. The suite passed in task-owned private scratch
   compatible with the existing profile.
+- Synthetic tenant checks covered owner-only access to document files, versions,
+  drafts, organizer plans, jobs and workflows. A synthetic administrator could
+  not read another tenant's private data, and a document API token could not
+  access administrator or token-management routes. Missing CSRF was rejected.
+- Workflow execution retained a queued snapshot after editing its saved
+  definition. An isolated batch with one invalid page selection reported a
+  partial result and saved the valid output in the selected folder.
+- Nine sequential API health checks returned 503 while the isolated PostgreSQL
+  instance was stopped. The same API and worker processes recovered when it
+  restarted. No production service participated in the interruption.
 - The frontend type check, 11 Vitest tests, SEO checks and bundle budget passed.
   The sitemap contains 82 URLs including 74 localized tool pages.
 - Synthetic backup drill restored one PDF to a separate database and directory.
@@ -88,6 +100,13 @@ Historical results are kept in the original milestone and implementation reports
 - A bounded, ten-test helper workload took 2.79 s wall time, 2.02 s user CPU,
   0.44 s system CPU and 46.2 MiB maximum RSS under GNU time. This is a fixture
   suite, with no inference about production job latency or physical SSD writes.
+- In an isolated PostgreSQL fixture with 10,800 documents across 60 synthetic
+  accounts, warm query plans used an owner-index bitmap scan. One measured
+  50-row list/count took 0.649 ms and one owner quota sum took 0.272 ms,
+  each over 180 candidate rows. These measurements exclude application latency.
+- LibreOffice conversion and PDF/A-3b validation passed in a transient test
+  unit with private networking and the worker's virtual address limit. Its
+  runtime was 13.712 s with 100.2 MB peak cgroup memory and no swap.
 
 Three mobile Lighthouse 12.6.1 runs per route, served from the isolated static
 build. Values are medians. CLS before the fallback change is included for a
@@ -118,8 +137,8 @@ wider advisory review and upstream action provenance review remain open.
 - Job outputs are still registered individually before finalization. Terminal
   orphan reconciliation and multi-output atomic publication remain open.
   A database commit whose outcome is unknown retains its file for reconciliation.
-- Fresh schema creation and a synthetic lineage upgrade passed. Repeated DB
-  interruption, version/quota benchmarks and a concurrent backup restore drill
+- Fresh schema creation, a synthetic lineage upgrade and one DB interruption
+  drill passed. Long-running contention and concurrent backup restoration
   remain open.
 - Signing, qualification, advanced PDF/X and nested editor groups remain
   deferred. Resend requires a DocForge-specific API key and verified sender

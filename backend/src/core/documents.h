@@ -68,7 +68,8 @@ class Documents
                            const std::string &parent_id, bool temporary,
                            const std::string &source_job_id = {},
                            const std::string &version_operation = {},
-                           const std::string &source_job_lease = {});
+                           const std::string &source_job_lease = {},
+                           const std::string &folder_id = {});
 
     Document get(const std::string &owner_id, const std::string &id) const;
     Document get_any(const std::string &id) const;
@@ -125,7 +126,8 @@ class Documents
                             const std::string &kind, bool validate_upload,
                             const std::string &source_job_id = {},
                             const std::string &version_operation = {},
-                            const std::string &source_job_lease = {});
+                            const std::string &source_job_lease = {},
+                            const std::string &folder_id = {});
     void remove_row_and_files(const Document &doc);
     std::string unique_name(const std::string &owner_id,
                             const std::string &name) const;

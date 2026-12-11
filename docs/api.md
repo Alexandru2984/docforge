@@ -141,6 +141,9 @@ millimetres per page. The worker rebuilds the PDF from the plan in one job.
 - `POST /batch` applies one `each`-capable operation independently to up to ten
   documents. Successful items are registered even when another item fails; the
   result contains `items`, `succeeded`, `failed` and `partial`.
+- Both execution endpoints accept an optional owner-scoped `folder_id`.
+  Outputs are registered in that folder. If it is removed before
+  registration, the job reports `output_folder_unavailable`.
 
 Workflow step parameters are validated against an explicit allowlist. Arbitrary
 commands, passwords, executable paths and unsupported job kinds are rejected.

@@ -104,6 +104,8 @@ std::vector<RegisteredOutput> register_outputs(
     ProcessorContext &ctx, bool temporary, std::vector<std::string> &created)
 {
     std::vector<RegisteredOutput> registered;
+    const auto folder = (ctx.job.kind == "workflow" || ctx.job.kind == "batch")
+                            ? json_str(ctx.params, "folder_id") : std::string{};
     for (const auto &file : ctx.outputs)
     {
         auto parent = file.parent_id.empty()
@@ -113,7 +115,7 @@ std::vector<RegisteredOutput> register_outputs(
         auto operation = file.operation.empty() ? ctx.job.kind : file.operation;
         auto doc = ctx.documents.create_output(
             ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary,
-            ctx.job.id, operation, ctx.job.lease_id);
+            ctx.job.id, operation, ctx.job.lease_id, folder);
         created.push_back(doc.id);
         Json::Value analysis(Json::objectValue);
         int page_count = 0;

@@ -155,13 +155,14 @@ Document Documents::create_output(const std::string &owner_id,
                                   const std::string &parent_id, bool temporary,
                                   const std::string &source_job_id,
                                   const std::string &version_operation,
-                                  const std::string &source_job_lease)
+                                  const std::string &source_job_lease,
+                                  const std::string &folder_id)
 {
     auto clean_name = sanitize_filename(name.empty() ? "output" : name);
     clean_name = ensure_extension(clean_name, mime);
     return insert_checked(owner_id, temp_path, clean_name, mime, parent_id,
                           temporary, "output", false, source_job_id,
-                          version_operation, source_job_lease);
+                          version_operation, source_job_lease, folder_id);
 }
 
 Document Documents::insert_checked(const std::string &owner_id,
@@ -172,7 +173,8 @@ Document Documents::insert_checked(const std::string &owner_id,
                                    const std::string &kind, bool validate_upload,
                                    const std::string &source_job_id,
                                    const std::string &version_operation,
-                                   const std::string &source_job_lease)
+                                   const std::string &source_job_lease,
+                                   const std::string &folder_id)
 {
     (void)validate_upload;
     std::string digest;
@@ -200,6 +202,15 @@ Document Documents::insert_checked(const std::string &owner_id,
                     pqxx::params{source_job_id, owner_id, source_job_lease});
                 if (lease.empty())
                     throw ApiError(409, "job_inactive", "The job attempt is no longer active");
+            }
+            if (!folder_id.empty())
+            {
+                auto folder = tx.exec(
+                    "SELECT id FROM folders WHERE id=$1 AND owner_id=$2 FOR KEY SHARE",
+                    pqxx::params{folder_id, owner_id});
+                if (folder.empty())
+                    throw ApiError(409, "output_folder_unavailable",
+                                   "The output folder is no longer available");
             }
             auto used = tx.exec(
                 "SELECT COALESCE(sum(size_bytes),0)::text AS used FROM documents WHERE owner_id=$1",
@@ -230,16 +241,16 @@ Document Documents::insert_checked(const std::string &owner_id,
             tx.exec(
                 "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, "
                 "storage_key, kind, parent_id, temporary, expires_at, source_job_id, "
-                "version_group_id, version_number, version_operation) "
+                "version_group_id, version_number, version_operation, folder_id) "
                 "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,$10, "
                 "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END, "
-                "NULLIF($12,'')::uuid,$13::uuid,$14,$15)",
+                "NULLIF($12,'')::uuid,$13::uuid,$14,$15,NULLIF($16,'')::uuid)",
                 pqxx::params{id, owner_id, final_name, mime,
                              std::to_string(size), digest, key,
                              kind == "output" ? "output" : "original",
                              parent_id, temporary,
                              std::to_string(ttl), source_job_id, group_id,
-                             std::to_string(version_number), version_operation});
+                             std::to_string(version_number), version_operation, folder_id});
         });
     }
     catch (const pqxx::in_doubt_error &)
