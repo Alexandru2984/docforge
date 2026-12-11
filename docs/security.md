@@ -234,6 +234,8 @@ report.
 
 Password reset consumes the token, changes the password and revokes browser
 sessions in one transaction. Other outstanding reset links are invalidated.
+Starting enrollment cannot overwrite an active TOTP secret. To start over
+with an active factor, use the password-protected removal flow.
 The worker checks the lease before registering outputs and honors accepted
 cancellation during finalization. See the [independent review](independent-review.md)
 for coverage and remaining output-publication risks.

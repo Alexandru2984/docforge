@@ -29,21 +29,27 @@ void send_verification(AppState &state, const std::string &user_id,
         (*debug)["verification_token"] = token;
 }
 
-Json::Value totp_secret_for(AppState &state, const std::string &user_id)
+std::string decrypt_totp_secret(AppState &state, const std::string &user_id,
+                                const std::string &encrypted)
 {
-    auto rows = state.db.query(
-        "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users WHERE id=$1",
-        pqxx::params{user_id});
-    if (rows.empty() || rows[0]["secret"].empty())
+    if (encrypted.empty())
         throw ApiError(400, "totp_not_setup", "Two-factor setup was not started");
-    auto raw = base64_decode(rows[0]["secret"]);
+    auto raw = base64_decode(encrypted);
     if (!raw)
         throw ApiError(500, "totp_error", "Two-factor secret is unreadable");
     auto plain = aes_gcm_decrypt(state.config.encryption_key, *raw,
                                  "totp:" + user_id);
     if (!plain)
         throw ApiError(500, "totp_error", "Two-factor secret is unreadable");
-    return Json::Value(*plain);
+    return *plain;
+}
+
+std::string totp_secret_for(AppState &state, const std::string &user_id)
+{
+    auto row = state.db.query_one(
+        "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users WHERE id=$1",
+        pqxx::params{user_id});
+    return decrypt_totp_secret(state, user_id, row["secret"]);
 }
 
 }  // namespace
@@ -194,7 +200,7 @@ void register_auth_routes(AppState &state)
               }
               if (totp_enabled)
               {
-                  auto secret = totp_secret_for(state, row["id"]).asString();
+                  auto secret = totp_secret_for(state, row["id"]);
                   if (!state.auth.totp_verify(secret, code))
                   {
                       state.auth.log_event(row["id"], "totp_failed", ip,
@@ -227,7 +233,7 @@ void register_auth_routes(AppState &state)
                   return error;
               auto body = request_json(req);
               auto code = json_str(body, "code");
-              auto secret = totp_secret_for(state, ctx->user.id).asString();
+              auto secret = totp_secret_for(state, ctx->user.id);
               if (!state.auth.totp_verify(secret, code))
               {
                   state.auth.log_event(ctx->user.id, "totp_failed",
@@ -467,10 +473,13 @@ void register_auth_routes(AppState &state)
               auto secret = state.auth.totp_new_secret();
               auto encrypted = aes_gcm_encrypt(state.config.encryption_key, secret,
                                                 "totp:" + ctx->user.id);
-              state.db.execute(
-                  "UPDATE users SET totp_secret_enc=$2, totp_enabled=false, "
-                  "updated_at=now() WHERE id=$1",
+              auto changed = state.db.execute(
+                  "UPDATE users SET totp_secret_enc=$2, updated_at=now() "
+                  "WHERE id=$1 AND NOT totp_enabled",
                   pqxx::params{ctx->user.id, base64_encode(encrypted)});
+              if (changed == 0)
+                  throw ApiError(409, "totp_already_enabled",
+                                 "Two-factor authentication is already enabled");
               Json::Value out(Json::objectValue);
               out["secret"] = secret;
               out["otpauth_uri"] = state.auth.totp_uri(ctx->user.email, secret);
@@ -487,13 +496,19 @@ void register_auth_routes(AppState &state)
                   throw ApiError(403, "forbidden",
                                  "Two-factor setup requires a browser session");
               auto body = request_json(req);
-              auto secret = totp_secret_for(state, ctx->user.id).asString();
-              if (!state.auth.totp_verify(secret, json_str(body, "code")))
-                  throw ApiError(400, "invalid_code",
-                                 "The verification code is invalid");
-              state.db.execute(
-                  "UPDATE users SET totp_enabled=true, updated_at=now() WHERE id=$1",
-                  pqxx::params{ctx->user.id});
+              auto code = json_str(body, "code");
+              state.db.run([&](pqxx::work &tx) {
+                  auto row = tx.exec(
+                      "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users WHERE id=$1 FOR UPDATE",
+                      pqxx::params{ctx->user.id});
+                  auto encrypted = row.empty() ? std::string{} : row[0]["secret"].as<std::string>();
+                  auto secret = decrypt_totp_secret(state, ctx->user.id, encrypted);
+                  if (!state.auth.totp_verify(secret, code))
+                      throw ApiError(400, "invalid_code",
+                                     "The verification code is invalid");
+                  tx.exec("UPDATE users SET totp_enabled=true, updated_at=now() WHERE id=$1",
+                          pqxx::params{ctx->user.id});
+              });
               state.auth.log_event(ctx->user.id, "totp_enabled", client_ip(req),
                                    request_user_agent(req));
               return json_response(Json::Value(Json::objectValue));

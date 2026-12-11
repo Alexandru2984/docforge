@@ -1,7 +1,19 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 
-test('a valid reset link survives password validation and revokes existing sessions', async ({
+function currentTotp(secret: string) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const bits = Array.from(secret, (character) =>
+    alphabet.indexOf(character).toString(2).padStart(5, '0')).join('');
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const digest = createHmac('sha1', key).update(counter).digest();
+  const offset = digest[digest.length - 1] & 15;
+  return String((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+test('invitation, password recovery and active two-factor enrollment', async ({
   playwright, request, baseURL,
 }) => {
   test.skip(!process.env.DOCFORGE_E2E_EMAIL || !baseURL
@@ -42,8 +54,34 @@ test('a valid reset link survives password validation and revokes existing sessi
     expect((await reset(newPassword)).ok()).toBeTruthy();
     expect((await member.get('/api/v1/auth/me')).status()).toBe(401);
     expect((await reset(newPassword)).status()).toBe(400);
-    expect((await member.post('/api/v1/auth/login', {
+    const signIn = () => member.post('/api/v1/auth/login', {
       headers: { Origin: baseURL! }, data: { email, password: newPassword },
+    });
+    const signedIn = await signIn();
+    expect(signedIn.ok()).toBeTruthy();
+    const auth = await signedIn.json();
+    const memberHeaders = { Origin: baseURL!, 'X-CSRF-Token': auth.csrf_token };
+    const setup = await member.post('/api/v1/auth/totp/setup', { headers: memberHeaders });
+    expect(setup.ok()).toBeTruthy();
+    const { secret } = await setup.json();
+    expect((await member.post('/api/v1/auth/totp/enable', {
+      headers: memberHeaders, data: { code: currentTotp(secret) },
+    })).ok()).toBeTruthy();
+    expect((await member.post('/api/v1/auth/totp/setup', { headers: memberHeaders })).status()).toBe(409);
+    expect((await member.post('/api/v1/auth/logout', { headers: memberHeaders })).status()).toBe(204);
+    const pending = await (await signIn()).json();
+    expect(pending.totp_required).toBe(true);
+    expect((await member.get('/api/v1/documents')).status()).toBe(403);
+    const verified = await member.post('/api/v1/auth/totp/verify', {
+      headers: { Origin: baseURL!, 'X-CSRF-Token': pending.csrf_token },
+      data: { code: currentTotp(secret) },
+    });
+    expect(verified.ok()).toBeTruthy();
+    expect((await member.get('/api/v1/documents')).ok()).toBeTruthy();
+    const verification = await verified.json();
+    const verifiedHeaders = { Origin: baseURL!, 'X-CSRF-Token': verification.csrf_token };
+    expect((await member.post('/api/v1/auth/totp/disable', {
+      headers: verifiedHeaders, data: { password: newPassword },
     })).ok()).toBeTruthy();
   } finally {
     await member.dispose();
