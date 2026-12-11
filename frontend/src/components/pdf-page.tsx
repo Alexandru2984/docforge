@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PDFDocumentProxy } from 'pdfjs-dist';
+import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
 
 export function PdfPageCanvas({
   pdf,
@@ -21,12 +21,14 @@ export function PdfPageCanvas({
   }, [onSize]);
   useEffect(() => {
     let cancelled = false;
-    (async () => {
+    let task: RenderTask | undefined;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    void (async () => {
       const page = await pdf.getPage(pageNumber);
-      if (cancelled || !canvasRef.current) return;
+      if (cancelled) return;
       const viewport = page.getViewport({ scale });
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const canvas = canvasRef.current;
       canvas.width = Math.floor(viewport.width * ratio);
       canvas.height = Math.floor(viewport.height * ratio);
       canvas.style.width = `${viewport.width}px`;
@@ -34,17 +36,19 @@ export function PdfPageCanvas({
       onSizeRef.current?.({ width: viewport.width, height: viewport.height });
       const context = canvas.getContext('2d');
       if (!context) return;
-      await page
-        .render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-        })
-        .promise.catch(() => undefined);
-    })();
+      task = page.render({
+        canvas,
+        canvasContext: context,
+        viewport,
+        transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+      });
+      await task.promise;
+    })().catch(() => undefined);
     return () => {
       cancelled = true;
+      task?.cancel();
+      canvas.width = 0;
+      canvas.height = 0;
     };
   }, [pdf, pageNumber, scale]);
   return (
@@ -65,12 +69,13 @@ export function PdfPageThumb({
   scale?: number;
 }) {
   const [visible, setVisible] = useState(false);
+  const [aspectRatio, setAspectRatio] = useState(3 / 4);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
     const observer = new IntersectionObserver(
-      (entries) => entries.some((entry) => entry.isIntersecting) && setVisible(true),
+      ([entry]) => setVisible(entry.isIntersecting),
       { rootMargin: '300px' },
     );
     observer.observe(node);
@@ -79,9 +84,11 @@ export function PdfPageThumb({
   return (
     <div ref={ref} className="w-full">
       {visible ? (
-        <PdfPageCanvas pdf={pdf} pageNumber={pageNumber} scale={scale} />
+        <PdfPageCanvas pdf={pdf} pageNumber={pageNumber} scale={scale}
+          onSize={({ width, height }) => setAspectRatio(width / height)} />
       ) : (
-        <div className="aspect-[3/4] w-full rounded border border-line bg-surface-2" />
+        <div className="w-full rounded border border-line bg-surface-2"
+          style={{ aspectRatio }} />
       )}
     </div>
   );

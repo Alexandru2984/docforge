@@ -77,6 +77,9 @@ export interface DocumentAnalysis {
     contents: string;
     widget: boolean;
     rect: number[];
+    color?: string | null;
+    opacity?: number;
+    border_width?: number;
   }>;
   annotation_count?: number;
   has_javascript?: boolean;
@@ -246,7 +249,7 @@ export interface JobResult {
   source_errors?: boolean;
   linearized?: boolean;
   conversion?: string;
-  validation?: 'passed' | 'failed' | 'unavailable';
+  validation?: 'passed' | 'failed' | 'unavailable' | 'timed_out';
   profile?: string;
   validated_profile?: string;
   validator?: string;

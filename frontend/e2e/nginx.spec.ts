@@ -27,6 +27,25 @@ test.describe('DocForge production-like static serving', () => {
     expect(await romanian.text()).toContain('Combină fișiere PDF');
     expect(await romanian.text()).toContain('hreflang="en"');
 
+    for (const [route, heading] of [
+      ['/ro', 'Documente, fără compromisuri.'],
+      ['/ro/help', 'Ajutor și documentație'],
+      ['/ro/privacy', 'Confidențialitate'],
+    ]) {
+      const localized = await request.get(route);
+      expect(localized.status()).toBe(200);
+      const body = await localized.text();
+      expect(body).toContain('<html lang="ro">');
+      expect(body).toContain(heading);
+    }
+
+    const missingPage = await request.get('/ro/tools/unknown-docforge-tool');
+    expect(missingPage.status()).toBe(404);
+    expect(missingPage.headers()['x-robots-tag']).toContain('noindex');
+    const missingAsset = await request.get('/assets/docforge-missing.mjs');
+    expect(missingAsset.status()).toBe(404);
+    expect(await missingAsset.text()).not.toContain('id="root"');
+
     const app = await request.get('/app');
     expect(app.status()).toBe(200);
     expect(app.headers()['x-robots-tag']).toContain('noindex');
@@ -35,5 +54,24 @@ test.describe('DocForge production-like static serving', () => {
     expect(api.status()).toBe(200);
     expect(api.headers()['content-type']).toContain('application/json');
     expect((await api.json()).name).toBe('DocForge');
+  });
+
+  test('public pages remain readable without JavaScript and switch by URL', async ({ browser, page }) => {
+    const noScript = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const tools = await noScript.newPage();
+      await tools.goto('/ro/tools');
+      await expect(tools.getByRole('link', { name: /Combină fișiere PDF/i }).first()).toBeVisible();
+    } finally {
+      await noScript.close();
+    }
+    await page.goto('/tools/merge-pdf');
+    await page.getByRole('button', { name: 'Change language' }).click();
+    await expect(page).toHaveURL(/\/ro\/tools\/merge-pdf$/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ro');
+    await expect(page.locator('#seo-fallback')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Schimbă limba' }).click();
+    await expect(page).toHaveURL(/\/tools\/merge-pdf$/);
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   });
 });

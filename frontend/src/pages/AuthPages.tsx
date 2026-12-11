@@ -209,6 +209,7 @@ export function LoginPage() {
             </Field>
             <Field
               label={t('auth.password')}
+              id="login-password"
               required
               hint={
                 <Link className="text-accent hover:underline" to="/forgot-password">
@@ -217,6 +218,7 @@ export function LoginPage() {
               }
             >
               <PasswordInput
+                id="login-password"
                 value={password}
                 onChange={setPassword}
                 autoComplete="current-password"
@@ -352,15 +354,17 @@ export function RegisterPage() {
             maxLength={80}
           />
         </Field>
-        <Field label={t('auth.password')} hint={t('auth.passwordHint')} required>
+        <Field label={t('auth.password')} hint={t('auth.passwordHint')} id="register-password" required>
           <PasswordInput
+            id="register-password"
             value={password}
             onChange={setPassword}
             autoComplete="new-password"
           />
         </Field>
-        <Field label={t('auth.confirmPassword')} required>
+        <Field label={t('auth.confirmPassword')} id="register-confirm" required>
           <PasswordInput
+            id="register-confirm"
             value={confirm}
             onChange={setConfirm}
             autoComplete="new-password"
@@ -539,15 +543,17 @@ export function ResetPasswordPage() {
         <form onSubmit={(event) => void submit(event)} className="space-y-4">
           {error && <Alert tone="danger">{error}</Alert>}
           {!token && <Alert tone="danger">Reset token is missing.</Alert>}
-          <Field label={t('auth.password')} hint={t('auth.passwordHint')} required>
+          <Field label={t('auth.password')} hint={t('auth.passwordHint')} id="reset-password" required>
             <PasswordInput
+              id="reset-password"
               value={password}
               onChange={setPassword}
               autoComplete="new-password"
             />
           </Field>
-          <Field label={t('auth.confirmPassword')} required>
+          <Field label={t('auth.confirmPassword')} id="reset-confirm" required>
             <PasswordInput
+              id="reset-confirm"
               value={confirm}
               onChange={setConfirm}
               autoComplete="new-password"

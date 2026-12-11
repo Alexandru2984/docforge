@@ -15,28 +15,21 @@ import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { popularTools, toolByKind } from '@/lib/tools';
-import { absoluteUrl, SITE_ORIGIN } from '@/lib/seo';
+import { publicMetadata, SITE_ORIGIN, toolPath, toolSeoByKind } from '@/lib/seo';
+import { localizedPublicPath } from '@/lib/publicRoutes';
 import { ButtonLink } from '@/components/ui';
 
 export function LandingPage() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { user } = useAuth();
   usePageMeta({
-    title: 'DocForge — Private document workspace',
-    description:
-      'Merge, split, compress, OCR, edit, redact and inspect PDFs on a private server. No AI providers, no tracking.',
-    canonical: absoluteUrl('/'),
+    ...publicMetadata('/', language),
     jsonLd: [
       {
         '@context': 'https://schema.org',
         '@type': 'WebSite',
         name: 'DocForge',
         url: SITE_ORIGIN,
-        potentialAction: {
-          '@type': 'SearchAction',
-          target: `${SITE_ORIGIN}/tools?q={search_term_string}`,
-          'query-input': 'required name=search_term_string',
-        },
       },
       {
         '@context': 'https://schema.org',
@@ -49,7 +42,7 @@ export function LandingPage() {
   });
 
   const primary = user ? '/app' : '/register';
-  const secondary = user ? '/app/tools' : '/tools';
+  const secondary = user ? '/app/tools' : localizedPublicPath('/tools', language);
 
   return (
     <div>
@@ -192,7 +185,9 @@ export function LandingPage() {
             {popularTools.map((kind) => {
               const tool = toolByKind(kind);
               if (!tool) return null;
-              const target = user ? `/app/tools/${tool.kind}` : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;
+              const seo = toolSeoByKind.get(tool.kind);
+              const target = user ? `/app/tools/${tool.kind}`
+                : seo ? toolPath(seo.slug, language) : secondary;
               return (
                 <Link
                   key={kind}
@@ -296,7 +291,7 @@ export function LandingPage() {
               {t('landing.privacyBody')}
             </p>
             <ButtonLink
-              to="/privacy"
+              to={localizedPublicPath('/privacy', language)}
               variant="outline"
               size="sm"
               className="mt-6 border-[#2dd4bf]/40 !text-[#d1fae5] hover:bg-[#2dd4bf]/10 hover:!text-white"

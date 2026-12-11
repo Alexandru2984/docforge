@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import type { Job } from '@/lib/types';
+import { localizedPublicPath, publicRoute } from './publicRoutes';
 
 export function useAsync<T>(
   loader: () => Promise<T>,
@@ -125,6 +126,24 @@ export function usePageMeta(options: {
         document.head.appendChild(canonicalTag);
       }
       canonicalTag.href = canonical;
+    } else {
+      canonicalTag?.remove();
+    }
+
+    document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((tag) => tag.remove());
+    if (canonical && !noindex) {
+      const { origin, pathname } = new URL(canonical);
+      const route = publicRoute(pathname);
+      if (route) {
+        for (const language of ['en', 'ro', 'x-default'] as const) {
+          const link = document.createElement('link');
+          link.rel = 'alternate';
+          link.hreflang = language;
+          link.href = origin + localizedPublicPath(route.englishPath, language === 'ro' ? 'ro' : 'en');
+          document.head.appendChild(link);
+        }
+        metaTag('property', 'og:locale').content = route.language === 'ro' ? 'ro_RO' : 'en_US';
+      }
     }
 
     let jsonLdTag = document.querySelector<HTMLScriptElement>(

@@ -90,6 +90,9 @@ function ScrollToTop() {
 }
 
 export function App() {
+  useEffect(() => {
+    document.getElementById('seo-fallback')?.remove();
+  }, []);
   return (
     <ErrorBoundary>
       <ScrollToTop />
@@ -103,12 +106,15 @@ export function App() {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/ro" element={<LandingPage />} />
           <Route path="/tools" element={<ToolsPage />} />
           <Route path="/ro/tools" element={<ToolsPage />} />
           <Route path="/tools/:slug" element={<ToolLandingPage />} />
           <Route path="/ro/tools/:slug" element={<ToolLandingPage />} />
           <Route path="/help" element={<HelpPage />} />
+          <Route path="/ro/help" element={<HelpPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
+          <Route path="/ro/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 

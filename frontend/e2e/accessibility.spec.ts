@@ -5,7 +5,7 @@ import { login } from './login';
 
 test.describe('DocForge accessibility smoke', () => {
   test('public pages have no serious automated violations', async ({ page }) => {
-    for (const path of ['/', '/tools', '/tools/merge-pdf', '/ro/tools/merge-pdf']) {
+    for (const path of ['/', '/ro', '/tools', '/tools/merge-pdf', '/ro/tools/merge-pdf', '/ro/help', '/ro/privacy', '/login']) {
       await page.goto(path);
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa'])
@@ -21,7 +21,7 @@ test.describe('DocForge accessibility smoke', () => {
 
   test('authenticated workspace has no serious automated violations', async ({ page }) => {
     await login(page);
-    for (const path of ['/app', '/app/library', '/app/workflows']) {
+    for (const path of ['/app', '/app/library', '/app/workflows', '/app/settings', '/app/security', '/app/admin']) {
       await page.goto(path);
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa'])

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowRight, Search } from 'lucide-react';
 import { api } from '@/lib/api';
@@ -7,14 +7,13 @@ import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import type { Capabilities } from '@/lib/types';
 import { toolCategories, tools, type ToolCategory } from '@/lib/tools';
-import { absoluteUrl, toolPath, toolSeoByKind } from '@/lib/seo';
+import { publicMetadata, toolPath, toolSeoByKind } from '@/lib/seo';
 import { Badge, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
 export function ToolsPage() {
-  const { t, setLanguage } = useI18n();
-  const { pathname } = useLocation();
-  const language = pathname.startsWith('/ro/') ? 'ro' : 'en';
+  const { t, language } = useI18n();
+  const isWorkspace = useLocation().pathname.startsWith('/app');
   const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ToolCategory | 'all'>('all');
@@ -22,20 +21,8 @@ export function ToolsPage() {
     () => api<Capabilities>('/capabilities'),
     [],
   );
-  useEffect(() => {
-    if (language === 'ro') setLanguage('ro');
-  }, [language, setLanguage]);
-  usePageMeta({
-    title:
-      language === 'ro'
-        ? 'Unelte pentru documente — DocForge'
-        : 'Document tools — DocForge',
-    description:
-      language === 'ro'
-        ? 'Combină, separă, comprimă, OCR, convertește, redactează, protejează și compară PDF-uri pe un server privat.'
-        : 'Merge, split, compress, OCR, convert, redact, protect and compare PDFs and office documents on a private server.',
-    canonical: absoluteUrl(language === 'ro' ? '/ro/tools' : '/tools'),
-  });
+  const metadata = publicMetadata('/tools', language);
+  usePageMeta(isWorkspace ? { title: metadata.title, noindex: true } : metadata);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();

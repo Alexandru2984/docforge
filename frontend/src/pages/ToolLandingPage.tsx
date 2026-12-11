@@ -1,5 +1,5 @@
-import { useEffect, useMemo } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { useMemo } from 'react';
+import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   ArrowRight,
@@ -26,6 +26,7 @@ import { toolByKind } from '@/lib/tools';
 import type { Capabilities } from '@/lib/types';
 import { Badge, ButtonLink, Card } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { localizedPublicPath } from '@/lib/publicRoutes';
 
 const copy = {
   en: {
@@ -94,10 +95,8 @@ const copy = {
 
 export function ToolLandingPage() {
   const { slug = '' } = useParams();
-  const { pathname } = useLocation();
   const { user } = useAuth();
-  const { setLanguage } = useI18n();
-  const language = pathname.startsWith('/ro/') ? 'ro' : 'en';
+  const { language } = useI18n();
   const text = copy[language];
   const seo = toolSeoEntry(slug, language);
   const tool = seo ? toolByKind(seo.kind) : undefined;
@@ -105,10 +104,6 @@ export function ToolLandingPage() {
     () => api<Capabilities>('/capabilities'),
     [],
   );
-  useEffect(() => {
-    document.documentElement.lang = language;
-    if (language === 'ro') setLanguage('ro');
-  }, [language, setLanguage]);
 
   const jsonLd = useMemo(() => {
     if (!seo) return undefined;
@@ -219,7 +214,7 @@ export function ToolLandingPage() {
                 {text.create}
               </ButtonLink>
             )}
-            <ButtonLink to="/tools" size="lg" variant="ghost" className="gap-1.5">
+            <ButtonLink to={localizedPublicPath('/tools', language)} size="lg" variant="ghost" className="gap-1.5">
               <ArrowLeft className="size-4" />
               {text.all}
             </ButtonLink>
@@ -358,7 +353,7 @@ export function ToolLandingPage() {
               stay in the private library, processing runs locally, and there are no
               third-party analytics or AI document services.
             </p>
-            <Link to="/privacy" className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-accent">
+            <Link to={localizedPublicPath('/privacy', language)} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-accent">
               {text.privacyLink}
               <ArrowRight className="size-3" />
             </Link>

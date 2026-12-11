@@ -1,16 +1,11 @@
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { Card } from '@/components/ui';
-import { absoluteUrl } from '@/lib/seo';
+import { publicMetadata } from '@/lib/seo';
 
 export function PrivacyPage() {
-  const { t } = useI18n();
-  usePageMeta({
-    title: 'Privacy — DocForge',
-    description:
-      'What DocForge stores, what it never sends, retention, encryption and redaction behavior.',
-    canonical: absoluteUrl('/privacy'),
-  });
+  const { t, language } = useI18n();
+  usePageMeta(publicMetadata('/privacy', language));
   const sections = [
     { title: t('privacy.localTitle'), body: t('privacy.localBody') },
     { title: t('privacy.storageTitle'), body: t('privacy.storageBody') },
@@ -39,10 +34,6 @@ export function PrivacyPage() {
           </Card>
         ))}
       </div>
-      <p className="mt-8 text-xs text-muted">
-        DocForge is self-hosted. No third-party analytics or advertising scripts are
-        included in this application.
-      </p>
     </div>
   );
 }

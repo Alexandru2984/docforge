@@ -25,6 +25,9 @@ const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[
 if (locs.length !== new Set(locs).size) fail('sitemap contains duplicate URLs');
 if (!locs.includes(`${origin}/`)) fail('sitemap is missing the home page');
 if (!locs.includes(`${origin}/tools`)) fail('sitemap is missing /tools');
+for (const route of ['/ro', '/help', '/ro/help', '/privacy', '/ro/privacy', '/ro/tools']) {
+  if (!locs.includes(`${origin}${route}`)) fail(`sitemap is missing ${route}`);
+}
 
 for (const privatePath of ['/app', '/api/', '/login', '/register']) {
   if (locs.some((url) => url.includes(privatePath))) {
@@ -87,6 +90,16 @@ for (const url of locs) {
     fail(`${url} meta description is too long (${description.length})`);
   }
   if (canonical !== url) fail(`${url} canonical is ${canonical ?? 'missing'}`);
+  const urlPath = new URL(url).pathname;
+  const romanian = urlPath === '/ro' || urlPath.startsWith('/ro/');
+  const enPath = romanian ? urlPath.slice(3) || '/' : urlPath;
+  const roPath = enPath === '/' ? '/ro' : `/ro${enPath}`;
+  for (const [language, route] of [['en', enPath], ['ro', roPath], ['x-default', enPath]]) {
+    if (!html.includes(`hreflang="${language}" href="${origin}${route}"`)) {
+      fail(`${url} is missing the ${language} alternate`);
+    }
+  }
+  if (!html.includes(`<html lang="${romanian ? 'ro' : 'en'}">`)) fail(`${url} has the wrong language`);
   if (robots !== 'index, follow') {
     fail(`${url} robots value is ${robots ?? 'missing'}`);
   }
@@ -136,7 +149,7 @@ if (!robots.includes('Allow: /tools')) fail('robots.txt does not allow /tools');
 
 const toolCount = Object.keys(tools).length;
 console.log(
-  `Checked ${locs.length} sitemap URLs: ${locs.length - 5} localized tool pages, ${toolCount} catalog entries.`,
+  `Checked ${locs.length} sitemap URLs: ${expectedToolUrls.size} localized tool pages, ${toolCount} catalog entries.`,
 );
 
 if (failures.length > 0) {

@@ -322,6 +322,9 @@ export function ComparePage() {
                 {job.result.visual_summary.unchanged} unchanged
               </Badge>
             )}
+            {job.result.visual_summary?.truncated && (
+              <Badge tone="warning">{t('jobs.visualPartial')}</Badge>
+            )}
             <div className="flex flex-wrap gap-1">
               {[
                 ...job.result.page_summary.changed_pages,

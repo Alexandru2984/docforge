@@ -24,63 +24,29 @@ const toolsRo = JSON.parse(
 
 const template = await readFile(path.join(dist, 'index.html'), 'utf8');
 
-const staticRoutes = [
-  {
-    path: '/',
-    title: 'DocForge — Private document workspace',
-    description:
-      'Merge, split, compress, OCR, edit, redact and inspect PDFs on a private server. No AI providers, no tracking.',
-    h1: 'Private document workspace',
-    intro:
-      'A self-hosted workspace for PDFs, scans and office files. Processing happens on the operator’s own infrastructure.',
-    priority: '1.0',
-  },
-  {
-    path: '/tools',
-    title: 'Document tools — DocForge',
-    description:
-      'Merge, split, compress, OCR, convert, redact, protect and compare PDFs and office documents on a private server.',
-    h1: 'Document tools',
-    intro:
-      'Purpose-built operations for PDFs, scans and office documents, processed on a private server.',
-    priority: '0.9',
-    jsonLd: [webPageJsonLd('/tools', 'Document tools')],
-  },
-  {
-    path: '/help',
-    title: 'Help & documentation — DocForge',
-    description:
-      'Learn how DocForge handles PDFs, OCR, digital signatures, redaction, limits and the REST API.',
-    h1: 'Help and documentation',
-    intro:
-      'Practical guidance for the viewer, editor, processing tools, security model and REST API.',
-    priority: '0.6',
-    jsonLd: [webPageJsonLd('/help', 'Help and documentation')],
-  },
-  {
-    path: '/privacy',
-    title: 'Privacy — DocForge',
-    description:
-      'What DocForge stores, what it never sends, retention, encryption and redaction behavior.',
-    h1: 'Privacy',
-    intro:
-      'How DocForge handles uploaded documents, account data, retention and third-party services.',
-    priority: '0.5',
-    jsonLd: [webPageJsonLd('/privacy', 'Privacy')],
-  },
-  {
-    path: '/ro/tools',
-    lang: 'ro',
-    title: 'Unelte pentru documente — DocForge',
-    description:
-      'Combină, separă, comprimă, OCR, convertește, redactează, protejează și compară PDF-uri pe un server privat.',
-    h1: 'Unelte pentru documente',
-    intro:
-      'Operațiuni dedicate pentru PDF-uri, scanări și documente Office, procesate pe un server privat.',
-    priority: '0.9',
-    jsonLd: [webPageJsonLd('/ro/tools', 'Unelte pentru documente')],
-  },
+const publicSeo = JSON.parse(
+  await readFile(path.join(root, 'src/lib/public-seo.json'), 'utf8'),
+);
+const localizedPath = (route, lang) => lang === 'ro'
+  ? (route === '/' ? '/ro' : `/ro${route}`)
+  : route;
+const alternates = (route) => [
+  { lang: 'en', url: `${origin}${route}` },
+  { lang: 'ro', url: `${origin}${localizedPath(route, 'ro')}` },
+  { lang: 'x-default', url: `${origin}${route}` },
 ];
+const staticRoutes = Object.entries(publicSeo).flatMap(([route, data]) =>
+  ['en', 'ro'].map((lang) => {
+    const path = localizedPath(route, lang);
+    const { h1, description } = data[lang];
+    return {
+      path, lang, h1, description, intro: description, title: `${h1} — DocForge`,
+      priority: data.priority, alternates: alternates(route),
+      jsonLd: route === '/' ? siteJsonLd() : [webPageJsonLd(path, h1)],
+      toolList: route === '/tools' ? Object.values(lang === 'ro' ? toolsRo : tools) : [],
+    };
+  }),
+);
 
 function webPageJsonLd(route, name) {
   return {
@@ -148,20 +114,18 @@ function injectHead(html, data) {
   );
   const tags = [
     ...alternatives,
-    data.lang === 'ro'
-      ? `<link rel="alternate" hreflang="x-default" href="${escapeHtml(data.xDefault ?? canonical)}">`
-      : '',
     meta('property', 'og:title', data.title),
     meta('property', 'og:description', data.description),
     meta('property', 'og:url', canonical),
     meta('property', 'og:type', 'website'),
     meta('property', 'og:image', `${origin}/og.svg`),
     meta('property', 'og:site_name', siteName),
+    meta('property', 'og:locale', data.lang === 'ro' ? 'ro_RO' : 'en_US'),
     meta('name', 'twitter:card', 'summary_large_image'),
     meta('name', 'twitter:title', data.title),
     meta('name', 'twitter:description', data.description),
-    meta('name', 'robots', 'index, follow'),
-    `<link rel="canonical" href="${escapeHtml(canonical)}">`,
+    meta('name', 'robots', data.noindex ? 'noindex, nofollow' : 'index, follow'),
+    data.noindex ? '' : `<link rel="canonical" href="${escapeHtml(canonical)}">`,
   ];
   const jsonLd = data.jsonLd
     ? `<script type="application/ld+json" data-docforge="static">${escapeJsonForScript(data.jsonLd)}</script>`
@@ -184,13 +148,21 @@ function injectNoscript(html, data) {
         `<h2>${escapeHtml(item.question)}</h2><p>${escapeHtml(item.answer)}</p>`,
     )
     .join('');
+  const links = (data.toolList ?? []).map((tool) =>
+    `<li><a href="${localizedPath(`/tools/${tool.slug}`, data.lang)}">${escapeHtml(tool.title)}</a></li>`,
+  ).join('');
+  const nav = data.lang === 'ro'
+    ? [['/', 'Acasă'], ['/tools', 'Instrumente'], ['/help', 'Ajutor'], ['/privacy', 'Confidențialitate']]
+    : [['/', 'Home'], ['/tools', 'Tools'], ['/help', 'Help'], ['/privacy', 'Privacy']];
   const content = `
       <main>
         <h1>${escapeHtml(data.h1)}</h1>
         <p>${escapeHtml(data.intro)}</p>
         ${list ? `<ul>${list}</ul>` : ''}
         ${faq}
-        <p><a href="${escapeHtml(data.appPath ?? '/app')}">Open DocForge workspace</a></p>
+        ${links ? `<ul>${links}</ul>` : ''}
+        <nav>${nav.map(([route, label]) => `<a href="${localizedPath(route, data.lang)}">${label}</a>`).join(' · ')}</nav>
+        <p><a href="${escapeHtml(data.appPath ?? '/app')}">${data.lang === 'ro' ? 'Deschide spațiul de lucru' : 'Open DocForge workspace'}</a></p>
       </main>`;
   return html.replace(
     '<div id="root"></div>',
@@ -228,8 +200,8 @@ function toolJsonLd(entry, lang = 'en') {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: `${origin}/` },
-        { '@type': 'ListItem', position: 2, name: 'Tools', item: `${origin}/tools` },
+        { '@type': 'ListItem', position: 1, name: lang === 'ro' ? 'Acasă' : 'Home', item: `${origin}${localizedPath('/', lang)}` },
+        { '@type': 'ListItem', position: 2, name: lang === 'ro' ? 'Instrumente' : 'Tools', item: `${origin}${localizedPath('/tools', lang)}` },
         { '@type': 'ListItem', position: 3, name: entry.title, item: url },
       ],
     },
@@ -243,11 +215,6 @@ function siteJsonLd() {
       '@type': 'WebSite',
       name: siteName,
       url: origin,
-      potentialAction: {
-        '@type': 'SearchAction',
-        target: `${origin}/tools?q={search_term_string}`,
-        'query-input': 'required name=search_term_string',
-      },
     },
     {
       '@context': 'https://schema.org',
@@ -262,7 +229,6 @@ function siteJsonLd() {
 async function writeRoute(route) {
   const data = {
     ...route,
-    jsonLd: route.path === '/' ? siteJsonLd() : route.jsonLd,
     appPath: route.appPath ?? '/app',
   };
   let html = injectHead(template, data);
@@ -297,10 +263,7 @@ for (const entry of Object.values(tools)) {
     benefits: entry.benefits,
     faq: entry.faq,
     jsonLd: toolJsonLd(entry, 'en'),
-    alternates: [
-      { lang: 'en', url: `${origin}/tools/${entry.slug}` },
-      { lang: 'ro', url: `${origin}/ro/tools/${entry.slug}` },
-    ],
+    alternates: alternates(`/tools/${entry.slug}`),
     appPath: `/app/tools/${entry.kind}`,
     priority: '0.8',
   });
@@ -314,36 +277,11 @@ for (const entry of Object.values(tools)) {
     benefits: ro.benefits,
     faq: ro.faq,
     jsonLd: toolJsonLd(ro, 'ro'),
-    alternates: [
-      { lang: 'en', url: `${origin}/tools/${entry.slug}` },
-      { lang: 'ro', url: `${origin}/ro/tools/${entry.slug}` },
-    ],
-    xDefault: `${origin}/tools/${entry.slug}`,
+    alternates: alternates(`/tools/${entry.slug}`),
     appPath: `/app/tools/${entry.kind}`,
     priority: '0.8',
   });
 }
-
-const toolList = Object.values(tools)
-  .map(
-    (entry) =>
-      `    <li><a href="/tools/${entry.slug}">${escapeHtml(entry.title)}</a> — ${escapeHtml(entry.description)}</li>`,
-  )
-  .join('\n');
-
-// Enrich the tools index no-script content with every public tool page.
-const toolsIndexPath = path.join(dist, 'tools', 'index.html');
-const toolsIndex = await readFile(toolsIndexPath, 'utf8');
-await writeFile(
-  toolsIndexPath,
-  toolsIndex.replace(
-    /(<!--seo:tools-list:start-->)?\s*<h2>Available tools<\/h2>[\s\S]*?<\/ul>\s*(<!--seo:tools-list:end-->)?/,
-    '',
-  ).replace(
-    '</div>',
-    `<!--seo:tools-list:start--><h2>Available tools</h2>\n  <ul>\n${toolList}\n  </ul><!--seo:tools-list:end-->\n    </div>`,
-  ),
-);
 
 const urls = [
   ...staticRoutes.map((route) => ({ path: route.path, priority: route.priority })),
@@ -357,24 +295,12 @@ const urls = [
   })),
 ];
 
-const roToolList = Object.values(toolsRo)
-  .map(
-    (entry) =>
-      `    <li><a href="/ro/tools/${entry.slug}">${escapeHtml(entry.title)}</a> — ${escapeHtml(entry.description)}</li>`,
-  )
-  .join('\n');
-const roToolsIndexPath = path.join(dist, 'ro', 'tools', 'index.html');
-const roToolsIndex = await readFile(roToolsIndexPath, 'utf8');
-await writeFile(
-  roToolsIndexPath,
-  roToolsIndex.replace(
-    /(<!--seo:tools-list:start-->)?\s*<h2>[^<]*<\/h2>[\s\S]*?<\/ul>\s*(<!--seo:tools-list:end-->)?/,
-    '',
-  ).replace(
-    '</div>',
-    `<!--seo:tools-list:start--><h2>Unelte disponibile</h2>\n  <ul>\n${roToolList}\n  </ul><!--seo:tools-list:end-->\n    </div>`,
-  ),
-);
+const notFound = {
+  path: '/404.html', noindex: true, title: 'Page not found — DocForge',
+  h1: 'Page not found', intro: 'The requested address could not be found.',
+  description: 'The requested DocForge address could not be found.',
+};
+await writeFile(path.join(dist, '404.html'), injectNoscript(injectHead(template, notFound), notFound));
 
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

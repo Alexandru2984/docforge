@@ -1,6 +1,8 @@
 import raw from './tool-seo.json';
 import rawRo from './tool-seo-ro.json';
 import { tools, type ToolDefinition } from './tools';
+import publicSeo from './public-seo.json';
+import { localizedPublicPath } from './publicRoutes';
 
 export const SITE_ORIGIN = 'https://docforge.micutu.com';
 export const SITE_NAME = 'DocForge';
@@ -57,13 +59,18 @@ export function absoluteUrl(path = '/'): string {
   return `${SITE_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`;
 }
 
-export const staticPublicRoutes = [
-  { path: '/', priority: '1.0' },
-  { path: '/tools', priority: '0.9' },
-  { path: '/help', priority: '0.6' },
-  { path: '/privacy', priority: '0.5' },
-  { path: '/ro/tools', priority: '0.9' },
-];
+export function publicMetadata(route: keyof typeof publicSeo, language: 'en' | 'ro') {
+  const { h1, description } = publicSeo[route][language];
+  return {
+    title: `${h1} — DocForge`,
+    description,
+    canonical: absoluteUrl(localizedPublicPath(route, language)),
+  };
+}
+
+export const staticPublicRoutes = Object.entries(publicSeo).flatMap(([path, { priority }]) =>
+  [{ path, priority }, { path: localizedPublicPath(path, 'ro'), priority }],
+);
 
 export function sitemapRoutes(): Array<{ path: string; priority: string }> {
   return [

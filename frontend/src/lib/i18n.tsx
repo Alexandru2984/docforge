@@ -7,11 +7,17 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useLocation } from 'react-router-dom';
+import { publicRoute } from './publicRoutes';
 
 export type Language = 'en' | 'ro';
 
 const en: Record<string, string> = {
   'nav.features': 'Features',
+  'nav.workspace': 'Document workspace',
+  'nav.language': 'Change language',
+  'annotations.edit': 'Edit annotation',
+  'annotations.editHint': 'Drag to move the annotation or drag its corner to resize it. You can also enter precise values below.',
   'nav.tools': 'Tools',
   'nav.privacy': 'Privacy',
   'nav.help': 'Help',
@@ -746,6 +752,7 @@ const en: Record<string, string> = {
   'tool.pdfaValidationPassed': 'Independent validation passed',
   'tool.pdfaValidationFailed': 'Independent validation failed',
   'tool.pdfaValidationUnavailable': 'Independent validation unavailable',
+  'tool.pdfaValidationTimedOut': 'Independent validation timed out',
   'tool.watermark': 'Watermark',
   'tool.watermarkDesc': 'Apply a visible diagonal text watermark.',
   'tool.page_numbers': 'Page numbers',
@@ -937,6 +944,7 @@ const en: Record<string, string> = {
   'jobs.removedLines': 'Removed',
   'jobs.changedLines': 'Changed',
   'jobs.identical': 'The text content is identical.',
+  'jobs.visualPartial': 'Only the first 40 pages were compared visually.',
   'jobs.pageDifference': 'Page count difference',
   'jobs.redactionVerified': 'Redaction verification passed',
   'jobs.redactionUnverified': 'No verification terms were provided',
@@ -1242,6 +1250,14 @@ const en: Record<string, string> = {
 };
 
 const ro: Record<string, string> = {
+  'tool.pdfaValidationPassed': 'Validarea independentă a reușit',
+  'tool.pdfaValidationFailed': 'Validarea independentă a eșuat',
+  'tool.pdfaValidationUnavailable': 'Validarea independentă nu este disponibilă',
+  'tool.pdfaValidationTimedOut': 'Validarea independentă a depășit timpul alocat',
+  'nav.workspace': 'Spațiu de lucru pentru documente',
+  'nav.language': 'Schimbă limba',
+  'annotations.edit': 'Editează adnotarea',
+  'annotations.editHint': 'Trage adnotarea pentru a o muta sau colțul ei pentru a o redimensiona. Poți și să introduci valori exacte mai jos.',
   'nav.features': 'Funcții',
   'nav.tools': 'Instrumente',
   'nav.privacy': 'Confidențialitate',
@@ -2151,6 +2167,7 @@ const ro: Record<string, string> = {
   'jobs.removedLines': 'Eliminate',
   'jobs.changedLines': 'Modificate',
   'jobs.identical': 'Conținutul text este identic.',
+  'jobs.visualPartial': 'Comparația vizuală a acoperit doar primele 40 de pagini.',
   'jobs.pageDifference': 'Diferență număr pagini',
   'jobs.redactionVerified': 'Verificarea redactării a trecut',
   'jobs.redactionUnverified': 'Nu au fost furnizați termeni de verificare',
@@ -2473,14 +2490,16 @@ function initialLanguage(): Language {
 }
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [language, setLanguageState] = useState<Language>(initialLanguage);
+  const [preference, setLanguageState] = useState<Language>(initialLanguage);
+  const { pathname } = useLocation();
+  const language = publicRoute(pathname)?.language ?? preference;
 
   useEffect(() => {
-    localStorage.setItem('docforge-language', language);
     document.documentElement.lang = language;
   }, [language]);
 
   const setLanguage = useCallback((next: Language) => {
+    localStorage.setItem('docforge-language', next);
     setLanguageState(next);
   }, []);
 

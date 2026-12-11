@@ -2,6 +2,38 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+#seo-fallback {
+  position: absolute;
+  inset: 0 0 auto;
+  min-height: 100vh;
+  padding: clamp(1.25rem, 5vw, 4rem);
+  background: var(--canvas);
+}
+
+#root:not(:empty) ~ #seo-fallback {
+  display: none;
+}
+
+#seo-fallback main {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+
+#seo-fallback h1 {
+  font: 600 clamp(2rem, 5vw, 3rem) var(--font-serif);
+}
+
+#seo-fallback p,
+#seo-fallback nav,
+#seo-fallback ul {
+  margin-block: 0.75rem;
+}
+
+#seo-fallback a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 @theme {
   --color-canvas: var(--canvas);
   --color-surface: var(--surface);

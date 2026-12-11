@@ -39,11 +39,13 @@ import { useTheme, type Theme } from '@/lib/theme';
 import { cn, formatBytes, initials } from '@/lib/utils';
 import { Badge, Button, ButtonLink, Menu as PopMenu, MenuItem } from '@/components/ui';
 import { CommandPalette } from '@/components/command-palette';
+import { localizedPublicPath, publicRoute } from '@/lib/publicRoutes';
 
 export function Logo({ compact = false }: { compact?: boolean }) {
+  const { language, t } = useI18n();
   return (
     <Link
-      to="/"
+      to={localizedPublicPath('/', language)}
       className="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
       aria-label="DocForge"
     >
@@ -73,7 +75,7 @@ export function Logo({ compact = false }: { compact?: boolean }) {
         <span className="flex flex-col leading-none">
           <span className="font-serif text-lg font-bold tracking-tight">DocForge</span>
           <span className="mt-1 text-[10px] font-medium uppercase tracking-[0.18em] text-muted">
-            Document workspace
+            {t('nav.workspace')}
           </span>
         </span>
       )}
@@ -120,13 +122,27 @@ function ThemeMenu() {
 }
 
 function LanguageToggle() {
-  const { language, setLanguage } = useI18n();
+  const { language, setLanguage, t } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const toggle = () => {
+    const next = language === 'en' ? 'ro' : 'en';
+    const route = publicRoute(location.pathname);
+    setLanguage(next);
+    if (route) {
+      void navigate({
+        pathname: localizedPublicPath(route.englishPath, next),
+        search: location.search,
+        hash: location.hash,
+      });
+    }
+  };
   return (
     <Button
       variant="ghost"
       size="sm"
-      onClick={() => setLanguage(language === 'en' ? 'ro' : 'en')}
-      aria-label="Change language"
+      onClick={toggle}
+      aria-label={t('nav.language')}
       className="font-mono text-xs uppercase"
     >
       <Languages className="size-4" />
@@ -136,7 +152,10 @@ function LanguageToggle() {
 }
 
 export function PublicHeader() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const toolsPath = localizedPublicPath('/tools', language);
+  const privacyPath = localizedPublicPath('/privacy', language);
+  const helpPath = localizedPublicPath('/help', language);
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
   return (
@@ -145,7 +164,7 @@ export function PublicHeader() {
         <Logo />
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
           <NavLink
-            to="/tools"
+            to={toolsPath}
             className={({ isActive }) =>
               cn(
                 'rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink',
@@ -156,19 +175,19 @@ export function PublicHeader() {
             {t('nav.tools')}
           </NavLink>
           <a
-            href="/#features"
+            href={`${localizedPublicPath('/', language)}#features`}
             className="rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
           >
             {t('nav.features')}
           </a>
           <Link
-            to="/privacy"
+            to={privacyPath}
             className="rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
           >
             {t('nav.privacy')}
           </Link>
           <Link
-            to="/help"
+            to={helpPath}
             className="rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
           >
             {t('nav.help')}
@@ -207,13 +226,13 @@ export function PublicHeader() {
       {open && (
         <div className="border-t border-line bg-canvas px-4 py-3 md:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile">
-            <Link to="/tools" className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
+            <Link to={toolsPath} className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
               {t('nav.tools')}
             </Link>
-            <Link to="/privacy" className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
+            <Link to={privacyPath} className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
               {t('nav.privacy')}
             </Link>
-            <Link to="/help" className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
+            <Link to={helpPath} className="rounded-lg px-3 py-2 text-sm hover:bg-surface-2">
               {t('nav.help')}
             </Link>
             <div className="mt-2 flex gap-2 border-t border-line pt-3">
@@ -232,7 +251,7 @@ export function PublicHeader() {
 }
 
 export function PublicFooter() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   return (
     <footer className="border-t border-line bg-surface/60">
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -251,7 +270,7 @@ export function PublicFooter() {
             {t('footer.product')}
           </p>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link className="text-muted hover:text-ink" to="/tools">{t('footer.tools')}</Link></li>
+            <li><Link className="text-muted hover:text-ink" to={localizedPublicPath('/tools', language)}>{t('footer.tools')}</Link></li>
             <li><Link className="text-muted hover:text-ink" to="/login">{t('footer.login')}</Link></li>
             <li><Link className="text-muted hover:text-ink" to="/register">{t('nav.register')}</Link></li>
           </ul>
@@ -261,7 +280,7 @@ export function PublicFooter() {
             {t('footer.resources')}
           </p>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link className="text-muted hover:text-ink" to="/help">{t('footer.help')}</Link></li>
+            <li><Link className="text-muted hover:text-ink" to={localizedPublicPath('/help', language)}>{t('footer.help')}</Link></li>
             <li><a className="text-muted hover:text-ink" href="/api/v1/openapi.yaml">{t('footer.api')}</a></li>
             <li><a className="text-muted hover:text-ink" href="/health">{t('landing.footerStatus')}</a></li>
           </ul>
@@ -271,8 +290,8 @@ export function PublicFooter() {
             {t('footer.legal')}
           </p>
           <ul className="mt-3 space-y-2 text-sm">
-            <li><Link className="text-muted hover:text-ink" to="/privacy">{t('footer.privacy')}</Link></li>
-            <li><Link className="text-muted hover:text-ink" to="/help#limits">{t('landing.footerLimits')}</Link></li>
+            <li><Link className="text-muted hover:text-ink" to={localizedPublicPath('/privacy', language)}>{t('footer.privacy')}</Link></li>
+            <li><Link className="text-muted hover:text-ink" to={`${localizedPublicPath('/help', language)}#limits`}>{t('landing.footerLimits')}</Link></li>
           </ul>
         </div>
       </div>

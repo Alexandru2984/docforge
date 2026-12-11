@@ -448,7 +448,9 @@ export function JobDetailPage() {
               ? t('tool.pdfaValidationPassed')
               : result.validation === 'failed'
                 ? t('tool.pdfaValidationFailed')
-                : t('tool.pdfaValidationUnavailable')
+                : result.validation === 'timed_out'
+                  ? t('tool.pdfaValidationTimedOut')
+                  : t('tool.pdfaValidationUnavailable')
           }
         >
           <p className="text-xs">
@@ -502,6 +504,7 @@ export function JobDetailPage() {
         </Card>
       )}
 
+      {result.visual_summary?.truncated && <Alert tone="warning">{t('jobs.visualPartial')}</Alert>}
       {entries.length > 0 && (
         <Card className="p-4">
           <h2 className="font-serif text-lg font-semibold">{t('jobs.compareSummary')}</h2>

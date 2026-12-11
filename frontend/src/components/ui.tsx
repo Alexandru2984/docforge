@@ -1,5 +1,7 @@
 import {
+  cloneElement,
   forwardRef,
+  isValidElement,
   useEffect,
   useId,
   useRef,
@@ -182,14 +184,25 @@ export function Field({
   id?: string;
 }) {
   const generated = useId();
-  const fieldId = id ?? generated;
+  const nativeControl = isValidElement<{ id?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }>(children)
+    && (children.type === Input || children.type === Select || children.type === Textarea)
+    ? children
+    : null;
+  const fieldId = nativeControl?.props.id ?? id ?? generated;
+  const errorId = `${fieldId}-error`;
   return (
     <div>
       <Label htmlFor={fieldId} hint={hint} required={required}>
         {label}
       </Label>
-      {children}
-      {error && <p className="mt-1.5 text-xs text-danger">{error}</p>}
+      {nativeControl ? cloneElement(nativeControl, {
+        id: fieldId,
+        'aria-invalid': error ? true : nativeControl.props['aria-invalid'],
+        'aria-describedby': error
+          ? [nativeControl.props['aria-describedby'], errorId].filter(Boolean).join(' ')
+          : nativeControl.props['aria-describedby'],
+      }) : children}
+      {error && <p id={errorId} className="mt-1.5 text-xs text-danger">{error}</p>}
     </div>
   );
 }

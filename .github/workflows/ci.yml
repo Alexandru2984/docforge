@@ -22,7 +22,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build pkg-config \
+            build-essential cmake ninja-build pkg-config clang-tidy \
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev libgtest-dev \
             python3-pikepdf python3-reportlab python3-pil qpdf poppler-utils \
@@ -70,6 +70,18 @@ jobs:
         run: cmake --build build -j2
       - name: Unit tests
         run: ctest --test-dir build --output-on-failure
+      - name: Analyze subprocess and queue code
+        run: |
+          clang-tidy -p build --checks='-*,clang-analyzer-core.*,clang-analyzer-cplusplus.*,clang-analyzer-unix.*' \
+            --warnings-as-errors='clang-analyzer-*' backend/src/worker/exec.cc backend/src/core/jobs.cc
+      - name: Address and undefined behavior checks
+        run: |
+          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
+          cmake --build build-sanitized -j2 --target docforge-tests
+          ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 \
+            ctest --test-dir build-sanitized -R '^unit$' --output-on-failure --timeout 45
       - name: Python syntax and helper tests
         run: |
           python3 -m compileall -q tools tests/python
@@ -102,6 +114,14 @@ jobs:
         run: npm run check:seo
       - name: Public bundle budgets
         run: npm run check:budgets
+      - name: Lighthouse public page measurements
+        run: npx --yes --package @lhci/cli@0.15.1 lhci autorun --config=lighthouserc.cjs
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-public-pages
+          path: frontend/lighthouse-reports
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
       - name: Generate frontend SBOM
@@ -180,6 +200,10 @@ jobs:
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO docforge;
           GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO docforge;
           SQL
+      - name: Test PostgreSQL job transitions
+        env:
+          DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
+        run: ctest --test-dir build --output-on-failure --timeout 45
       - name: Start API and worker
         env:
           DOCFORGE_ENV: development
@@ -219,9 +243,9 @@ jobs:
         run: |
           npm ci
           npm run build
-      - name: Install Playwright Chromium
+      - name: Install Playwright browsers
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
       - name: Serve frontend with NGINX
         run: |
           sed -e "s|__DIST__|$GITHUB_WORKSPACE/frontend/dist|g"               -e "s|__PID__|/tmp/docforge-nginx.pid|g"               -e "s|__LOG__|/tmp/docforge-nginx-error.log|g"               deploy/nginx-ci.conf > /tmp/docforge-nginx.conf
@@ -242,6 +266,16 @@ jobs:
           DOCFORGE_E2E_EMAIL: admin@example.test
           DOCFORGE_E2E_PASSWORD: Test-Password-123!
         run: npx playwright test
+      - name: Verify representative flows in Firefox and WebKit
+        working-directory: frontend
+        env:
+          DOCFORGE_BASE_URL: http://127.0.0.1:4173
+          DOCFORGE_E2E_EMAIL: admin@example.test
+          DOCFORGE_E2E_PASSWORD: Test-Password-123!
+        run: |
+          for browser in firefox webkit; do
+            DOCFORGE_E2E_BROWSER="$browser" npx playwright test nginx.spec.ts smoke.spec.ts editor.spec.ts organizer.spec.ts
+          done
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@v4

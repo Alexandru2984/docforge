@@ -3,16 +3,12 @@ import { ArrowRight, FileText, Fingerprint, Lock, ScanText, ShieldCheck } from '
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { Card } from '@/components/ui';
-import { absoluteUrl } from '@/lib/seo';
+import { publicMetadata } from '@/lib/seo';
+import { localizedPublicPath } from '@/lib/publicRoutes';
 
 export function HelpPage() {
-  const { t } = useI18n();
-  usePageMeta({
-    title: 'Help & documentation — DocForge',
-    description:
-      'Learn how DocForge handles PDFs, OCR, digital signatures, redaction, limits and the REST API.',
-    canonical: absoluteUrl('/help'),
-  });
+  const { t, language } = useI18n();
+  usePageMeta(publicMetadata('/help', language));
   const sections = [
     { title: t('help.startTitle'), body: t('help.startBody'), icon: FileText },
     { title: t('help.viewerTitle'), body: t('help.viewerBody'), icon: ShieldCheck },
@@ -63,7 +59,7 @@ export function HelpPage() {
       <div className="mt-10 rounded-xl border border-line bg-surface p-5 text-sm">
         <p className="font-medium">{t('help.contactTitle')}</p>
         <p className="mt-1 text-muted">{t('help.contactBody')}</p>
-        <Link to="/privacy" className="mt-3 inline-flex items-center gap-1 text-accent">
+        <Link to={localizedPublicPath('/privacy', language)} className="mt-3 inline-flex items-center gap-1 text-accent">
           {t('privacy.title')} <ArrowRight className="size-3.5" />
         </Link>
       </div>

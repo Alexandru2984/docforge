@@ -1,0 +1,46 @@
+{
+  "/": {
+    "priority": "1.0",
+    "en": {
+      "h1": "Documents, without compromise.",
+      "description": "Merge, edit, OCR, redact and inspect PDFs, scans and office documents on a self-hosted server."
+    },
+    "ro": {
+      "h1": "Documente, fără compromisuri.",
+      "description": "Combină, editează, comprimă și inspectează documente PDF, scanări și fișiere Office pe un server găzduit de operator."
+    }
+  },
+  "/tools": {
+    "priority": "0.9",
+    "en": {
+      "h1": "Document tools",
+      "description": "Merge, split, compress, convert, protect and compare PDFs and office documents on a private server."
+    },
+    "ro": {
+      "h1": "Instrumente pentru documente",
+      "description": "Combină, separă, comprimă, convertește, protejează și compară documente PDF și Office pe un server privat."
+    }
+  },
+  "/help": {
+    "priority": "0.6",
+    "en": {
+      "h1": "Help and documentation",
+      "description": "Learn how DocForge handles PDF editing, OCR, digital signatures, redaction, limits and the REST API."
+    },
+    "ro": {
+      "h1": "Ajutor și documentație",
+      "description": "Află cum funcționează editarea PDF, recunoașterea textului, semnăturile digitale, redactarea, limitele și API-ul REST."
+    }
+  },
+  "/privacy": {
+    "priority": "0.5",
+    "en": {
+      "h1": "Privacy",
+      "description": "How DocForge handles uploaded files, account data, document retention, transactional email and redaction."
+    },
+    "ro": {
+      "h1": "Confidențialitate",
+      "description": "Află cum gestionează DocForge fișierele încărcate, datele contului, păstrarea documentelor, e-mailul tranzacțional și redactarea."
+    }
+  }
+}
