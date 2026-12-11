@@ -17,8 +17,6 @@ using namespace df;
 TEST(JobLifecycle, EnforcesLimitsAndRejectsStaleOrCanceledAttempts)
 {
     const auto *dsn = std::getenv("DOCFORGE_TEST_DATABASE");
-    if (!dsn)
-        GTEST_SKIP() << "Requires a migrated, isolated PostgreSQL database";
 
     Db db(dsn, 4, "docforge-queue-test");
     Config config;
@@ -90,10 +88,14 @@ TEST(JobLifecycle, EnforcesLimitsAndRejectsStaleOrCanceledAttempts)
 
 int main(int argc, char **argv)
 {
+    const auto *dsn = std::getenv("DOCFORGE_TEST_DATABASE");
+    if (!dsn || !*dsn)
+    {
+        std::cout << "Requires a migrated, isolated PostgreSQL database" << std::endl;
+        ::_exit(77);
+    }
     testing::InitGoogleTest(&argc, argv);
     int code = RUN_ALL_TESTS();
-    if (!std::getenv("DOCFORGE_TEST_DATABASE"))
-        return code;
 
     // Test fixtures are destroyed by this point. Match the application's
     // libpqxx 7.10 shutdown workaround after collecting the test result.

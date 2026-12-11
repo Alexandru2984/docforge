@@ -82,7 +82,9 @@ class ConversionHelperTests(unittest.TestCase):
                 self.assertNotIn("w:drawing", xml)
 
     def test_pdfa_conversion_and_independent_validation(self):
+        require_validator = "DOCFORGE_VERAPDF" in os.environ
         if not shutil_which("gs"):
+            self.assertFalse(require_validator, "Ghostscript is required for configured PDF/A checks")
             self.skipTest("Ghostscript is not installed")
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "source.pdf")
@@ -98,7 +100,7 @@ class ConversionHelperTests(unittest.TestCase):
                     data = json.loads(result.stdout)
                     self.assertEqual(data["conversion"], "succeeded")
                     self.assertEqual(data["profile"], f"PDF/A-{profile}")
-                    if data["validation"] == "unavailable":
+                    if data["validation"] == "unavailable" and not require_validator:
                         self.skipTest("veraPDF is not installed")
                     self.assertEqual(data["validation"], "passed", data)
                     self.assertIn("veraPDF", data["validator"])

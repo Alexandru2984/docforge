@@ -84,7 +84,9 @@ class PdfHelperTests(unittest.TestCase):
             self._pdf(original, pages=1)
             with pikepdf.open(original) as pdf:
                 pdf.docinfo["/Title"] = "Synthetic private metadata"
-                pdf.attachments["fixture.txt"] = b"fixture attachment"
+                pdf.attachments["fixture.txt"] = pikepdf.AttachedFileSpec(
+                    pdf, b"fixture attachment", mime_type="text/plain"
+                )
                 pdf.save(source)
             for operation, target in (("metadata_strip", output), ("sanitize", sanitized)):
                 result = subprocess.run(

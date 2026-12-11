@@ -98,7 +98,7 @@ written to job params or logs.
 | `watermark` | `text`, `opacity`, `rotation`, `fontSize`, `color` |
 | `page_numbers` | `text`, `position`, `fontSize`, `start`, `color` |
 | `metadata_edit` | `metadata.title/author/subject/keywords/creator/producer` |
-| `metadata_strip`, `sanitize` | sanitize: `remove_forms`, `remove_annotations` |
+| `metadata_strip`, `sanitize` | Stripping preserves attachments and other structures. Sanitization accepts `remove_forms` and `remove_annotations`. |
 | `encrypt` | top-level `password`, `allow_print`, `allow_copy` |
 | `decrypt` | top-level `password` |
 | `redact` | `pages[] {page, rects[{x,y,w,h}]}`, `terms[]`, `sanitize` |

@@ -101,9 +101,12 @@ copied into this repository.
 
 Ubuntu versions include distribution backports. Installed Poppler matches
 the fixed 26.04 version in [USN-8950-1](https://ubuntu.com/security/notices/USN-8950-1).
-The installed Ghostscript and LibreOffice versions exceed the 26.04 revisions
-listed in [USN-8791-1](https://ubuntu.com/security/notices/USN-8791-1) and
-[USN-8868-1](https://ubuntu.com/security/notices/USN-8868-1), respectively.
+The installed Ghostscript libraries match the fixed 26.04 revision in
+[USN-8949-1](https://ubuntu.com/security/notices/USN-8949-1). The installed
+LibreOffice revision exceeds the one listed in
+[USN-8868-1](https://ubuntu.com/security/notices/USN-8868-1). PDF.js 6.5.438
+includes the 6.2.108 fix identified by
+[Mozilla's security advisory](https://github.com/mozilla/pdf.js/security/advisories/GHSA-hq66-cqwq-w95j).
 These comparisons cover the cited notices.
 
 ## Validation

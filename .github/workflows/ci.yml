@@ -26,7 +26,7 @@ jobs:
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev libgtest-dev \
             python3-pikepdf python3-reportlab python3-pil qpdf poppler-utils \
-            libreoffice-writer
+            ghostscript libreoffice-writer
       - name: Build pinned libpqxx
         run: |
           git clone --depth 1 --branch 7.10.0 https://github.com/jtv/libpqxx.git /tmp/libpqxx
@@ -43,7 +43,7 @@ jobs:
           sudo ldconfig
       - name: Install veraPDF validator
         run: |
-          curl -sSLo /tmp/verapdf-installer.zip https://software.verapdf.org/rel/verapdf-installer.zip
+          curl -fsSLo /tmp/verapdf-installer.zip https://software.verapdf.org/rel/verapdf-installer.zip
           unzip -q /tmp/verapdf-installer.zip -d /tmp/verapdf-installer
           cat > /tmp/verapdf-auto.xml <<XML
           <AutomatedInstallation langpack="eng">
@@ -63,6 +63,7 @@ jobs:
           XML
           chmod +x /tmp/verapdf-installer/verapdf-greenfield-*/verapdf-install
           /tmp/verapdf-installer/verapdf-greenfield-*/verapdf-install /tmp/verapdf-auto.xml
+          "$RUNNER_TEMP/verapdf/verapdf" --version
           echo "DOCFORGE_VERAPDF=$RUNNER_TEMP/verapdf/verapdf" >> "$GITHUB_ENV"
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
