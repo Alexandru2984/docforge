@@ -5,6 +5,7 @@ import {
   Download,
   Fingerprint,
   FolderOpen,
+  LayoutGrid,
   Lock,
   MoreHorizontal,
   Pencil,
@@ -15,7 +16,7 @@ import { api, downloadDocument } from '@/lib/api';
 import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
-import type { Doc } from '@/lib/types';
+import type { Doc, DocVersion, VersionListResponse } from '@/lib/types';
 import {
   Alert,
   Badge,
@@ -40,6 +41,7 @@ export function ViewerPage() {
   const [error, setError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [versions, setVersions] = useState<DocVersion[]>([]);
   usePageMeta({ title: `${doc?.name ?? 'Document'} — DocForge`, noindex: true });
 
   const load = () => {
@@ -56,6 +58,20 @@ export function ViewerPage() {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  useEffect(() => {
+    if (!doc || doc.status !== 'ready') {
+      setVersions([]);
+      return;
+    }
+    let active = true;
+    api<VersionListResponse>(`/documents/${doc.id}/versions`)
+      .then((response) => active && setVersions(response.versions))
+      .catch(() => active && setVersions([]));
+    return () => {
+      active = false;
+    };
+  }, [doc?.id, doc?.status, doc?.updated_at]);
 
   useEffect(() => {
     if (!doc || doc.status !== 'processing') return;
@@ -123,10 +139,16 @@ export function ViewerPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {doc.mime === 'application/pdf' && doc.status === 'ready' && !doc.analysis.encrypted && (
-            <ButtonLink to={`/app/documents/${doc.id}/edit`} variant="outline">
-              <Pencil className="size-4" />
-              {t('common.edit')}
-            </ButtonLink>
+            <>
+              <ButtonLink to={`/app/documents/${doc.id}/edit`} variant="outline">
+                <Pencil className="size-4" />
+                {t('common.edit')}
+              </ButtonLink>
+              <ButtonLink to={`/app/organize/${doc.id}`} variant="outline">
+                <LayoutGrid className="size-4" />
+                {t('organize.open')}
+              </ButtonLink>
+            </>
           )}
           <Button
             variant="outline"
@@ -157,6 +179,17 @@ export function ViewerPage() {
                 >
                   {t('viewer.backToLibrary')}
                 </MenuItem>
+                {doc.mime === 'application/pdf' && !doc.analysis.encrypted && (
+                  <MenuItem
+                    icon={<LayoutGrid className="size-4" />}
+                    onClick={() => {
+                      close();
+                      navigate(`/app/organize/${doc.id}`);
+                    }}
+                  >
+                    {t('organize.open')}
+                  </MenuItem>
+                )}
                 <MenuItem
                   icon={<Wrench className="size-4" />}
                   onClick={() => {
@@ -288,6 +321,71 @@ export function ViewerPage() {
           )}
         </div>
         <div className="space-y-3">
+          <div className="rounded-xl border border-line bg-surface p-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-serif text-lg font-semibold">{t('viewer.versions')}</h2>
+              <Badge>
+                {versions.length === 1
+                  ? t('viewer.versionOne')
+                  : t('viewer.versionCount', { count: versions.length })}
+              </Badge>
+            </div>
+            {versions.length <= 1 ? (
+              <p className="mt-2 text-sm text-muted">{t('viewer.versionOnly')}</p>
+            ) : (
+              <ul className="mt-2 space-y-2 text-xs">
+                {versions.map((version) => (
+                  <li
+                    key={version.id}
+                    className="rounded-lg border border-line p-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium" title={version.name}>
+                          {version.name}
+                        </p>
+                        <p className="mt-0.5 text-muted">
+                          {formatDate(version.created_at, language)} ·{' '}
+                          {formatBytes(version.size_bytes, language)}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {version.is_current && (
+                          <Badge tone="info">{t('viewer.versionCurrent')}</Badge>
+                        )}
+                        {version.is_root && !version.is_current && (
+                          <Badge>{t('viewer.versionSource')}</Badge>
+                        )}
+                        {version.is_trashed && (
+                          <Badge tone="warning">{t('viewer.versionTrashed')}</Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      <ButtonLink
+                        to={`/app/documents/${version.id}`}
+                        variant="ghost"
+                        size="sm"
+                      >
+                        {t('common.open')}
+                      </ButtonLink>
+                      {!version.is_current &&
+                        version.mime === 'application/pdf' &&
+                        version.status === 'ready' && (
+                          <ButtonLink
+                            to={`/app/compare/${doc.id}/${version.id}`}
+                            variant="ghost"
+                            size="sm"
+                          >
+                            {t('viewer.versionCompare')}
+                          </ButtonLink>
+                        )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <div className="rounded-xl border border-line bg-surface p-4">
             <h2 className="font-serif text-lg font-semibold">{t('viewer.signatures')}</h2>
             {signatures.length === 0 ? (

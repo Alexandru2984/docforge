@@ -48,6 +48,7 @@ document access goes through authenticated API endpoints.
 - [x] Phase 14: production deployment, smoke tests, final report.
 - [x] Phase 15: advanced imposition/crop/attachments, duplicate, dashboard analytics, UX polish.
 - [x] Phase 16: comparison accounting, worker leases, editor drafts, trash/restore, Python tests and PostgreSQL/browser CI.
+- [x] Phase 17: public SEO pages and static metadata checks, declarative page organizer job/UI, and owner-scoped document version lineage.
 
 ## Resource limits (defaults, DB-configurable)
 

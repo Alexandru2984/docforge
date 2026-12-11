@@ -49,40 +49,110 @@ export function useAsync<T>(
   return { data, loading, error, reload, setData };
 }
 
+function ensureMeta(selector: string, create: () => HTMLMetaElement) {
+  let tag = document.querySelector<HTMLMetaElement>(selector);
+  if (!tag) {
+    tag = create();
+    document.head.appendChild(tag);
+  }
+  return tag;
+}
+
+function metaTag(attribute: 'name' | 'property', key: string) {
+  return ensureMeta(`meta[${attribute}="${key}"]`, () => {
+    const tag = document.createElement('meta');
+    tag.setAttribute(attribute, key);
+    return tag;
+  });
+}
+
 export function usePageMeta(options: {
   title: string;
   description?: string;
   noindex?: boolean;
+  canonical?: string;
+  image?: string;
+  type?: 'website' | 'article';
+  jsonLd?: unknown;
 }) {
-  const { title, description, noindex } = options;
+  const { title, description, noindex, canonical, image, type, jsonLd } =
+    options;
   useEffect(() => {
     const previousTitle = document.title;
     document.title = title;
-    let descriptionTag = document.querySelector<HTMLMetaElement>(
-      'meta[name="description"]',
+
+    const descriptionTag = metaTag('name', 'description');
+    const previousDescription = descriptionTag.content;
+    if (description) descriptionTag.content = description;
+
+    const robots = metaTag('name', 'robots');
+    const previousRobots = robots.content;
+    robots.content = noindex ? 'noindex, nofollow' : 'index, follow';
+
+    const ogTitle = metaTag('property', 'og:title');
+    const ogDescription = metaTag('property', 'og:description');
+    const ogUrl = metaTag('property', 'og:url');
+    const ogType = metaTag('property', 'og:type');
+    const ogImage = metaTag('property', 'og:image');
+    const twitterTitle = metaTag('name', 'twitter:title');
+    const twitterDescription = metaTag('name', 'twitter:description');
+    const previousOpenGraph = new Map([
+      [ogTitle, ogTitle.content],
+      [ogDescription, ogDescription.content],
+      [ogUrl, ogUrl.content],
+      [ogType, ogType.content],
+      [ogImage, ogImage.content],
+      [twitterTitle, twitterTitle.content],
+      [twitterDescription, twitterDescription.content],
+    ]);
+
+    ogTitle.content = title;
+    if (description) ogDescription.content = description;
+    if (canonical) ogUrl.content = canonical;
+    ogType.content = type ?? 'website';
+    if (image) ogImage.content = image;
+    twitterTitle.content = title;
+    if (description) twitterDescription.content = description;
+
+    let canonicalTag = document.querySelector<HTMLLinkElement>(
+      'link[rel="canonical"]',
     );
-    const previousDescription = descriptionTag?.content;
-    if (description && descriptionTag) descriptionTag.content = description;
-    let robots = document.querySelector<HTMLMetaElement>(
-      'meta[name="robots"]',
-    );
-    if (noindex) {
-      if (!robots) {
-        robots = document.createElement('meta');
-        robots.name = 'robots';
-        document.head.appendChild(robots);
+    const previousCanonical = canonicalTag?.href;
+    if (canonical) {
+      if (!canonicalTag) {
+        canonicalTag = document.createElement('link');
+        canonicalTag.rel = 'canonical';
+        document.head.appendChild(canonicalTag);
       }
-      robots.content = 'noindex, nofollow';
-    } else if (robots) {
-      robots.remove();
+      canonicalTag.href = canonical;
     }
+
+    let jsonLdTag = document.querySelector<HTMLScriptElement>(
+      'script[data-docforge="static"], script[data-docforge="page"]',
+    );
+    if (jsonLd) {
+      if (!jsonLdTag) {
+        jsonLdTag = document.createElement('script');
+        jsonLdTag.type = 'application/ld+json';
+        document.head.appendChild(jsonLdTag);
+      }
+      jsonLdTag.dataset.docforge = 'page';
+      jsonLdTag.textContent = JSON.stringify(jsonLd);
+    }
+
     return () => {
       document.title = previousTitle;
-      if (descriptionTag && previousDescription !== undefined) {
+      if (previousDescription !== undefined)
         descriptionTag.content = previousDescription;
-      }
+      if (previousRobots !== undefined) robots.content = previousRobots;
+      previousOpenGraph.forEach((value, tag) => {
+        tag.content = value;
+      });
+      if (canonicalTag && previousCanonical !== undefined)
+        canonicalTag.href = previousCanonical;
+      jsonLdTag?.remove();
     };
-  }, [title, description, noindex]);
+  }, [title, description, noindex, canonical, image, type, jsonLd]);
 }
 
 export function useJobPolling(jobId: string | null) {

@@ -65,6 +65,9 @@ class Documents
 
     Document get(const std::string &owner_id, const std::string &id) const;
     Document get_any(const std::string &id) const;
+    std::vector<Document> lineage(const std::string &owner_id,
+                                  const std::string &id,
+                                  int limit = 200) const;
     DocumentList list(const std::string &owner_id, const std::string &query,
                       const std::string &folder, const std::string &tag,
                       bool favorite, const std::string &sort, int limit,

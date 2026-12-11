@@ -224,6 +224,37 @@ void register_document_routes(AppState &state)
                return json_response(state.documents.to_json(doc));
            });
 
+    route1(state, "/api/v1/documents/{1}/versions", {drogon::Get},
+           [&state](const HttpRequestPtr &req, const std::string &id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               if (!state.auth.has_scope(*ctx, "documents:read"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto current = state.documents.get(ctx->user.id, id);
+               if (!current.trashed_at.empty())
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto docs = state.documents.lineage(ctx->user.id, id);
+               Json::Value versions(Json::arrayValue);
+               for (const auto &doc : docs)
+               {
+                   auto item = state.documents.to_json(doc, false);
+                   item["is_current"] = doc.id == current.id;
+                   item["is_root"] = doc.parent_id.empty();
+                   versions.append(item);
+               }
+               Json::Value out(Json::objectValue);
+               out["root_id"] = docs.front().id;
+               out["current_id"] = current.id;
+               out["total"] = static_cast<Json::UInt>(versions.size());
+               out["versions"] = versions;
+               return json_response(out);
+           });
+
     route1(state, "/api/v1/documents/{1}/duplicate", {drogon::Post},
            [&state](const HttpRequestPtr &req, const std::string &id) {
                HttpResponsePtr error;

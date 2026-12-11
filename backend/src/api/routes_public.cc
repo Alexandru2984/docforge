@@ -44,7 +44,7 @@ Json::Value capabilities(AppState &state)
 {
     Json::Value out(Json::objectValue);
     out["name"] = "DocForge";
-    out["version"] = "1.0.0";
+    out["version"] = "1.3.0";
     out["public_url"] = state.config.public_base_url;
     auto public_settings = state.settings.public_view();
     out["registration_mode"] = public_settings["registration_mode"];
@@ -95,7 +95,7 @@ void register_public_routes(AppState &state)
         Json::Value out(Json::objectValue);
         out["status"] = database && storage ? "ok" : "degraded";
         out["service"] = "docforge";
-        out["version"] = "1.0.0";
+        out["version"] = "1.3.0";
         out["time"] = now_iso8601();
         out["checks"] = Json::Value(Json::objectValue);
         out["checks"]["database"] = database;

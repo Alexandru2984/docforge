@@ -3,6 +3,7 @@ import { ArrowRight, FileText, Fingerprint, Lock, ScanText, ShieldCheck } from '
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { Card } from '@/components/ui';
+import { absoluteUrl } from '@/lib/seo';
 
 export function HelpPage() {
   const { t } = useI18n();
@@ -10,6 +11,7 @@ export function HelpPage() {
     title: 'Help & documentation — DocForge',
     description:
       'Learn how DocForge handles PDFs, OCR, digital signatures, redaction, limits and the REST API.',
+    canonical: absoluteUrl('/help'),
   });
   const sections = [
     { title: t('help.startTitle'), body: t('help.startBody'), icon: FileText },

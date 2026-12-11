@@ -1,0 +1,135 @@
+#!/usr/bin/env node
+/**
+ * Validates the generated public SEO surface. Run after `npm run build`.
+ */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '..');
+const dist = path.join(root, 'dist');
+const origin = 'https://docforge.micutu.com';
+const tools = JSON.parse(
+  await readFile(path.join(root, 'src/lib/tool-seo.json'), 'utf8'),
+);
+
+const failures = [];
+const fail = (message) => failures.push(message);
+const read = (file) => readFile(file, 'utf8');
+
+const sitemap = await read(path.join(dist, 'sitemap.xml'));
+const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+
+if (locs.length !== new Set(locs).size) fail('sitemap contains duplicate URLs');
+if (!locs.includes(`${origin}/`)) fail('sitemap is missing the home page');
+if (!locs.includes(`${origin}/tools`)) fail('sitemap is missing /tools');
+
+for (const privatePath of ['/app', '/api/', '/login', '/register']) {
+  if (locs.some((url) => url.includes(privatePath))) {
+    fail(`sitemap contains private path ${privatePath}`);
+  }
+}
+
+const expectedToolUrls = new Set(
+  Object.values(tools).map((entry) => `${origin}/tools/${entry.slug}`),
+);
+for (const url of expectedToolUrls) {
+  if (!locs.includes(url)) fail(`sitemap is missing ${url}`);
+}
+for (const url of locs) {
+  if (url.includes('/tools/') && !expectedToolUrls.has(url)) {
+    fail(`sitemap contains an unknown tool URL: ${url}`);
+  }
+}
+
+const fileForUrl = (url) => {
+  const pathname = new URL(url).pathname;
+  return pathname === '/'
+    ? path.join(dist, 'index.html')
+    : path.join(dist, pathname.replace(/^\//, ''), 'index.html');
+};
+
+const titles = new Map();
+const descriptions = new Map();
+
+for (const url of locs) {
+  const file = fileForUrl(url);
+  let html;
+  try {
+    html = await read(file);
+  } catch {
+    fail(`missing generated page for ${url} (${file})`);
+    continue;
+  }
+
+  const title = html.match(/<title>([^<]+)<\/title>/)?.[1]?.trim();
+  const description = html.match(
+    /<meta\s+name="description"\s+content="([^"]*)"/,
+  )?.[1];
+  const canonical = html.match(
+    /<link\s+rel="canonical"\s+href="([^"]+)"/,
+  )?.[1];
+  const robots = html.match(/<meta\s+name="robots"\s+content="([^"]*)"/)?.[1];
+  const jsonLd = [
+    ...html.matchAll(
+      /<script\s+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g,
+    ),
+  ];
+
+  if (!title) fail(`${url} has no title`);
+  if (!description || description.length < 50) {
+    fail(`${url} has a missing or short meta description`);
+  }
+  if (description && description.length > 180) {
+    fail(`${url} meta description is too long (${description.length})`);
+  }
+  if (canonical !== url) fail(`${url} canonical is ${canonical ?? 'missing'}`);
+  if (robots !== 'index, follow') {
+    fail(`${url} robots value is ${robots ?? 'missing'}`);
+  }
+  if (jsonLd.length === 0) fail(`${url} has no JSON-LD`);
+  for (const match of jsonLd) {
+    try {
+      JSON.parse(match[1]);
+    } catch {
+      fail(`${url} has invalid JSON-LD`);
+    }
+  }
+  if (!/<noscript>[\s\S]*<\/noscript>/.test(html)) {
+    fail(`${url} has no no-script fallback`);
+  }
+  if (url.startsWith(`${origin}/tools/`)) {
+    if (!html.includes('/app/tools/')) {
+      fail(`${url} does not link to the application tool`);
+    }
+  }
+
+  if (title) {
+    if (titles.has(title)) fail(`duplicate title: ${title}`);
+    titles.set(title, url);
+  }
+  if (description) {
+    if (descriptions.has(description)) {
+      fail(`duplicate meta description on ${url}`);
+    }
+    descriptions.set(description, url);
+  }
+}
+
+const robots = await read(path.join(root, 'public/robots.txt'));
+for (const rule of ['Disallow: /app/', 'Disallow: /api/', 'Sitemap:']) {
+  if (!robots.includes(rule)) fail(`robots.txt is missing ${rule}`);
+}
+if (!robots.includes('Allow: /tools')) fail('robots.txt does not allow /tools');
+
+const toolCount = Object.keys(tools).length;
+console.log(
+  `Checked ${locs.length} sitemap URLs: ${locs.length - 4} tool pages, ${toolCount} catalog entries.`,
+);
+
+if (failures.length > 0) {
+  console.error(`SEO check failed with ${failures.length} problem(s):`);
+  for (const failure of failures) console.error(`- ${failure}`);
+  process.exit(1);
+}
+
+console.log('SEO check passed.');

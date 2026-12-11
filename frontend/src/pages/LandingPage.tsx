@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { popularTools, toolByKind } from '@/lib/tools';
+import { absoluteUrl, SITE_ORIGIN } from '@/lib/seo';
 import { ButtonLink } from '@/components/ui';
 
 export function LandingPage() {
@@ -24,6 +25,27 @@ export function LandingPage() {
     title: 'DocForge — Private document workspace',
     description:
       'Merge, split, compress, OCR, edit, redact and inspect PDFs on a private server. No AI providers, no tracking.',
+    canonical: absoluteUrl('/'),
+    jsonLd: [
+      {
+        '@context': 'https://schema.org',
+        '@type': 'WebSite',
+        name: 'DocForge',
+        url: SITE_ORIGIN,
+        potentialAction: {
+          '@type': 'SearchAction',
+          target: `${SITE_ORIGIN}/tools?q={search_term_string}`,
+          'query-input': 'required name=search_term_string',
+        },
+      },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Organization',
+        name: 'DocForge',
+        url: SITE_ORIGIN,
+        logo: `${SITE_ORIGIN}/favicon.svg`,
+      },
+    ],
   });
 
   const primary = user ? '/app' : '/register';

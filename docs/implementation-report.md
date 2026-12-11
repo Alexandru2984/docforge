@@ -1,6 +1,6 @@
 # DocForge implementation report
 
-Date: 2026-12-10. Target: `https://docforge.micutu.com`.
+Date: 2026-12-11. Target: `https://docforge.micutu.com`.
 
 ## Implementation summary
 
@@ -142,7 +142,6 @@ is bounded but not a streaming parser end-to-end.
 - Migration `002_workspace` applied in production: `editor_drafts`,
   `documents.trashed_at`, `documents.source_job_id`, `jobs.lease_id`, indexes and
   retention settings.
-  `documents.source_job_id`, `jobs.lease_id`, indexes and retention settings.
 - PostgreSQL-backed lease semantics and source-job output cleanup.
 - Python helper regression suite.
 - Isolated local E2E configuration; production smoke tests require explicit
@@ -152,17 +151,57 @@ is bounded but not a streaming parser end-to-end.
 - CI now runs backend unit tests, Python helper tests, frontend checks/build and
   an isolated PostgreSQL + Playwright E2E job.
 
+## 1.3.0 SEO, organizer and versions
+
+### New functionality
+
+- Public SEO pages for 31 tools (`/tools/<slug>`) with unique titles,
+  descriptions, benefits, FAQs, canonical URLs, Open Graph/Twitter metadata and
+  JSON-LD (`SoftwareApplication`, `FAQPage`, `BreadcrumbList`).
+- A post-build generator creates static per-route HTML with a no-script fallback
+  and a sitemap, so metadata is present even without client JavaScript.
+- `npm run check:seo` validates sitemap coverage, unique metadata, canonical URLs,
+  robots directives, JSON-LD parsing, no-script content and private-route
+  exclusion. CI runs it after the production build.
+- `organize` job and `/app/organize/{id}`: one ordered declarative plan applies
+  drag-and-drop reorder, duplicate, delete, blank insertion, per-page rotation
+  and per-page crop margins, producing one output PDF.
+- Backend page-plan validation (`core/page_plan`) is used by both the API and the
+  worker, with unit coverage for ranges, rotations, blanks and invalid plans.
+- `GET /documents/{id}/versions` exposes an owner-scoped lineage of the root
+  source and derived documents. The viewer shows versions with open and compare
+  actions.
+- Private application, authentication and API routes remain noindex; only the
+  public landing, tools, help, privacy and tool pages are indexable.
+
+### Limits and honest scope
+
+- Version history is lineage-based. It does not provide immutable snapshots,
+  restore-as-new-version, per-version notes or retention policies.
+- The organizer caps a plan at 500 output pages and uses uniform millimetre crop
+  margins per page; it does not provide arbitrary crop rectangles.
+- The organizer produces an unsigned copy. Signed inputs require explicit
+  confirmation, as with other structural transformations.
+- SEO is static HTML plus client-side hydration; it is not a server-side rendering
+  framework.
+- Reusable multi-step workflows remain unimplemented.
+
 ## Testing
 
 ### Executed
 
-- Backend unit tests: **7/7 passed**.
-- Frontend unit tests: **3/3 passed**.
-- Python helper tests: **5/5 passed**.
-- Playwright E2E against the production URL with synthetic fixtures: **9/9
-  passed** (public desktop/mobile, login, upload, analysis, viewer, compress,
-  editor export, redaction UI + verification, N-up UI, persistent editor draft
-  recovery, trash/restore, navigation, cleanup).
+- Backend unit tests: **9/9 passed**.
+- Frontend unit tests: **7/7 passed**.
+- Python helper tests: **7/7 passed**.
+- Playwright E2E against the production URL with synthetic fixtures: **12/12
+  passed** (public desktop/mobile/tool-page SEO, login, upload, analysis, viewer,
+  compress, editor export, redaction UI + verification, N-up UI, persistent
+  editor draft recovery, trash/restore, organizer batch, version lineage,
+  navigation, cleanup). The suite now logs in once via a shared storage state to
+  avoid rate-limit pressure.
+- SEO/static build check: **passed** for 35 sitemap URLs and 31 tool pages
+  (canonical, robots, Open Graph, JSON-LD, no-script fallback, private-route
+  exclusion).
 - Manual API/functional matrix: merge, split, page operations, insert blank,
   odd/even, compression, OCR, office conversion, metadata, encryption/decryption,
   redaction, form fill, comparison, image extraction, blank removal, signatures,
@@ -178,20 +217,20 @@ is bounded but not a streaming parser end-to-end.
 
 ### CI
 
-GitHub Actions workflow runs frontend typecheck/test/build and backend
-build/unit tests on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
+GitHub Actions runs backend build/unit tests, Python helper tests, frontend
+typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
+Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; the workflow was corrected. Final verified run **48557240830** completed **successfully** for backend,
-frontend and isolated PostgreSQL + Playwright E2E jobs. See the Actions tab for
-full logs.
+distribution's older libpqxx API; those were corrected. Earlier verified run
+**48557240830** was green; the final run for this increment is recorded after the
+push.
 
 ### Not executed
 
 - Production load/soak testing (intentionally avoided).
 - Real certificate chain/trust/revocation validation.
 - Broad malicious-PDF corpus/fuzzing.
-- Playwright E2E in CI (needs a live instance and database).
 - Automated accessibility tooling (manual semantic/keyboard-oriented design only).
 
 ## Security
@@ -236,7 +275,7 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 ## Deployment
 
 - Public URL: **https://docforge.micutu.com** — HTTPS verified, HTTP/2 via
-  Cloudflare.
+  Cloudflare; deployed version **1.3.0**.
 - API: `docforge-api.service`, `127.0.0.1:18100`, healthy.
 - Worker: `docforge-worker.service`, private network namespace, active.
 - Database: `docforge`, roles `docforge_owner` (migrations) and `docforge`
@@ -245,9 +284,12 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 - Config: `/etc/docforge/docforge.env` (0640 root:docforge); migration password in
   `/etc/docforge/migrate.env` (0600 root); initial admin password in
   `/etc/docforge/initial-admin.txt` (0600 root; delete after transfer).
-- NGINX: `/etc/nginx/sites-available/docforge.micutu.com`, security snippet and
-  DocForge rate-limit zone. `nginx -t` passed and NGINX was reloaded, not
-  restarted.
+- NGINX: `/etc/nginx/sites-available/docforge.micutu.com`, security snippet,
+  DocForge rate-limit zone and the `$docforge_robots` map. `try_files $uri
+  $uri.html $uri/ /index.html` serves static tool pages without a trailing-slash
+  redirect. `nginx -t` passed and NGINX was reloaded, not restarted.
+- SEO: 31 tool landing pages, 35 sitemap URLs, canonical/Open Graph/JSON-LD,
+  public pages `index, follow`; `/app`, auth and API responses `noindex`.
 - Cloudflare: no tunnel/DNS change was required; the existing locally managed
   catch-all tunnel routes the hostname to NGINX. No unrelated route was modified.
 - TLS: Let's Encrypt certificate for `docforge.micutu.com`, expires 2027-03-09,
@@ -255,7 +297,8 @@ space, 1 GiB file size, 3 GiB worker cgroup. Full methodology and caveats:
 - Email: Resend integration implemented but **not configured** (no authorized
   DocForge key). Admin UI shows this state; invite/reset links are manual.
 - Health checks: `/health` returns database/storage ok; login, upload, viewer,
-  editor draft recovery, trash/restore and processing jobs were smoke-tested.
+  editor draft recovery, trash/restore, organizer batch processing, version
+  lineage and processing jobs were smoke-tested.
 - Production synthetic documents, jobs, drafts, trash and test sessions were
   removed after verification; only the administrator account remains.
 - Project-scoped backup timer installed and a backup/restore verification was

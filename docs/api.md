@@ -84,6 +84,7 @@ written to job params or logs.
 | `split` | `mode` (`each_page`/`chunks`/`ranges`), `chunk_size`, `ranges[]` |
 | `nup` / `booklet` | `cols`, `rows`, `page_size`, `landscape`, `margin_mm`, `gap_mm` |
 | `crop_pages` | `margin_mm`, `pages` |
+| `organize` | `pages[]`: ordered `{source, rotate?, crop_mm?}` or `{blank: true}` |
 | `extract_pages` / `remove_pages` | `pages` (`1-3,7,z`) |
 | `reorder_pages` | `order` (array of page numbers) |
 | `rotate_pages` | `rotations[] {pages, angle}` or `pages`, `angle` |
@@ -108,6 +109,20 @@ written to job params or logs.
 
 Coordinates for overlays and redactions are normalized 0–1 from the top-left of
 the visible page. Editor exports flatten page rotation first.
+
+The `organize` plan is ordered and declarative. Repeating a source page
+duplicates it, omitting a page deletes it, and a blank entry inserts a page.
+Rotation accepts multiples of 90 degrees; crop is a uniform margin in
+millimetres per page. The worker rebuilds the PDF from the plan in one job.
+
+## Versions
+
+`GET /documents/{id}/versions` returns the owner-scoped lineage for a document:
+the root source, the current document and any documents derived from the root
+through jobs or other supported operations. Each entry includes the normal
+document fields plus `is_current` and `is_root`. The endpoint never returns
+another user's documents. Version history is lineage-based; it is not yet an
+immutable snapshot/restore system.
 
 ## Pagination and filtering
 

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DocForge API
-  version: 1.0.0
+  version: 1.3.0
   description: >
     Private document-processing API. Browser sessions use an HttpOnly cookie
     plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
@@ -365,6 +365,28 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '204': { description: Deleted }
+  /documents/{id}/versions:
+    get:
+      tags: [Documents]
+      summary: List the source document and its derived versions
+      parameters:
+        - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Version lineage for the owner only
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  root_id: { type: string, format: uuid }
+                  current_id: { type: string, format: uuid }
+                  total: { type: integer }
+                  versions:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: true
   /documents/{id}/file:
     get:
       tags: [Documents]
@@ -543,11 +565,17 @@ paths:
                      office_to_pdf, ocr, watermark, page_numbers,
                      metadata_edit, metadata_strip, sanitize, encrypt, decrypt,
                      redact, extract_images, remove_blank, compare,
-                     editor_export, fill_forms]
+                     editor_export, fill_forms, nup, booklet, crop_pages,
+                     extract_attachments, organize]
                 document_ids:
                   type: array
                   items: { type: string, format: uuid }
-                params: { type: object }
+                params:
+                  type: object
+                  description: |
+                    Tool-specific options. For `organize`, `pages` is an ordered
+                    array of {source, rotate?, crop_mm?} entries or {blank: true}.
+                    Repeating a source duplicates it; omitting pages deletes them.
                 temporary: { type: boolean }
                 confirm_signatures: { type: boolean }
                 password:

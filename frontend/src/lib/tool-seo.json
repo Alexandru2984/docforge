@@ -1,0 +1,684 @@
+{
+  "merge-pdf": {
+    "kind": "merge",
+    "title": "Merge PDF files online",
+    "description": "Combine several PDF files into one document, in the exact order you choose, on a private server.",
+    "intro": "Merge contracts, scans, invoices or reports into a single PDF. You control the file order, and every page keeps its original content. Files are processed by DocForge's own worker — not by an external document service.",
+    "benefits": [
+      "Choose the exact order of the source files before merging.",
+      "Keep every page, bookmark and attachment from the originals.",
+      "Download a clean result with no watermark or forced cover page."
+    ],
+    "faq": [
+      {
+        "question": "How many PDFs can I merge at once?",
+        "answer": "A single merge job accepts up to 20 PDF documents. For larger batches, merge in groups and then merge the results."
+      },
+      {
+        "question": "Does merging reduce quality?",
+        "answer": "No. Pages are copied into a new PDF without recompressing images or re-rendering text."
+      }
+    ],
+    "slug": "merge-pdf"
+  },
+  "split-pdf": {
+    "kind": "split",
+    "title": "Split a PDF into separate files",
+    "description": "Split a PDF into one file per page, fixed-size chunks or custom page ranges.",
+    "intro": "Turn a large PDF into smaller documents for review, signing or distribution. DocForge can create one file per page, fixed-size chunks or ranges that you define, including named ranges.",
+    "benefits": [
+      "Three split modes: every page, chunks or custom ranges.",
+      "Name each range so the output files are easy to identify.",
+      "Download every result together as a ZIP archive."
+    ],
+    "faq": [
+      {
+        "question": "Can I split only part of a document?",
+        "answer": "Yes. Use custom ranges such as 1-3, 4-6, 9-z to decide exactly which pages go into each output file."
+      },
+      {
+        "question": "How many output files can one job create?",
+        "answer": "A split job is bounded to keep the server responsive. If you need more parts, split the document in several jobs."
+      }
+    ],
+    "slug": "split-pdf"
+  },
+  "compress-pdf": {
+    "kind": "compress",
+    "title": "Compress PDF files",
+    "description": "Reduce PDF file size with lossless optimization or controlled image downsampling.",
+    "intro": "Make large PDFs easier to email, upload or archive. DocForge offers lossless optimization when possible and balanced or high-compression presets that downsample images when needed.",
+    "benefits": [
+      "Lossless optimization for PDFs that can shrink without quality loss.",
+      "Balanced and high-compression presets with visible quality trade-offs.",
+      "Optional target size for cases where a specific limit matters."
+    ],
+    "faq": [
+      {
+        "question": "Is the target size guaranteed?",
+        "answer": "No. It is a best-effort target. Complex or already optimized PDFs may not reach it without unacceptable quality loss."
+      },
+      {
+        "question": "Will compression remove signatures?",
+        "answer": "Rewriting a signed PDF invalidates its signature. DocForge warns before processing signed documents."
+      }
+    ],
+    "slug": "compress-pdf"
+  },
+  "ocr-pdf": {
+    "kind": "ocr",
+    "title": "OCR scanned PDFs in Romanian and English",
+    "description": "Create searchable PDFs from scans and images with Romanian and English text recognition.",
+    "intro": "Scanned documents look like pages of pixels, so search and copy do not work. OCR adds a text layer using Tesseract, with Romanian and English languages available on this server.",
+    "benefits": [
+      "Searchable, selectable text added to scanned pages.",
+      "Choose whether to skip pages that already contain text.",
+      "Optional deskew and auto-rotation for uneven scans."
+    ],
+    "faq": [
+      {
+        "question": "Which languages are supported?",
+        "answer": "The workspace shows the OCR languages installed on the server. This instance provides Romanian and English."
+      },
+      {
+        "question": "Does OCR change the appearance of the page?",
+        "answer": "No. OCR adds an invisible text layer; the scanned image remains visible."
+      }
+    ],
+    "slug": "ocr-pdf"
+  },
+  "images-to-pdf": {
+    "kind": "images_to_pdf",
+    "title": "Convert images to PDF",
+    "description": "Combine PNG, JPEG or WebP images into a clean PDF with optional page size and margins.",
+    "intro": "Turn photographed documents, receipts or screenshots into a single PDF. Choose automatic page sizing or a standard format, and add margins for printing.",
+    "benefits": [
+      "Combine up to 20 images into one PDF.",
+      "Automatic page size or a selected paper format.",
+      "Control margins for clean printing."
+    ],
+    "faq": [
+      {
+        "question": "Which image formats can I use?",
+        "answer": "PNG, JPEG and WebP images are supported. Other formats should be converted first."
+      },
+      {
+        "question": "Can I reorder the images?",
+        "answer": "Yes. Select the images in the order you want them to appear in the PDF."
+      }
+    ],
+    "slug": "images-to-pdf"
+  },
+  "pdf-to-images": {
+    "kind": "pdf_to_images",
+    "title": "Convert PDF pages to PNG or JPEG",
+    "description": "Render selected PDF pages as PNG or JPEG images at a resolution you choose.",
+    "intro": "Export PDF pages for presentations, web use or previews. Select a page range and choose PNG for sharp graphics or JPEG for smaller photographic images.",
+    "benefits": [
+      "PNG and JPEG output with configurable resolution.",
+      "Export only the pages you need.",
+      "Download all rendered pages together."
+    ],
+    "faq": [
+      {
+        "question": "Can I export a single page?",
+        "answer": "Yes. Enter a page range such as 3 or 1-5 before starting the job."
+      },
+      {
+        "question": "What resolution should I use?",
+        "answer": "150 DPI is a good default for screens. Use 300 DPI for print or detailed inspection."
+      }
+    ],
+    "slug": "pdf-to-images"
+  },
+  "pdf-to-text": {
+    "kind": "pdf_to_text",
+    "title": "Extract text from a PDF",
+    "description": "Extract selectable text from a PDF into a plain text file while preserving layout.",
+    "intro": "Get the text out of reports, contracts and articles for searching or reuse. Pages that contain only scanned images need OCR first.",
+    "benefits": [
+      "Layout-aware text extraction.",
+      "Plain text output that opens anywhere.",
+      "Fast processing for text-based PDFs."
+    ],
+    "faq": [
+      {
+        "question": "Why is the output empty?",
+        "answer": "The PDF probably contains scanned images without a text layer. Run OCR on it first, then extract the text."
+      },
+      {
+        "question": "Are tables preserved?",
+        "answer": "Text and spacing are preserved approximately, but complex tables are not converted into a spreadsheet structure."
+      }
+    ],
+    "slug": "pdf-to-text"
+  },
+  "office-to-pdf": {
+    "kind": "office_to_pdf",
+    "title": "Convert Word, Excel and PowerPoint to PDF",
+    "description": "Convert DOCX, XLSX, PPTX, ODT, ODS, ODP, RTF and text files to PDF.",
+    "intro": "Create a PDF from an office document without installing an office suite. DocForge uses a local LibreOffice worker and keeps the converted file on your private account.",
+    "benefits": [
+      "Common office formats converted locally.",
+      "Original document remains unchanged.",
+      "Result is a standard PDF ready for the other tools."
+    ],
+    "faq": [
+      {
+        "question": "Will the layout match Microsoft Office exactly?",
+        "answer": "Not always. LibreOffice rendering can differ slightly from Microsoft Office, especially for complex fonts, macros or embedded objects."
+      },
+      {
+        "question": "Are macros executed?",
+        "answer": "No. Documents are converted as content; macros are not run."
+      }
+    ],
+    "slug": "office-to-pdf"
+  },
+  "extract-pages": {
+    "kind": "extract_pages",
+    "title": "Extract pages from a PDF",
+    "description": "Create a new PDF containing only the pages you select.",
+    "intro": "Pull out a chapter, an annex or a signed page without editing the original. Select pages visually or type a range such as 1-3, 7, 10-z.",
+    "benefits": [
+      "Visual page selection and range input.",
+      "Original document stays untouched.",
+      "Output keeps page content without re-rendering."
+    ],
+    "faq": [
+      {
+        "question": "Can I extract pages in a custom order?",
+        "answer": "Use the page organizer or the reorder pages tool if you need a specific order. Extraction keeps the selected pages in their original order."
+      },
+      {
+        "question": "Are links and annotations preserved?",
+        "answer": "Page content, links and annotations are copied with the selected pages. Document-level signatures are not preserved."
+      }
+    ],
+    "slug": "extract-pages"
+  },
+  "remove-pages": {
+    "kind": "remove_pages",
+    "title": "Delete pages from a PDF",
+    "description": "Remove selected pages and keep the rest of the document intact.",
+    "intro": "Delete blank pages, outdated annexes or confidential sections. Select the pages to remove and DocForge creates a new PDF with the remaining pages.",
+    "benefits": [
+      "Remove one page or many ranges at once.",
+      "Original document remains available.",
+      "Result is validated as a readable PDF."
+    ],
+    "faq": [
+      {
+        "question": "Does deleting pages destroy the content?",
+        "answer": "The new output does not contain the removed pages. The original file remains unchanged in your library until you delete it."
+      },
+      {
+        "question": "What happens if I remove every page?",
+        "answer": "DocForge rejects the job because an empty PDF is not a useful result."
+      }
+    ],
+    "slug": "remove-pages"
+  },
+  "reorder-pages": {
+    "kind": "reorder_pages",
+    "title": "Reorder PDF pages",
+    "description": "Arrange PDF pages in a custom order by dragging thumbnails.",
+    "intro": "Fix a scanned batch, move a cover page or reverse a section. Drag page thumbnails into the order you need, then export a new PDF.",
+    "benefits": [
+      "Drag-and-drop page ordering.",
+      "Page thumbnails make the result easy to verify.",
+      "Non-destructive: the source PDF is unchanged."
+    ],
+    "faq": [
+      {
+        "question": "Can I duplicate a page while reordering?",
+        "answer": "Use the page organizer for duplicates and blank inserts in the same job."
+      },
+      {
+        "question": "Is the order saved automatically?",
+        "answer": "You choose when to run the job. The source document is not modified."
+      }
+    ],
+    "slug": "reorder-pages"
+  },
+  "rotate-pages": {
+    "kind": "rotate_pages",
+    "title": "Rotate PDF pages",
+    "description": "Rotate all or selected PDF pages by 90, 180 or 270 degrees.",
+    "intro": "Correct sideways scans or landscape pages without re-exporting the document. Select pages visually and apply a rotation that is stored in the PDF page orientation.",
+    "benefits": [
+      "Rotate every page or only selected pages.",
+      "90, 180 and 270 degree increments.",
+      "Page content is not re-rendered."
+    ],
+    "faq": [
+      {
+        "question": "Does rotation change the page size?",
+        "answer": "No. The page keeps its dimensions; the viewing rotation changes."
+      },
+      {
+        "question": "Can I rotate different pages by different angles?",
+        "answer": "Yes. Add several rotation rules with different page selections, or use the page organizer for per-page rotation."
+      }
+    ],
+    "slug": "rotate-pages"
+  },
+  "reverse-pages": {
+    "kind": "reverse_pages",
+    "title": "Reverse PDF page order",
+    "description": "Reverse the page order of a PDF in one step, from last page to first.",
+    "intro": "Flip a document from back to front for special printing or review workflows. The entire page order is reversed; content and page orientation stay unchanged.",
+    "benefits": [
+      "One-click full reversal.",
+      "Original PDF stays untouched.",
+      "Useful for certain booklet and translation workflows."
+    ],
+    "faq": [
+      {
+        "question": "Can I reverse only part of the document?",
+        "answer": "Use custom page reordering or the page organizer to control the exact order of a subset."
+      },
+      {
+        "question": "Are page numbers reversed too?",
+        "answer": "No. Printed page numbers are part of the page content and are not changed."
+      }
+    ],
+    "slug": "reverse-pages"
+  },
+  "separate-odd-even-pages": {
+    "kind": "odd_even",
+    "title": "Separate odd and even PDF pages",
+    "description": "Create two PDFs containing the odd and even pages of a document.",
+    "intro": "Prepare duplex printing, scanning or side-by-side workflows by separating odd and even pages into independent files.",
+    "benefits": [
+      "Two output PDFs in one job.",
+      "Useful for duplex scanners and booklet preparation.",
+      "Page content is preserved exactly."
+    ],
+    "faq": [
+      {
+        "question": "What if the document has only one page?",
+        "answer": "Only the odd-pages file is produced; the even file would be empty."
+      },
+      {
+        "question": "Can I recombine them later?",
+        "answer": "Yes. Use merge or the page organizer with the original page order."
+      }
+    ],
+    "slug": "separate-odd-even-pages"
+  },
+  "insert-blank-pages": {
+    "kind": "insert_blank",
+    "title": "Insert blank pages into a PDF",
+    "description": "Insert one or more blank pages at a chosen position in a PDF.",
+    "intro": "Add space for notes, signatures or printing adjustments. Blank pages use the size of the first page of the document.",
+    "benefits": [
+      "Insert one or many blank pages.",
+      "Choose the exact insertion point.",
+      "Blank pages match the document's page size."
+    ],
+    "faq": [
+      {
+        "question": "Where are blank pages inserted?",
+        "answer": "After the page number you specify. Use 0 to insert before the first page."
+      },
+      {
+        "question": "Can I add a blank page between different page sizes?",
+        "answer": "The blank page follows the first page size. Use the page organizer if you need mixed-size blanks."
+      }
+    ],
+    "slug": "insert-blank-pages"
+  },
+  "n-up-pdf": {
+    "kind": "nup",
+    "title": "N-up PDF layout",
+    "description": "Place several PDF pages on each sheet for handouts, proofs or printing.",
+    "intro": "Reduce paper use by arranging multiple pages on one sheet. Choose columns, rows, gaps and landscape sheets, and DocForge imposes the pages in reading order.",
+    "benefits": [
+      "Configurable columns and rows.",
+      "Landscape sheet support and gap control.",
+      "Useful for handouts, proofs and compact archives."
+    ],
+    "faq": [
+      {
+        "question": "What happens to the last sheet?",
+        "answer": "It may contain empty slots when the page count is not a multiple of the layout size."
+      },
+      {
+        "question": "Can I add cut marks?",
+        "answer": "Cut marks are not part of this tool. The gap setting keeps pages visually separated."
+      }
+    ],
+    "slug": "n-up-pdf"
+  },
+  "pdf-booklet": {
+    "kind": "booklet",
+    "title": "Create a PDF booklet",
+    "description": "Impose a PDF as a saddle-stitch booklet with correctly ordered spreads.",
+    "intro": "Turn a normal PDF into a booklet for double-sided printing. Pages are padded to a multiple of four and arranged so the sheets fold in the right order.",
+    "benefits": [
+      "Saddle-stitch page imposition.",
+      "Automatic padding to a multiple of four.",
+      "Print double-sided with a short-edge flip."
+    ],
+    "faq": [
+      {
+        "question": "How should I print the result?",
+        "answer": "Print double-sided and flip on the short edge. The tool includes this hint on the options panel."
+      },
+      {
+        "question": "Why are there extra blank pages?",
+        "answer": "A booklet needs a page count divisible by four, so padding is added when necessary."
+      }
+    ],
+    "slug": "pdf-booklet"
+  },
+  "crop-pdf": {
+    "kind": "crop_pages",
+    "title": "Crop PDF margins",
+    "description": "Crop an equal margin from every side of selected PDF pages.",
+    "intro": "Remove scanner borders, excessive white space or printer margins. Choose a margin in millimetres and apply it to all or selected pages.",
+    "benefits": [
+      "Uniform margin crop in millimetres.",
+      "Apply to selected pages or the whole document.",
+      "Original page content is preserved outside the crop box."
+    ],
+    "faq": [
+      {
+        "question": "Does cropping delete content?",
+        "answer": "Cropping changes the visible page area. Content outside the crop box is not displayed but may still exist in the file."
+      },
+      {
+        "question": "Can I crop each page differently?",
+        "answer": "The dedicated crop tool applies one margin per job. The page organizer supports a per-page crop margin."
+      }
+    ],
+    "slug": "crop-pdf"
+  },
+  "extract-pdf-attachments": {
+    "kind": "extract_attachments",
+    "title": "Extract PDF attachments",
+    "description": "Extract embedded files from a PDF into a ZIP archive.",
+    "intro": "Some PDFs carry invoices, XML files, images or source documents as attachments. DocForge lists and extracts them without altering the original PDF.",
+    "benefits": [
+      "Recover embedded files from PDF portfolios.",
+      "Download everything as a ZIP archive.",
+      "No need to open the PDF in a desktop reader."
+    ],
+    "faq": [
+      {
+        "question": "Where do PDF attachments come from?",
+        "answer": "They are files embedded in the PDF structure, often added by invoicing or document management systems."
+      },
+      {
+        "question": "What if the PDF has no attachments?",
+        "answer": "The job reports that no embedded files were found."
+      }
+    ],
+    "slug": "extract-pdf-attachments"
+  },
+  "watermark-pdf": {
+    "kind": "watermark",
+    "title": "Add a watermark to a PDF",
+    "description": "Apply a visible diagonal text watermark to PDF pages.",
+    "intro": "Mark drafts, confidential copies or internal documents with a clear text watermark. Control the text, opacity, angle and font size.",
+    "benefits": [
+      "Custom text, opacity, angle and size.",
+      "Visible diagonal watermark on selected pages.",
+      "Original file remains unchanged."
+    ],
+    "faq": [
+      {
+        "question": "Is the watermark removable?",
+        "answer": "It is drawn into the page content. Removing it later requires editing or rasterizing the affected pages."
+      },
+      {
+        "question": "Can I watermark only some pages?",
+        "answer": "Yes. Use the page selection field to limit the watermark to specific pages."
+      }
+    ],
+    "slug": "watermark-pdf"
+  },
+  "add-page-numbers": {
+    "kind": "page_numbers",
+    "title": "Add page numbers to a PDF",
+    "description": "Add page numbers or custom headers and footers with a configurable template.",
+    "intro": "Number pages for contracts, reports or printed packs. Use {n} for the current page and {total} for the last page number, and choose a corner position.",
+    "benefits": [
+      "Templates with current and total page numbers.",
+      "Six header and footer positions.",
+      "Configurable font size and starting number."
+    ],
+    "faq": [
+      {
+        "question": "Can I start numbering from a specific number?",
+        "answer": "Yes. Set the starting number in the options before running the job."
+      },
+      {
+        "question": "Can I add text before the number?",
+        "answer": "Yes. The template accepts any text, for example Page {n} of {total}."
+      }
+    ],
+    "slug": "add-page-numbers"
+  },
+  "edit-pdf-metadata": {
+    "kind": "metadata_edit",
+    "title": "Edit PDF metadata",
+    "description": "Set the title, author, subject, keywords and document properties of a PDF.",
+    "intro": "Improve document organisation and search by setting accurate metadata. DocForge writes standard document information fields and XMP metadata.",
+    "benefits": [
+      "Edit title, author, subject, keywords, creator and producer.",
+      "Useful before publishing or archiving documents.",
+      "Inspect the result in the viewer's metadata panel."
+    ],
+    "faq": [
+      {
+        "question": "Does editing metadata affect signatures?",
+        "answer": "Yes. Changing the PDF structure invalidates existing digital signatures; DocForge warns before processing signed files."
+      },
+      {
+        "question": "Can I remove metadata instead?",
+        "answer": "Use the remove metadata or sanitize tools for that."
+      }
+    ],
+    "slug": "edit-pdf-metadata"
+  },
+  "remove-pdf-metadata": {
+    "kind": "metadata_strip",
+    "title": "Remove PDF metadata",
+    "description": "Strip document information and XMP metadata from a PDF.",
+    "intro": "Remove author names, software identifiers and other document properties before sharing a file. This reduces accidental disclosure without changing visible content.",
+    "benefits": [
+      "Remove standard document information fields.",
+      "Remove XMP metadata.",
+      "Keep visible page content unchanged."
+    ],
+    "faq": [
+      {
+        "question": "Does this remove hidden content?",
+        "answer": "It removes metadata, not arbitrary hidden page content. Use sanitize for a broader structural cleanup."
+      },
+      {
+        "question": "Does it invalidate signatures?",
+        "answer": "Yes. Any structural change invalidates existing signatures."
+      }
+    ],
+    "slug": "remove-pdf-metadata"
+  },
+  "sanitize-pdf": {
+    "kind": "sanitize",
+    "title": "Sanitize a PDF",
+    "description": "Remove metadata, actions, attachments, forms or annotations from a PDF.",
+    "intro": "Prepare documents for safe distribution by removing active or optional structures. Choose exactly which categories to strip and review the warnings before running the job.",
+    "benefits": [
+      "Selective removal of metadata, actions, attachments, forms and annotations.",
+      "Useful for untrusted documents before sharing.",
+      "Clear warnings about structural changes."
+    ],
+    "faq": [
+      {
+        "question": "Does sanitizing guarantee the file is safe?",
+        "answer": "No. It removes selected structures, but it is not a malware scanner. Treat untrusted files with caution."
+      },
+      {
+        "question": "Will existing signatures remain valid?",
+        "answer": "No. Sanitization changes the document and invalidates existing signatures."
+      }
+    ],
+    "slug": "sanitize-pdf"
+  },
+  "protect-pdf": {
+    "kind": "encrypt",
+    "title": "Protect a PDF with a password",
+    "description": "Encrypt a PDF with AES-256 and optional permission restrictions.",
+    "intro": "Restrict who can open or modify a document. DocForge encrypts with AES-256, supports separate owner permissions and never stores the document password after the job.",
+    "benefits": [
+      "AES-256 PDF encryption.",
+      "Optional printing and copying permissions.",
+      "Passwords are used only for the job and not stored."
+    ],
+    "faq": [
+      {
+        "question": "Can I recover the password if I lose it?",
+        "answer": "No. DocForge does not store document passwords. Keep the password in a safe place."
+      },
+      {
+        "question": "Which encryption is used?",
+        "answer": "The tool applies AES-256 encryption through the standard PDF security handler."
+      }
+    ],
+    "slug": "protect-pdf"
+  },
+  "remove-pdf-password": {
+    "kind": "decrypt",
+    "title": "Remove a password from a PDF",
+    "description": "Create an unlocked copy of a password-protected PDF using the correct password.",
+    "intro": "Unlock a PDF so it can be processed by other tools. You must provide the current document password; DocForge does not attempt to guess or break encryption.",
+    "benefits": [
+      "Remove known passwords from PDFs.",
+      "Unlocked output can be edited and processed further.",
+      "The password is used only for the job."
+    ],
+    "faq": [
+      {
+        "question": "Can DocForge crack a PDF password?",
+        "answer": "No. The tool only works when you provide the correct password."
+      },
+      {
+        "question": "Is the original file changed?",
+        "answer": "No. A new unlocked PDF is created and the original stays as it was."
+      }
+    ],
+    "slug": "remove-pdf-password"
+  },
+  "redact-pdf": {
+    "kind": "redact",
+    "title": "Redact PDF content",
+    "description": "Permanently remove content in marked areas by rasterizing affected pages.",
+    "intro": "Hide names, account numbers or other sensitive information before sharing a document. Mark areas visually and DocForge removes them from the output. Affected pages are rasterized, so their text layer is destroyed.",
+    "benefits": [
+      "Visual rectangle-based redaction.",
+      "Affected pages are rasterized to prevent text recovery.",
+      "Optional verification terms check the exported result."
+    ],
+    "faq": [
+      {
+        "question": "Is the redacted text really gone?",
+        "answer": "For marked areas on affected pages, DocForge rasterizes the page and removes its text layer. Always inspect the exported file before sharing."
+      },
+      {
+        "question": "Does redaction preserve searchable text?",
+        "answer": "No. Rasterized pages lose their text layer. This is intentional for sensitive documents."
+      }
+    ],
+    "slug": "redact-pdf"
+  },
+  "extract-images": {
+    "kind": "extract_images",
+    "title": "Extract images from a PDF",
+    "description": "Extract embedded images from a PDF into a ZIP archive.",
+    "intro": "Recover photos, logos or scanned page images stored inside a PDF. DocForge extracts embedded images without re-rendering the pages.",
+    "benefits": [
+      "Recover original embedded images.",
+      "Download all images as a ZIP archive.",
+      "No page re-rendering required."
+    ],
+    "faq": [
+      {
+        "question": "Why are some images missing?",
+        "answer": "Images drawn as vector graphics or composed from multiple objects may not exist as standalone embedded images."
+      },
+      {
+        "question": "Are image formats preserved?",
+        "answer": "Extracted images keep their embedded format where possible, commonly JPEG, PNG or TIFF."
+      }
+    ],
+    "slug": "extract-images"
+  },
+  "remove-blank-pages": {
+    "kind": "remove_blank",
+    "title": "Remove blank pages from a PDF",
+    "description": "Detect and remove visually blank pages from scanned or generated PDFs.",
+    "intro": "Clean up scanner output and generated reports by removing pages with no visible content. DocForge checks page rendering before deciding that a page is blank.",
+    "benefits": [
+      "Automatic blank-page detection.",
+      "Useful after duplex scanning.",
+      "Keeps pages that contain faint but visible content."
+    ],
+    "faq": [
+      {
+        "question": "How is a blank page detected?",
+        "answer": "The page is rendered and checked for visible content. A page with only a white background is treated as blank."
+      },
+      {
+        "question": "Can it remove pages with a little text?",
+        "answer": "Pages with visible text or graphics are kept. The tool targets pages that render as effectively empty."
+      }
+    ],
+    "slug": "remove-blank-pages"
+  },
+  "compare-pdf": {
+    "kind": "compare",
+    "title": "Compare two PDF documents",
+    "description": "Compare text and structure between two PDFs with a side-by-side viewer.",
+    "intro": "Check what changed between two versions of a contract, report or specification. DocForge extracts and compares text, reports aggregate differences and opens a side-by-side viewer.",
+    "benefits": [
+      "Text comparison with aggregate totals.",
+      "Side-by-side document viewer.",
+      "Useful for reviewing revisions before signing."
+    ],
+    "faq": [
+      {
+        "question": "Does comparison detect visual changes?",
+        "answer": "The current comparison focuses on extracted text and document structure. Visual-only changes such as moved images may not appear."
+      },
+      {
+        "question": "Are scanned documents supported?",
+        "answer": "Only if they have a text layer. Run OCR on both documents first."
+      }
+    ],
+    "slug": "compare-pdf"
+  },
+  "fill-pdf-forms": {
+    "kind": "fill_forms",
+    "title": "Fill PDF forms",
+    "description": "Fill AcroForm text, choice and checkbox fields without flattening the document.",
+    "intro": "Complete PDF forms in the browser and export a filled PDF. DocForge fills standard AcroForm fields and keeps them editable, so the result can still be reviewed or updated.",
+    "benefits": [
+      "Text, choice and checkbox field support.",
+      "Fields remain editable after export.",
+      "Values are applied on the server without external services."
+    ],
+    "faq": [
+      {
+        "question": "Does it support XFA forms?",
+        "answer": "The tool targets standard AcroForm fields. XFA-only forms are not supported."
+      },
+      {
+        "question": "Can I flatten the form after filling?",
+        "answer": "Form flattening is not implemented yet. The filled fields remain editable in the exported PDF."
+      }
+    ],
+    "slug": "fill-pdf-forms"
+  }
+}

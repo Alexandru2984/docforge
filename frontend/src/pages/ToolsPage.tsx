@@ -7,6 +7,7 @@ import { useI18n } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import type { Capabilities } from '@/lib/types';
 import { toolCategories, tools, type ToolCategory } from '@/lib/tools';
+import { absoluteUrl, toolPath, toolSeoByKind } from '@/lib/seo';
 import { Badge, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
 
@@ -23,11 +24,13 @@ export function ToolsPage() {
     title: 'Document tools — DocForge',
     description:
       'Merge, split, compress, OCR, convert, redact, protect and compare PDFs and office documents on a private server.',
+    canonical: absoluteUrl('/tools'),
   });
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return tools.filter((tool) => {
+      if (!toolSeoByKind.has(tool.kind)) return false;
       if (category !== 'all' && tool.category !== category) return false;
       if (!needle) return true;
       return (
@@ -104,10 +107,14 @@ export function ToolsPage() {
 
       <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {filtered.map((tool) => {
+          const seo = toolSeoByKind.get(tool.kind);
+          if (!seo) return null;
           const enabled = available(tool);
-          const target = user
-            ? `/app/tools/${tool.kind}`
-            : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;
+          const target = enabled
+            ? toolPath(seo.slug)
+            : user
+              ? `/app/tools/${tool.kind}`
+              : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;
           const content = (
             <div
               className={cn(

@@ -54,6 +54,18 @@ export interface DocumentAnalysis {
   source_job?: string;
 }
 
+export interface DocVersion extends Doc {
+  is_current: boolean;
+  is_root: boolean;
+}
+
+export interface VersionListResponse {
+  root_id: string;
+  current_id: string;
+  total: number;
+  versions: DocVersion[];
+}
+
 export interface Doc {
   id: string;
   name: string;

@@ -9,6 +9,7 @@ import {
 } from '@/components/layout';
 import { LandingPage } from '@/pages/LandingPage';
 import { ToolsPage } from '@/pages/ToolsPage';
+import { ToolLandingPage } from '@/pages/ToolLandingPage';
 import { HelpPage } from '@/pages/HelpPage';
 import { PrivacyPage } from '@/pages/PrivacyPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -25,6 +26,7 @@ import { DraftsPage } from '@/pages/DraftsPage';
 import { TrashPage } from '@/pages/TrashPage';
 import { ViewerPage } from '@/pages/ViewerPage';
 import { EditorPage } from '@/pages/EditorPage';
+import { OrganizePage } from '@/pages/OrganizePage';
 import { ToolRunnerPage } from '@/pages/ToolRunnerPage';
 import { JobDetailPage, JobsPage } from '@/pages/JobsPages';
 import { SettingsPage, SecurityPage } from '@/pages/SettingsPages';
@@ -87,6 +89,7 @@ export function App() {
         <Route element={<PublicLayout />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/tools" element={<ToolsPage />} />
+          <Route path="/tools/:slug" element={<ToolLandingPage />} />
           <Route path="/help" element={<HelpPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
@@ -106,6 +109,7 @@ export function App() {
             <Route path="trash" element={<TrashPage />} />
             <Route path="documents/:id" element={<ViewerPage />} />
             <Route path="documents/:id/edit" element={<EditorPage />} />
+            <Route path="organize/:id" element={<OrganizePage />} />
             <Route path="tools" element={<ToolsPage />} />
             <Route path="tools/:kind" element={<ToolRunnerPage />} />
             <Route path="jobs" element={<JobsPage />} />

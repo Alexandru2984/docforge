@@ -4,6 +4,30 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.3.0 — 2026-12-11
+
+### Added
+
+- Public SEO landing pages for 31 tools with unique copy, FAQs, canonical URLs,
+  Open Graph/Twitter metadata and JSON-LD.
+- Static post-build HTML generation with a no-script fallback and a generated
+  sitemap; private `/app`, auth and API routes stay noindex.
+- `npm run check:seo` CI validation for sitemap coverage, metadata, canonical
+  URLs, robots directives and JSON-LD.
+- Dedicated page organizer (`/app/organize/{id}`) with drag-and-drop reordering,
+  duplicate, delete, blank insertion, per-page rotation and crop margins.
+- `organize` job backed by shared page-plan validation in the API and worker.
+- Owner-scoped document version lineage (`GET /documents/{id}/versions`) and a
+  viewer versions panel with open and compare actions.
+
+### Changed
+
+- Version metadata now reports 1.3.0; OpenAPI documents the organizer kind and
+  the versions endpoint.
+- CI runs the SEO/static-page check after the frontend build.
+- Roadmap and implementation report distinguish lineage history from immutable
+  snapshots and document remaining deferred features.
+
 ## 1.2.0 — 2026-12-10
 
 ### Added

@@ -1,6 +1,6 @@
 # Testing
 
-## Executed results (2026-12-09/10)
+## Executed results (2026-12-11)
 
 Environment: production-like Linux VPS, GCC 15.2, Drogon 1.9.11, PostgreSQL 18,
 Node 24, Chromium 159 via Playwright 1.65.
@@ -12,7 +12,7 @@ cmake --build build -j4
 ./build/docforge-tests
 ```
 
-Result: **7/7 passed** in 59 ms. Coverage:
+Result: **9/9 passed** in 17 ms. Coverage:
 
 - page selection parsing (`1-3,7`, `z`, reversed lists, out-of-range rejection);
 - filename sanitization and Romanian diacritics;
@@ -20,7 +20,9 @@ Result: **7/7 passed** in 59 ms. Coverage:
 - UUID and SHA-256;
 - libmagic-based PDF/PNG/text detection;
 - PostgreSQL timestamp conversion;
-- ZIP writer validated with `unzip -t`.
+- ZIP writer validated with `unzip -t`;
+- organizer page-plan parsing, duplicate/blank ordering, rotation normalization and
+  invalid source/rotation/crop rejection.
 
 ### Frontend unit tests
 
@@ -29,7 +31,8 @@ cd frontend
 npm test
 ```
 
-Result: **3/3 passed** (formatting, clamping, page-spec normalization).
+Result: **7/7 passed** (formatting, clamping, page-spec normalization and SEO
+catalog coverage/uniqueness).
 
 ### Python document-helper tests
 
@@ -37,8 +40,9 @@ Result: **3/3 passed** (formatting, clamping, page-spec normalization).
 python3 -m unittest discover -s tests/python -v
 ```
 
-Result: **5/5 passed** (text-diff totals/truncation, N-up, booklet, crop,
-attachment extraction).
+Result: **7/7 passed** (text-diff totals/truncation, N-up, booklet, crop,
+attachment extraction, organizer ordering/duplicates/blanks/rotation/crop and
+invalid-plan rejection).
 
 ### End-to-end (production URL, synthetic data)
 
@@ -47,8 +51,8 @@ cd frontend
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-Result: **9/9 passed** (the additional cases cover UI-driven N-up imposition and
-persistent editor drafts + trash restoration):
+Result: **12/12 passed** (shared authenticated storage state avoids repeated
+login rate-limit pressure):
 
 1. public landing and tools pages render; console errors limited to blocked
    Cloudflare-injected analytics/challenge scripts (CSP deliberately blocks them);
@@ -62,7 +66,11 @@ persistent editor drafts + trash restoration):
    the exported PDF text layer no longer contains `SECRET-REDACT`;
 8. N-up imposition through the tool UI, including output download;
 9. editor autosave → reload/recover draft → drafts page → trash → restore →
-   permanent deletion.
+   permanent deletion;
+10. public tool page exposes indexable canonical, robots and JSON-LD metadata;
+11. unknown tool slugs are noindex;
+12. organizer UI applies duplicate, rotate, delete and blank insertion in one
+    job, verifies the five-page output and the viewer version lineage.
 
 ### Manual functional matrix
 
@@ -95,6 +103,8 @@ persistent editor drafts + trash restoration):
 | Editor draft autosave/recovery/rename/duplicate/delete | passed |
 | Trash move/restore/permanent delete | passed |
 | Lease-scoped job finalization | passed in production job smoke tests |
+| Page organizer (duplicate/rotate/delete/blank) | passed via UI, 4 → 5 pages |
+| Version lineage and compare link | passed via viewer after organizer output |
 | Signature detection + warning + confirmed transform | passed with self-signed fixture |
 | Password-protected PDF viewer | passed through PDF.js password dialog |
 | TOTP setup/enable/login/disable | passed |
@@ -102,6 +112,21 @@ persistent editor drafts + trash restoration):
 | API token create/use/revoke | passed |
 | Account password change, sessions, reset links | passed |
 | Cleanup of test data | passed |
+
+### SEO/static build checks
+
+```bash
+cd frontend
+npm run build
+npm run check:seo
+```
+
+Result: **passed** for 35 sitemap URLs (31 tool pages), with unique titles and
+descriptions, correct canonical URLs, `index, follow` robots, parseable JSON-LD,
+no-script fallbacks, no private routes and a complete sitemap. The production
+domain was also checked with `curl`: `/tools/merge-pdf` returns the static page
+directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app/`,
+auth and API responses carry noindex directives.
 
 ### Sanitizers
 
@@ -112,10 +137,9 @@ the misleading core dump. No DocForge memory errors were reported.
 
 ### Not run in this environment
 
-- GitHub Actions on the first push (the workflow was iterated until green; see
-  [implementation-report.md](implementation-report.md) for the final run).
-- Full Playwright suite against a local CI database (the production instance was
-  used with synthetic documents and cleaned up).
+- Final GitHub Actions run after this increment (see
+  [implementation-report.md](implementation-report.md) for the verified run).
+- Production load/soak testing against live services.
 - Load/stress testing against production (intentionally not performed).
 - External certificate trust/revocation validation (signature trust is explicitly
   out of scope in this release).
@@ -125,7 +149,7 @@ the misleading core dump. No DocForge memory errors were reported.
 
 - Add fixtures for malformed PDFs, huge page counts, rotated/mixed-size pages,
   encrypted files, signatures and forms.
-- Run backend integration tests against an ephemeral PostgreSQL database in CI.
+- Keep backend integration tests against the ephemeral PostgreSQL service in CI.
 - Add Playwright tests for job cancellation, password reset, TOTP and admin
   mutations.
 - Keep a small set of synthetic documents in `frontend/e2e/fixtures`; never commit

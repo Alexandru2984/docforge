@@ -5,6 +5,7 @@
 #include <drogon/drogon.h>
 
 #include "api/helpers.h"
+#include "core/page_plan.h"
 #include "core/zip.h"
 
 namespace fs = std::filesystem;
@@ -87,7 +88,8 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
              kind == "extract_images" || kind == "remove_blank" ||
              kind == "compare" || kind == "editor_export" ||
              kind == "fill_forms" || kind == "nup" || kind == "booklet" ||
-             kind == "crop_pages" || kind == "extract_attachments") &&
+             kind == "crop_pages" || kind == "extract_attachments" ||
+             kind == "organize") &&
             doc.mime != "application/pdf")
             throw ApiError(400, "not_pdf", "This operation requires a PDF");
     }
@@ -209,6 +211,8 @@ void register_job_routes(AppState &state)
                                   document_has_signatures))
                       signature_error(state, inputs);
               }
+              if (kind == "organize")
+                  parse_page_plan(params["pages"], inputs[0].page_count);
               if (kind == "redact" &&
                   (!params.isMember("pages") ||
                    !params["pages"].isArray() ||

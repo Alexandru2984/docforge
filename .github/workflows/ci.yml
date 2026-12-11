@@ -70,6 +70,8 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: SEO and static page checks
+        run: npm run check:seo
       - name: Production dependency audit (informational)
         continue-on-error: true
         run: npm audit --omit=dev --audit-level=high

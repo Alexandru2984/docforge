@@ -102,6 +102,7 @@ npm ci
 npm run typecheck
 npm test
 npm run build
+npm run check:seo
 sudo rsync -a --delete dist/ /var/www/docforge/
 sudo chown -R root:root /var/www/docforge
 sudo find /var/www/docforge -type f -exec chmod 0644 {} \;
@@ -109,6 +110,11 @@ sudo find /var/www/docforge -type d -exec chmod 0755 {} \;
 
 sudo systemctl restart docforge-api docforge-worker
 ```
+
+`npm run build` also generates static tool landing pages (`tools/<slug>.html`
+and `tools/<slug>/index.html`) and `sitemap.xml`. The public NGINX `location /`
+uses `try_files $uri $uri.html $uri/ /index.html`, so slashless tool URLs are
+served directly instead of being redirected to a trailing-slash directory.
 
 `cmake --install` also installs the Python helpers, migration and OpenAPI file.
 

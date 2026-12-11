@@ -12,6 +12,7 @@
 #include <drogon/drogon.h>
 
 #include "core/json.h"
+#include "core/page_plan.h"
 #include "core/util.h"
 
 namespace fs = std::filesystem;
@@ -568,6 +569,42 @@ void do_page_operation(ProcessorContext &ctx)
     auto out = qpdf_pages(ctx, doc, spec, "pages.pdf");
     ctx.add_output(out, stem + suffix, "application/pdf");
     ctx.result["page_count"] = static_cast<int>(parse_page_selection(spec, pages).size());
+}
+
+void do_organize(ProcessorContext &ctx)
+{
+    if (ctx.inputs.size() != 1)
+        throw ApiError(400, "one_input", "Select exactly one PDF");
+    const auto &doc = ctx.inputs[0];
+    require_pdf(doc);
+    int pages = pdf_page_count(ctx, ctx.input_path(0));
+    auto plan = parse_page_plan(ctx.params["pages"], pages);
+
+    Json::Value payload(Json::objectValue);
+    payload["input"] = ctx.input_path(0);
+    payload["output"] = ctx.work_path("organized.pdf");
+    Json::Value entries(Json::arrayValue);
+    for (const auto &entry : plan)
+    {
+        Json::Value item(Json::objectValue);
+        if (entry.blank)
+            item["blank"] = true;
+        else
+            item["source"] = entry.source;
+        if (entry.rotate != 0)
+            item["rotate"] = entry.rotate;
+        if (entry.crop_mm > 0)
+            item["crop_mm"] = entry.crop_mm;
+        entries.append(item);
+    }
+    payload["pages"] = entries;
+    run_helper(ctx, "organize.py", payload, 300);
+    auto out = payload["output"].asString();
+    validate_pdf_output(ctx, out);
+    ctx.add_output(out, stem_of(doc.name) + "-organized.pdf",
+                   "application/pdf");
+    ctx.result["page_count"] = static_cast<int>(plan.size());
+    ctx.result["source_page_count"] = pages;
 }
 
 void do_odd_even(ProcessorContext &ctx)
@@ -1719,6 +1756,8 @@ void process_job(ProcessorContext &ctx)
              kind == "reorder_pages" || kind == "reverse_pages" ||
              kind == "rotate_pages")
         do_page_operation(ctx);
+    else if (kind == "organize")
+        do_organize(ctx);
     else if (kind == "odd_even")
         do_odd_even(ctx);
     else if (kind == "insert_blank")

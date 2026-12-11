@@ -102,6 +102,61 @@ class PdfHelperTests(unittest.TestCase):
             with pikepdf.open(booklet) as pdf:
                 self.assertEqual(len(pdf.pages), 2)
 
+    def test_organize_order_duplicates_blanks_and_rotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.pdf")
+            output = os.path.join(directory, "organized.pdf")
+            self._pdf(source, pages=4)
+            result = run_helper(
+                "organize.py",
+                {
+                    "input": source,
+                    "output": output,
+                    "pages": [
+                        {"source": 3, "rotate": 90},
+                        {"blank": True},
+                        {"source": 1, "crop_mm": 10},
+                        {"source": 3},
+                    ],
+                },
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            import pikepdf
+
+            with pikepdf.open(output) as pdf:
+                self.assertEqual(len(pdf.pages), 4)
+                self.assertEqual(int(pdf.pages[0].obj.get("/Rotate", 0)), 90)
+                self.assertEqual(int(pdf.pages[3].obj.get("/Rotate", 0)), 90)
+                cropped = pdf.pages[2].cropbox
+                original = pdf.pages[2].mediabox
+                self.assertLess(
+                    float(cropped[2]) - float(cropped[0]),
+                    float(original[2]) - float(original[0]),
+                )
+            text = subprocess.run(
+                ["pdftotext", "-layout", output, "-"],
+                text=True,
+                capture_output=True,
+                timeout=60,
+            ).stdout
+            self.assertLess(text.index("Helper test page 3"), text.index("Helper test page 1"))
+
+    def test_organize_rejects_invalid_source(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "source.pdf")
+            output = os.path.join(directory, "organized.pdf")
+            self._pdf(source, pages=2)
+            result = run_helper(
+                "organize.py",
+                {
+                    "input": source,
+                    "output": output,
+                    "pages": [{"source": 9}],
+                },
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("source page", result.stdout)
+
     def test_crop_and_attachments(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "source.pdf")

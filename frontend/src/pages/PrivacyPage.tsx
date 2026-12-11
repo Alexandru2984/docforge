@@ -1,6 +1,7 @@
 import { useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { Card } from '@/components/ui';
+import { absoluteUrl } from '@/lib/seo';
 
 export function PrivacyPage() {
   const { t } = useI18n();
@@ -8,6 +9,7 @@ export function PrivacyPage() {
     title: 'Privacy — DocForge',
     description:
       'What DocForge stores, what it never sends, retention, encryption and redaction behavior.',
+    canonical: absoluteUrl('/privacy'),
   });
   const sections = [
     { title: t('privacy.localTitle'), body: t('privacy.localBody') },

@@ -30,6 +30,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import { DocumentStatus, DocumentThumb } from '@/components/documents';
+import { PdfPageCanvas, PdfPageThumb } from '@/components/pdf-page';
 import { cn, formatBytes, isImageMime } from '@/lib/utils';
 
 function normalizedPageSpec(pages: number[]): string {
@@ -48,73 +49,6 @@ function normalizedPageSpec(pages: number[]): string {
     previous = page;
   }
   return parts.join(',');
-}
-
-function PageCanvas({
-  pdf,
-  pageNumber,
-  scale,
-  onSize,
-}: {
-  pdf: PDFDocumentProxy;
-  pageNumber: number;
-  scale: number;
-  onSize?: (size: { width: number; height: number }) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const onSizeRef = useRef(onSize);
-  useEffect(() => {
-    onSizeRef.current = onSize;
-  }, [onSize]);
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const page = await pdf.getPage(pageNumber);
-      if (cancelled || !canvasRef.current) return;
-      const viewport = page.getViewport({ scale });
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const canvas = canvasRef.current;
-      canvas.width = Math.floor(viewport.width * ratio);
-      canvas.height = Math.floor(viewport.height * ratio);
-      canvas.style.width = `${viewport.width}px`;
-      canvas.style.height = `${viewport.height}px`;
-      onSizeRef.current?.({ width: viewport.width, height: viewport.height });
-      const context = canvas.getContext('2d');
-      if (!context) return;
-      await page
-        .render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-        })
-        .promise.catch(() => undefined);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [pdf, pageNumber, scale]);
-  return <canvas ref={canvasRef} className="pointer-events-none block max-w-full" />;
-}
-
-function PageThumb({ pdf, pageNumber }: { pdf: PDFDocumentProxy; pageNumber: number }) {
-  const [visible, setVisible] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const node = ref.current;
-    if (!node) return;
-    const observer = new IntersectionObserver(
-      (entries) => entries.some((entry) => entry.isIntersecting) && setVisible(true),
-      { rootMargin: '300px' },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-  return (
-    <div ref={ref} className="w-full">
-      {visible ? <PageCanvas pdf={pdf} pageNumber={pageNumber} scale={0.16} /> : <div className="aspect-[3/4] w-full rounded border border-line bg-surface-2" />}
-    </div>
-  );
 }
 
 function PageSelectionPanel({
@@ -203,7 +137,7 @@ function PageSelectionPanel({
               }}
               className="group relative rounded-lg border border-line bg-surface p-1 text-[10px] hover:border-accent"
             >
-              <PageThumb pdf={pdf} pageNumber={pageNumber} />
+              <PdfPageThumb pdf={pdf} pageNumber={pageNumber} />
               <span className="mt-1 flex items-center justify-center gap-1 text-muted">
                 <GripVertical className="size-3" /> {index + 1}
               </span>
@@ -236,7 +170,7 @@ function PageSelectionPanel({
                 )}
                 aria-pressed={isSelected}
               >
-                <PageThumb pdf={pdf} pageNumber={pageNumber} />
+                <PdfPageThumb pdf={pdf} pageNumber={pageNumber} />
                 <span className="mt-1 block">{pageNumber}</span>
               </button>
             );
@@ -367,7 +301,7 @@ function RedactionPanel({
             commitDraft();
           }}
         >
-          <PageCanvas
+          <PdfPageCanvas
             pdf={pdf}
             pageNumber={pageNumber}
             scale={size.width && size.height ? 1 : 1}

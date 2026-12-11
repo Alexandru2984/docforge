@@ -227,6 +227,49 @@ Document Documents::get(const std::string &owner_id,
     return from_row(rows[0]);
 }
 
+std::vector<Document> Documents::lineage(const std::string &owner_id,
+                                          const std::string &id,
+                                          int limit) const
+{
+    auto target = get(owner_id, id);
+    auto root = target;
+    for (int depth = 0; depth < 20 && !root.parent_id.empty(); ++depth)
+    {
+        try
+        {
+            auto parent = get(owner_id, root.parent_id);
+            root = parent;
+        }
+        catch (const ApiError &)
+        {
+            break;
+        }
+    }
+
+    auto rows = db_.query(
+        std::string("WITH RECURSIVE tree AS (") +
+            " SELECT id AS doc_id, 0 AS depth FROM documents"
+            " WHERE id=$1 AND owner_id=$2"
+            " UNION ALL"
+            " SELECT d.id, tree.depth+1 FROM documents d"
+            " JOIN tree ON d.parent_id=tree.doc_id"
+            " WHERE d.owner_id=$2 AND tree.depth < 20)"
+            " SELECT " +
+            kColumns +
+            " FROM documents JOIN tree ON documents.id=tree.doc_id"
+            " WHERE documents.owner_id=$2"
+            " ORDER BY tree.depth, documents.created_at LIMIT $3::int",
+        pqxx::params{root.id, owner_id,
+                     std::to_string(std::clamp(limit, 1, 500))});
+    std::vector<Document> out;
+    out.reserve(rows.size());
+    for (const auto &row : rows)
+        out.push_back(from_row(row));
+    if (out.empty())
+        out.push_back(target);
+    return out;
+}
+
 Document Documents::get_any(const std::string &id) const
 {
     auto rows = db_.query(std::string("SELECT ") + kColumns +

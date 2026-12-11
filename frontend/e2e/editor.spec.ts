@@ -2,6 +2,8 @@ import { test, expect } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { login } from './login';
+
 const email = process.env.DOCFORGE_E2E_EMAIL;
 const password = process.env.DOCFORGE_E2E_PASSWORD;
 
@@ -10,11 +12,7 @@ test.describe('DocForge editor', () => {
 
   test('adds text and exports a PDF', async ({ page }) => {
     const request = page.context().request;
-    await page.goto('/login');
-    await page.locator('input[type="email"]').fill(email!);
-    await page.locator('input[type="password"]').fill(password!);
-    await page.getByRole('button', { name: /sign in|conectare/i }).click();
-    await page.waitForURL(/\/app/);
+    await login(page);
 
     const me = await (await request.get('/api/v1/auth/me')).json();
     const csrf = me.csrf_token as string;

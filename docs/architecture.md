@@ -43,7 +43,9 @@ flowchart TB
 - `core/storage` — private sharded objects, atomic imports, thumbnails, per-job
   directories and cleanup. Keys are validated against traversal.
 - `core/documents` — upload validation, quota enforcement under a user row lock,
-  metadata/tags/folders, analysis state, deletion and expiry cleanup.
+  metadata/tags/folders, analysis state, version lineage, deletion and expiry
+  cleanup.
+- `core/page_plan` — validated declarative page plans for the organizer job.
 - `core/jobs` — durable queue, per-user active limits, encrypted job secrets,
   claim/heartbeat/succeed/fail/cancel, stale-worker recovery, expiry.
 - `core/mailer` — Resend delivery with a persistent outbox, retries and status.
@@ -86,6 +88,18 @@ only the loopback listener is reachable from the host.
    and marks the document `ready` or `error`.
 6. User jobs require `ready` inputs. A failed analysis marks the document as
    failed instead of leaving it stuck in processing.
+
+### Versions and the page organizer
+
+Derived outputs store the first input in `documents.parent_id` and the creating
+job in `source_job_id`. `GET /documents/{id}/versions` walks this owner-scoped
+relationship to the root and lists the descendants. It is a practical lineage
+view, not an immutable snapshot store.
+
+The organizer accepts one ordered plan and one output. The worker validates the
+plan against the current page count, builds the new PDF with pikepdf (copying,
+duplicating and inserting blank pages), applies per-page rotation and crop boxes,
+then validates the resulting PDF with qpdf before registering it.
 
 ## Job lifecycle
 

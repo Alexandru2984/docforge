@@ -2,6 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   timeout: 120_000,
   expect: { timeout: 15_000 },
   fullyParallel: false,
@@ -13,5 +14,8 @@ export default defineConfig({
     viewport: { width: 1440, height: 960 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
+    storageState: process.env.DOCFORGE_E2E_EMAIL
+      ? 'e2e/.auth/state.json'
+      : undefined,
   },
 });
