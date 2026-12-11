@@ -23,9 +23,12 @@ import {
   Button,
   ButtonLink,
   Dialog,
+  Field,
+  Input,
   Menu,
   MenuItem,
   Spinner,
+  Textarea,
 } from '@/components/ui';
 import { PdfViewer } from '@/components/pdf-viewer';
 import { DocumentStatus } from '@/components/documents';
@@ -42,6 +45,11 @@ export function ViewerPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [versions, setVersions] = useState<DocVersion[]>([]);
+  const [versionEdit, setVersionEdit] = useState<DocVersion | null>(null);
+  const [versionName, setVersionName] = useState('');
+  const [versionNote, setVersionNote] = useState('');
+  const [restoreTarget, setRestoreTarget] = useState<DocVersion | null>(null);
+  const [versionBusy, setVersionBusy] = useState('');
   usePageMeta({ title: `${doc?.name ?? 'Document'} — DocForge`, noindex: true });
 
   const load = () => {
@@ -59,19 +67,73 @@ export function ViewerPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  useEffect(() => {
+  const loadVersions = () => {
     if (!doc || doc.status !== 'ready') {
       setVersions([]);
       return;
     }
-    let active = true;
     api<VersionListResponse>(`/documents/${doc.id}/versions`)
-      .then((response) => active && setVersions(response.versions))
-      .catch(() => active && setVersions([]));
-    return () => {
-      active = false;
-    };
+      .then((response) => setVersions(response.versions))
+      .catch(() => setVersions([]));
+  };
+
+  useEffect(() => {
+    loadVersions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.id, doc?.status, doc?.updated_at]);
+
+  const saveVersionLabel = async () => {
+    if (!versionEdit) return;
+    setVersionBusy(versionEdit.id);
+    try {
+      await api(`/documents/${versionEdit.id}`, {
+        method: 'PATCH',
+        json: { version_name: versionName, version_note: versionNote },
+      });
+      toast.success(t('viewer.versionSaved'));
+      setVersionEdit(null);
+      loadVersions();
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setVersionBusy('');
+    }
+  };
+
+  const restoreVersion = async () => {
+    if (!doc || !restoreTarget) return;
+    setVersionBusy(restoreTarget.id);
+    try {
+      const restored = await api<Doc>(
+        `/documents/${doc.id}/versions/${restoreTarget.id}/restore`,
+        { method: 'POST' },
+      );
+      setRestoreTarget(null);
+      toast.success(t('viewer.versionRestored'));
+      navigate(`/app/documents/${restored.id}`);
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setVersionBusy('');
+    }
+  };
+
+  const duplicateVersion = async (version: DocVersion) => {
+    if (!doc) return;
+    setVersionBusy(version.id);
+    try {
+      const copy = await api<Doc>(
+        `/documents/${doc.id}/versions/${version.id}/duplicate`,
+        { method: 'POST' },
+      );
+      toast.success(t('common.duplicated'));
+      navigate(`/app/documents/${copy.id}`);
+    } catch (reason) {
+      toast.error(t('common.error'), errorMessage(t, reason));
+    } finally {
+      setVersionBusy('');
+    }
+  };
 
   useEffect(() => {
     if (!doc || doc.status !== 'processing') return;
@@ -342,12 +404,23 @@ export function ViewerPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="truncate font-medium" title={version.name}>
-                          {version.name}
+                          <span className="mr-1 font-mono text-[10px] text-accent">
+                            v{version.version_number ?? 1}
+                          </span>
+                          {version.version_name || version.name}
                         </p>
                         <p className="mt-0.5 text-muted">
                           {formatDate(version.created_at, language)} ·{' '}
                           {formatBytes(version.size_bytes, language)}
+                          {version.version_operation
+                            ? ` · ${version.version_operation}`
+                            : ''}
                         </p>
+                        {version.version_note && (
+                          <p className="mt-1 line-clamp-2 text-muted">
+                            {version.version_note}
+                          </p>
+                        )}
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         {version.is_current && (
@@ -380,6 +453,37 @@ export function ViewerPage() {
                             {t('viewer.versionCompare')}
                           </ButtonLink>
                         )}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          setVersionEdit(version);
+                          setVersionName(version.version_name ?? '');
+                          setVersionNote(version.version_note ?? '');
+                        }}
+                      >
+                        {t('viewer.versionEdit')}
+                      </Button>
+                      {!version.is_current && !version.is_trashed && (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={Boolean(versionBusy)}
+                            onClick={() => setRestoreTarget(version)}
+                          >
+                            {t('viewer.versionRestore')}
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={Boolean(versionBusy)}
+                            onClick={() => void duplicateVersion(version)}
+                          >
+                            {t('viewer.versionDuplicate')}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -461,6 +565,67 @@ export function ViewerPage() {
         }
       >
         <p className="text-sm text-muted">{doc.name}</p>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(versionEdit)}
+        onClose={() => setVersionEdit(null)}
+        title={t('viewer.versionEdit')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setVersionEdit(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => void saveVersionLabel()}
+              disabled={Boolean(versionBusy)}
+            >
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label={t('viewer.versionName')}>
+            <Input
+              value={versionName}
+              maxLength={200}
+              onChange={(event) => setVersionName(event.target.value)}
+            />
+          </Field>
+          <Field label={t('viewer.versionNote')}>
+            <Textarea
+              rows={3}
+              value={versionNote}
+              maxLength={2000}
+              onChange={(event) => setVersionNote(event.target.value)}
+            />
+          </Field>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(restoreTarget)}
+        onClose={() => setRestoreTarget(null)}
+        title={t('viewer.versionRestoreTitle')}
+        description={t('viewer.versionRestoreBody')}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setRestoreTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              onClick={() => void restoreVersion()}
+              disabled={Boolean(versionBusy)}
+            >
+              {t('viewer.versionRestore')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          v{restoreTarget?.version_number} · {restoreTarget?.name}
+        </p>
       </Dialog>
     </div>
   );

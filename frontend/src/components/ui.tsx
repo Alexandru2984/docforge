@@ -198,13 +198,16 @@ export function Card({
   className,
   children,
   as: Component = 'div',
+  id,
 }: {
   className?: string;
   children: ReactNode;
   as?: 'div' | 'section' | 'article';
+  id?: string;
 }) {
   return (
     <Component
+      id={id}
       className={cn(
         'rounded-xl border border-line bg-surface shadow-[0_1px_0_rgba(28,25,23,0.02)]',
         className,

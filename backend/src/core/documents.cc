@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include <sys/stat.h>
 #include <set>
 
 #include <drogon/drogon.h>
@@ -10,12 +11,16 @@
 #include "core/util.h"
 
 namespace df {
+namespace fs = std::filesystem;
 namespace {
 
 constexpr const char *kColumns =
     "id, owner_id, COALESCE(folder_id::text,'') AS folder_id, name, mime, "
     "size_bytes, sha256, storage_key, kind, COALESCE(parent_id::text,'') AS "
     "parent_id, COALESCE(source_job_id::text,'') AS source_job_id, "
+    "COALESCE(version_group_id::text,'') AS version_group_id, version_number, "
+    "COALESCE(version_name,'') AS version_name, COALESCE(version_note,'') AS version_note, "
+    "COALESCE(version_operation,'') AS version_operation, "
     "COALESCE(to_char(trashed_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'') AS trashed_at, "
     "page_count, status, COALESCE(error,'') AS error, "
     "analysis::text AS analysis_json, COALESCE(thumb_key,'') AS thumb_key, "
@@ -38,6 +43,11 @@ Document from_row(const Row &row)
     doc.kind = row["kind"];
     doc.parent_id = row["parent_id"];
     doc.source_job_id = row["source_job_id"];
+    doc.version_group_id = row["version_group_id"];
+    doc.version_number = static_cast<int>(row.as_i64("version_number"));
+    doc.version_name = row["version_name"];
+    doc.version_note = row["version_note"];
+    doc.version_operation = row["version_operation"];
     doc.trashed_at = row["trashed_at"];
     doc.page_count = static_cast<int>(row.as_i64("page_count"));
     doc.status = row["status"];
@@ -143,12 +153,14 @@ Document Documents::create_output(const std::string &owner_id,
                                   const std::string &name,
                                   const std::string &mime,
                                   const std::string &parent_id, bool temporary,
-                                  const std::string &source_job_id)
+                                  const std::string &source_job_id,
+                                  const std::string &version_operation)
 {
     auto clean_name = sanitize_filename(name.empty() ? "output" : name);
     clean_name = ensure_extension(clean_name, mime);
     return insert_checked(owner_id, temp_path, clean_name, mime, parent_id,
-                          temporary, "output", false, source_job_id);
+                          temporary, "output", false, source_job_id,
+                          version_operation);
 }
 
 Document Documents::insert_checked(const std::string &owner_id,
@@ -157,7 +169,8 @@ Document Documents::insert_checked(const std::string &owner_id,
                                    const std::string &mime,
                                    const std::string &parent_id, bool temporary,
                                    const std::string &kind, bool validate_upload,
-                                   const std::string &source_job_id)
+                                   const std::string &source_job_id,
+                                   const std::string &version_operation)
 {
     (void)validate_upload;
     std::string digest;
@@ -182,29 +195,40 @@ Document Documents::insert_checked(const std::string &owner_id,
             if (current + size > quota)
                 throw ApiError(413, "quota_exceeded",
                                "Storage quota exceeded for this account");
+            std::string group_id = id;
+            int version_number = 1;
             if (!parent_id.empty())
             {
                 auto parent = tx.exec(
-                    "SELECT 1 FROM documents WHERE id=$1 AND owner_id=$2",
+                    "SELECT COALESCE(version_group_id::text, id::text) AS group_id "
+                    "FROM documents WHERE id=$1 AND owner_id=$2",
                     pqxx::params{parent_id, owner_id});
                 if (parent.empty())
                     throw ApiError(404, "parent_missing",
                                    "Source document not found");
+                group_id = parent[0]["group_id"].c_str();
+                auto number = tx.exec(
+                    "SELECT COALESCE(max(version_number),0)+1 AS n "
+                    "FROM documents WHERE owner_id=$1 AND version_group_id=$2::uuid",
+                    pqxx::params{owner_id, group_id});
+                version_number = static_cast<int>(number[0]["n"].as<long long>());
             }
             auto ttl = kind == "output"
                            ? settings_.get_int("temporary_output_ttl_hours", 168)
                            : settings_.get_int("temporary_upload_ttl_hours", 24);
             tx.exec(
                 "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, "
-                "storage_key, kind, parent_id, temporary, expires_at, source_job_id) "
+                "storage_key, kind, parent_id, temporary, expires_at, source_job_id, "
+                "version_group_id, version_number, version_operation) "
                 "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,$10, "
                 "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END, "
-                "NULLIF($12,'')::uuid)",
+                "NULLIF($12,'')::uuid,$13::uuid,$14,$15)",
                 pqxx::params{id, owner_id, final_name, mime,
                              std::to_string(size), digest, key,
                              kind == "output" ? "output" : "original",
                              parent_id, temporary,
-                             std::to_string(ttl), source_job_id});
+                             std::to_string(ttl), source_job_id, group_id,
+                             std::to_string(version_number), version_operation});
         });
     }
     catch (...)
@@ -232,34 +256,14 @@ std::vector<Document> Documents::lineage(const std::string &owner_id,
                                           int limit) const
 {
     auto target = get(owner_id, id);
-    auto root = target;
-    for (int depth = 0; depth < 20 && !root.parent_id.empty(); ++depth)
-    {
-        try
-        {
-            auto parent = get(owner_id, root.parent_id);
-            root = parent;
-        }
-        catch (const ApiError &)
-        {
-            break;
-        }
-    }
-
+    auto group = target.version_group_id;
+    if (group.empty())
+        group = target.id;
     auto rows = db_.query(
-        std::string("WITH RECURSIVE tree AS (") +
-            " SELECT id AS doc_id, 0 AS depth FROM documents"
-            " WHERE id=$1 AND owner_id=$2"
-            " UNION ALL"
-            " SELECT d.id, tree.depth+1 FROM documents d"
-            " JOIN tree ON d.parent_id=tree.doc_id"
-            " WHERE d.owner_id=$2 AND tree.depth < 20)"
-            " SELECT " +
-            kColumns +
-            " FROM documents JOIN tree ON documents.id=tree.doc_id"
-            " WHERE documents.owner_id=$2"
-            " ORDER BY tree.depth, documents.created_at LIMIT $3::int",
-        pqxx::params{root.id, owner_id,
+        std::string("SELECT ") + kColumns +
+            " FROM documents WHERE owner_id=$1 AND version_group_id=$2::uuid "
+            "ORDER BY version_number, created_at LIMIT $3::int",
+        pqxx::params{owner_id, group,
                      std::to_string(std::clamp(limit, 1, 500))});
     std::vector<Document> out;
     out.reserve(rows.size());
@@ -268,6 +272,87 @@ std::vector<Document> Documents::lineage(const std::string &owner_id,
     if (out.empty())
         out.push_back(target);
     return out;
+}
+
+Document Documents::restore_version(const std::string &owner_id,
+                                       const std::string &current_id,
+                                       const std::string &version_id)
+{
+    auto current = get(owner_id, current_id);
+    auto version = get(owner_id, version_id);
+    auto current_group = current.version_group_id.empty() ? current.id
+                                                           : current.version_group_id;
+    auto version_group = version.version_group_id.empty() ? version.id
+                                                           : version.version_group_id;
+    if (current_group != version_group)
+        throw ApiError(404, "version_missing", "Version not found");
+    if (!version.trashed_at.empty())
+        throw ApiError(409, "version_trashed",
+                       "Restore the version from trash before using it");
+    auto source = storage_.path_for_key(version.storage_key);
+    std::error_code ec;
+    if (!fs::exists(source, ec))
+        throw ApiError(410, "file_missing",
+                       "The version file is no longer available");
+    auto directory = storage_.temp_root() + "/versions/" + uuid4();
+    fs::create_directories(directory);
+    ::chmod(directory.c_str(), 0700);
+    auto temporary = directory + "/restore";
+    fs::copy_file(source, temporary, ec);
+    if (ec)
+    {
+        fs::remove_all(directory, ec);
+        throw ApiError(500, "copy_failed", "Could not restore the version");
+    }
+    auto dot = current.name.find_last_of('.');
+    std::string stem = dot == std::string::npos ? current.name
+                                                : current.name.substr(0, dot);
+    std::string extension = dot == std::string::npos ? "" : current.name.substr(dot);
+    auto restored = create_output(owner_id, temporary,
+                                  stem + "-restored" + extension, version.mime,
+                                  current.id, current.temporary, "", "restore");
+    fs::remove_all(directory, ec);
+    update_metadata(owner_id, restored.id, std::nullopt, std::nullopt,
+                    std::nullopt, std::nullopt,
+                    "Restored from v" + std::to_string(version.version_number),
+                    version.name);
+    return get(owner_id, restored.id);
+}
+
+Document Documents::duplicate_version(const std::string &owner_id,
+                                      const std::string &version_id)
+{
+    auto version = get(owner_id, version_id);
+    if (!version.trashed_at.empty())
+        throw ApiError(409, "version_trashed",
+                       "Restore the version from trash before duplicating it");
+    auto source = storage_.path_for_key(version.storage_key);
+    std::error_code ec;
+    if (!fs::exists(source, ec))
+        throw ApiError(410, "file_missing",
+                       "The version file is no longer available");
+    auto directory = storage_.temp_root() + "/versions/" + uuid4();
+    fs::create_directories(directory);
+    ::chmod(directory.c_str(), 0700);
+    auto temporary = directory + "/copy";
+    fs::copy_file(source, temporary, ec);
+    if (ec)
+    {
+        fs::remove_all(directory, ec);
+        throw ApiError(500, "copy_failed", "Could not duplicate the version");
+    }
+    auto dot = version.name.find_last_of('.');
+    std::string stem = dot == std::string::npos ? version.name
+                                                : version.name.substr(0, dot);
+    std::string extension = dot == std::string::npos ? "" : version.name.substr(dot);
+    auto copy = create_from_upload(owner_id, temporary,
+                                   stem + " copy" + extension, version.temporary,
+                                   "", "original");
+    fs::remove_all(directory, ec);
+    update_metadata(owner_id, copy.id, std::nullopt, std::nullopt,
+                    std::nullopt, std::nullopt, "Duplicated version",
+                    "Duplicated from " + version.name);
+    return get(owner_id, copy.id);
 }
 
 Document Documents::get_any(const std::string &id) const
@@ -362,7 +447,9 @@ void Documents::update_metadata(const std::string &owner_id,
                                 const std::optional<std::string> &name,
                                 const std::optional<std::string> &folder_id,
                                 std::optional<bool> favorite,
-                                const std::optional<Json::Value> &tags)
+                                const std::optional<Json::Value> &tags,
+                                const std::optional<std::string> &version_name,
+                                const std::optional<std::string> &version_note)
 {
     auto doc = get(owner_id, id);
     pqxx::params params;
@@ -404,6 +491,24 @@ void Documents::update_metadata(const std::string &owner_id,
         set += ", tags=ARRAY(SELECT jsonb_array_elements_text($" +
                std::to_string(++index) + "::jsonb))";
         add(tags_to_sql(normalized));
+    }
+    if (version_name)
+    {
+        auto clean = trim(*version_name);
+        if (clean.size() > 200)
+            throw ApiError(400, "invalid_version_name",
+                           "Version name is too long");
+        set += ", version_name=$" + std::to_string(++index);
+        add(clean);
+    }
+    if (version_note)
+    {
+        auto clean = trim(*version_note);
+        if (clean.size() > 2000)
+            throw ApiError(400, "invalid_version_note",
+                           "Version note is too long");
+        set += ", version_note=$" + std::to_string(++index);
+        add(clean);
     }
     params.append(id);
     int id_index = ++index;
@@ -580,6 +685,11 @@ Json::Value Documents::to_json(const Document &doc, bool include_analysis) const
     out["size_bytes"] = Json::Value::Int64(doc.size_bytes);
     out["kind"] = doc.kind;
     out["parent_id"] = doc.parent_id;
+    out["version_group_id"] = doc.version_group_id;
+    out["version_number"] = doc.version_number;
+    out["version_name"] = doc.version_name;
+    out["version_note"] = doc.version_note;
+    out["version_operation"] = doc.version_operation;
     out["folder_id"] = doc.folder_id;
     out["page_count"] = doc.page_count;
     out["status"] = doc.status;

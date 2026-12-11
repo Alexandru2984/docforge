@@ -5,6 +5,7 @@
 #include <fstream>
 
 #include "core/page_plan.h"
+#include "core/workflow_spec.h"
 #include "core/util.h"
 #include "core/zip.h"
 
@@ -178,4 +179,64 @@ TEST(PagePlan, RejectsInvalidPlans)
     cropped["crop_mm"] = 500;
     crop.append(cropped);
     EXPECT_THROW(parse_page_plan(crop, 4), ApiError);
+}
+
+TEST(WorkflowSpec, SimulatesEachAndCombinedSteps)
+{
+    Json::Value steps(Json::arrayValue);
+    Json::Value ocr(Json::objectValue);
+    ocr["kind"] = "ocr";
+    ocr["mode"] = "each";
+    Json::Value ocrParams(Json::objectValue);
+    ocrParams["language"] = "ron+eng";
+    ocr["params"] = ocrParams;
+    steps.append(ocr);
+    Json::Value merge(Json::objectValue);
+    merge["kind"] = "merge";
+    merge["mode"] = "combined";
+    steps.append(merge);
+    Json::Value numbers(Json::objectValue);
+    numbers["kind"] = "page_numbers";
+    numbers["mode"] = "each";
+    steps.append(numbers);
+
+    auto plan = parse_workflow(steps, 3);
+    ASSERT_EQ(plan.steps.size(), 3u);
+    EXPECT_EQ(plan.steps[0].mode, "each");
+    EXPECT_EQ(plan.steps[1].mode, "combined");
+    EXPECT_EQ(plan.operations, 5);
+}
+
+TEST(WorkflowSpec, RejectsUnsafeOrIncompatibleSteps)
+{
+    auto one = [](const std::string &kind, const std::string &mode) {
+        Json::Value steps(Json::arrayValue);
+        Json::Value step(Json::objectValue);
+        step["kind"] = kind;
+        step["mode"] = mode;
+        steps.append(step);
+        return steps;
+    };
+    EXPECT_THROW(parse_workflow(one("shell", "each"), 2), ApiError);
+    EXPECT_THROW(parse_workflow(one("merge", "each"), 2), ApiError);
+    EXPECT_THROW(parse_workflow(one("ocr", "combined"), 2), ApiError);
+    EXPECT_THROW(parse_workflow(one("merge", "combined"), 1), ApiError);
+
+    Json::Value steps(Json::arrayValue);
+    Json::Value first(Json::objectValue);
+    first["kind"] = "office_to_pdf";
+    steps.append(first);
+    Json::Value second(Json::objectValue);
+    second["kind"] = "office_to_pdf";
+    steps.append(second);
+    EXPECT_THROW(parse_workflow(steps, 1), ApiError);
+
+    Json::Value secret(Json::arrayValue);
+    Json::Value fill(Json::objectValue);
+    fill["kind"] = "fill_forms";
+    Json::Value params(Json::objectValue);
+    params["password"] = "secret";
+    fill["params"] = params;
+    secret.append(fill);
+    EXPECT_THROW(parse_workflow(secret, 1), ApiError);
 }

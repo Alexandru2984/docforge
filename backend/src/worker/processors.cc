@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <sys/stat.h>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -13,6 +14,7 @@
 
 #include "core/json.h"
 #include "core/page_plan.h"
+#include "core/workflow_spec.h"
 #include "core/util.h"
 
 namespace fs = std::filesystem;
@@ -1616,18 +1618,26 @@ int ProcessorContext::remaining_seconds(int requested) const
 
 void ProcessorContext::set_progress(int value)
 {
-    jobs.heartbeat(job.id, job.lease_id, value);
+    value = std::clamp(value, 0, 100);
+    int mapped = progress_base + (value * progress_span) / 100;
+    jobs.heartbeat(job.id, job.lease_id, std::clamp(mapped, 0, 99));
 }
 
 void ProcessorContext::add_output(const std::string &path,
                                   const std::string &name,
-                                  const std::string &mime)
+                                  const std::string &mime,
+                                  const std::string &parent_id,
+                                  const std::string &operation)
 {
     if (outputs.size() >= kMaxOutputs)
         throw ApiError(400, "too_many_outputs", "Too many output files");
     if (!fs::exists(path) || fs::file_size(path) == 0)
         throw ApiError(422, "empty_output", "The operation produced an empty file");
-    outputs.push_back({path, sanitize_filename(name), mime});
+    auto parent = parent_id.empty()
+                      ? (inputs.empty() ? std::string{} : inputs.front().id)
+                      : parent_id;
+    auto op = operation.empty() ? job.kind : operation;
+    outputs.push_back({path, sanitize_filename(name), mime, parent, op});
 }
 
 RunResult run_tool(ProcessorContext &ctx, const std::vector<std::string> &argv,
@@ -1728,6 +1738,217 @@ std::string output_stem(const Document &doc)
     return stem_of(doc.name);
 }
 
+Document virtual_output(ProcessorContext &ctx, const std::string &path,
+                            const OutputFile &file, int step_index)
+{
+    std::error_code ec;
+    auto relative = fs::relative(path, ctx.storage.root(), ec);
+    if (ec || relative.empty() || relative.native().rfind("..", 0) == 0)
+        throw ApiError(500, "workflow_storage",
+                       "A workflow intermediate path is invalid");
+    Document doc;
+    doc.id = uuid4();
+    doc.owner_id = ctx.job.owner_id;
+    doc.name = file.name;
+    doc.mime = file.mime;
+    doc.size_bytes = static_cast<long long>(fs::file_size(path, ec));
+    doc.storage_key = relative.generic_string();
+    doc.kind = "output";
+    doc.page_count = file.mime == "application/pdf"
+                         ? pdf_page_count(ctx, path)
+                         : 1;
+    doc.status = "ready";
+    doc.temporary = true;
+    Json::Value analysis(Json::objectValue);
+    analysis["generated"] = true;
+    analysis["workflow_step"] = step_index;
+    doc.analysis_json = json_dump(analysis);
+    return doc;
+}
+
+void do_workflow(ProcessorContext &ctx)
+{
+    auto steps = ctx.params["steps"];
+    auto plan = parse_workflow(steps, static_cast<int>(ctx.inputs.size()));
+    std::vector<Document> current = ctx.inputs;
+    Json::Value step_results(Json::arrayValue);
+    int unit = 0;
+    const int total_units = std::max(1, plan.operations);
+
+    for (size_t index = 0; index < plan.steps.size(); ++index)
+    {
+        const auto &step = plan.steps[index];
+        ctx.check_cancel();
+        std::vector<Document> next;
+        Json::Value names(Json::arrayValue);
+
+        auto run_one = [&](const std::vector<Document> &inputs,
+                           const std::string &dir_name) {
+            Json::Value step_params = step.params;
+            // Root execution already required confirmation; intermediate
+            // documents are unsigned copies produced by the workflow.
+            step_params["confirm_signatures"] = true;
+            Job step_job = ctx.job;
+            step_job.kind = step.kind;
+            auto dir = ctx.work_path(dir_name);
+            fs::create_directories(dir);
+            ::chmod(dir.c_str(), 0700);
+            ProcessorContext step_ctx{ctx.config,
+                                      ctx.db,
+                                      ctx.settings,
+                                      ctx.storage,
+                                      ctx.documents,
+                                      ctx.jobs,
+                                      step_job,
+                                      step_params,
+                                      inputs,
+                                      dir,
+                                      {},
+                                      Json::Value(Json::objectValue),
+                                      ctx.stop,
+                                      ctx.deadline,
+                                      ctx.secret};
+            int base = 5 + (unit * 90) / total_units;
+            int span = std::max(1, 90 / total_units);
+            step_ctx.progress_base = base;
+            step_ctx.progress_span = span;
+            ++unit;
+            process_job(step_ctx);
+            if (step_ctx.outputs.size() != 1)
+                throw ApiError(422, "workflow_output",
+                               "A workflow step must produce exactly one PDF");
+            auto &file = step_ctx.outputs.front();
+            auto doc = virtual_output(step_ctx, file.path, file, static_cast<int>(index));
+            next.push_back(std::move(doc));
+            names.append(file.name);
+        };
+
+        if (step.mode == "each")
+        {
+            for (const auto &doc : current)
+                run_one({doc}, "step-" + std::to_string(index) + "-" +
+                                   std::to_string(next.size()));
+        }
+        else
+        {
+            run_one(current, "step-" + std::to_string(index));
+        }
+
+        if (next.empty())
+            throw ApiError(422, "workflow_output", "The workflow produced no output");
+        current = std::move(next);
+        Json::Value step_result(Json::objectValue);
+        step_result["index"] = static_cast<int>(index) + 1;
+        step_result["kind"] = step.kind;
+        step_result["mode"] = step.mode;
+        step_result["status"] = "succeeded";
+        step_result["outputs"] = names;
+        step_results.append(step_result);
+    }
+
+    auto workflow_name = json_str(ctx.params, "workflow_name", "Workflow");
+    for (const auto &doc : current)
+        ctx.add_output(ctx.storage.path_for_key(doc.storage_key),
+                       sanitize_filename(workflow_name + "-" + doc.name),
+                       doc.mime, {},
+                       plan.steps.empty() ? "workflow"
+                                          : plan.steps.back().kind);
+    ctx.result["workflow_id"] = json_str(ctx.params, "workflow_id", "");
+    ctx.result["workflow_name"] = workflow_name;
+    ctx.result["steps"] = step_results;
+    ctx.result["partial"] = false;
+}
+
+void do_batch(ProcessorContext &ctx)
+{
+    auto kind = lower(trim(json_str(ctx.params, "kind")));
+    if (!workflow_supports_batch(kind))
+        throw ApiError(400, "unsupported_batch",
+                       "This tool does not support batch processing");
+    auto base_params = ctx.params["params"];
+    if (!base_params.isNull() && !base_params.isObject())
+        throw ApiError(400, "invalid_params", "Batch parameters must be an object");
+    Json::Value items(Json::arrayValue);
+    int succeeded = 0;
+    int failed = 0;
+    const int total = static_cast<int>(ctx.inputs.size());
+    for (size_t index = 0; index < ctx.inputs.size(); ++index)
+    {
+        ctx.check_cancel();
+        const auto &input = ctx.inputs[index];
+        Json::Value step_params = base_params.isObject()
+                                      ? base_params
+                                      : Json::Value(Json::objectValue);
+        step_params["confirm_signatures"] =
+            json_bool(ctx.params, "confirm_signatures", false);
+        Job step_job = ctx.job;
+        step_job.kind = kind;
+        auto dir = ctx.work_path("batch-" + std::to_string(index));
+        fs::create_directories(dir);
+        ::chmod(dir.c_str(), 0700);
+        ProcessorContext step_ctx{ctx.config,
+                                  ctx.db,
+                                  ctx.settings,
+                                  ctx.storage,
+                                  ctx.documents,
+                                  ctx.jobs,
+                                  step_job,
+                                  step_params,
+                                  {input},
+                                  dir,
+                                  {},
+                                  Json::Value(Json::objectValue),
+                                  ctx.stop,
+                                  ctx.deadline,
+                                  ctx.secret};
+        step_ctx.progress_base = 5 + (static_cast<int>(index) * 90) / std::max(1, total);
+        step_ctx.progress_span = std::max(1, 90 / std::max(1, total));
+        Json::Value item(Json::objectValue);
+        item["document_id"] = input.id;
+        item["name"] = input.name;
+        try
+        {
+            process_job(step_ctx);
+            if (step_ctx.outputs.empty())
+                throw ApiError(422, "batch_output",
+                               "The batch step produced no output");
+            Json::Value outputs(Json::arrayValue);
+            for (const auto &file : step_ctx.outputs)
+            {
+                ctx.add_output(file.path, file.name, file.mime, input.id, kind);
+                outputs.append(file.name);
+            }
+            item["status"] = "succeeded";
+            item["outputs"] = outputs;
+            ++succeeded;
+        }
+        catch (const JobCanceled &)
+        {
+            throw;
+        }
+        catch (const JobTimedOut &)
+        {
+            throw;
+        }
+        catch (const ApiError &error)
+        {
+            item["status"] = "failed";
+            item["error_code"] = error.code;
+            item["error"] = printable_error(error.what());
+            ++failed;
+        }
+        items.append(item);
+    }
+    ctx.result["kind"] = kind;
+    ctx.result["succeeded"] = succeeded;
+    ctx.result["failed"] = failed;
+    ctx.result["partial"] = failed > 0 && succeeded > 0;
+    ctx.result["items"] = items;
+    if (succeeded == 0)
+        throw ApiError(422, "batch_failed",
+                       "No document in the batch could be processed");
+}
+
 void process_job(ProcessorContext &ctx)
 {
     if (ctx.job.kind != "analyze")
@@ -1756,6 +1977,10 @@ void process_job(ProcessorContext &ctx)
              kind == "reorder_pages" || kind == "reverse_pages" ||
              kind == "rotate_pages")
         do_page_operation(ctx);
+    else if (kind == "workflow")
+        do_workflow(ctx);
+    else if (kind == "batch")
+        do_batch(ctx);
     else if (kind == "organize")
         do_organize(ctx);
     else if (kind == "odd_even")

@@ -1,0 +1,101 @@
+import { test, expect } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { login } from './login';
+
+const email = process.env.DOCFORGE_E2E_EMAIL;
+const password = process.env.DOCFORGE_E2E_PASSWORD;
+
+test.describe('DocForge workflow studio', () => {
+  test.skip(!email || !password, 'credentials not configured');
+
+  test('creates and runs a saved workflow through the UI', async ({ page }) => {
+    const request = page.context().request;
+    await login(page);
+    const me = await (await request.get('/api/v1/auth/me')).json();
+    const csrf = me.csrf_token as string;
+    const fixture = path.join(process.cwd(), 'e2e', 'fixtures', 'sample.pdf');
+    const names: string[] = [];
+    const ids: string[] = [];
+    for (let index = 0; index < 2; index += 1) {
+      const name = `wf-ui-${Date.now()}-${index}.pdf`;
+      const upload = await request.post('/api/v1/documents', {
+        headers: { 'X-CSRF-Token': csrf },
+        multipart: {
+          file: { name, mimeType: 'application/pdf', buffer: fs.readFileSync(fixture) },
+        },
+      });
+      expect(upload.status()).toBe(201);
+      ids.push((await upload.json()).documents[0].id as string);
+      names.push(name);
+    }
+    for (const id of ids) {
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        const doc = await (await request.get(`/api/v1/documents/${id}`)).json();
+        if (doc.status === 'ready') break;
+        await page.waitForTimeout(300);
+      }
+    }
+
+    await page.goto('/app/workflows');
+    await expect(page.getByRole('heading', { name: /workflows|fluxuri/i }).first()).toBeVisible();
+    await page.getByRole('button', { name: /new workflow|flux nou/i }).click();
+    await expect(page.getByRole('heading', { name: /workflow editor|editor de fluxuri/i })).toBeVisible();
+
+    const nameInput = page.locator('input').first();
+    await nameInput.fill(`UI workflow ${Date.now()}`);
+    await page.getByRole('button', { name: /^Save$|^Salvează$/ }).click();
+    await expect(page.getByText(/workflow saved|flux salvat/i)).toBeVisible();
+
+    for (const name of names) {
+      await page.getByText(name, { exact: true }).click();
+    }
+    await page.getByRole('button', { name: /start workflow|pornește fluxul/i }).click();
+    await page.waitForURL(/\/app\/jobs\//);
+    const jobId = page.url().split('/').pop()!;
+    let job: Record<string, unknown> | null = null;
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      job = (await (await request.get(`/api/v1/jobs/${jobId}`)).json()).job;
+      if (job.status === 'succeeded' || job.status === 'failed') break;
+      await page.waitForTimeout(500);
+    }
+    expect(job?.status).toBe('succeeded');
+    const result = job?.result as Record<string, unknown>;
+    expect(Array.isArray(result.steps)).toBeTruthy();
+    expect((job?.output_ids as string[]).length).toBe(2);
+    await expect(page.getByText(/workflow steps|pașii fluxului/i)).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+
+  test('runs an independent batch through the UI', async ({ page }) => {
+    const request = page.context().request;
+    await login(page);
+    await page.goto('/app/batch');
+    await expect(page.getByRole('heading', { name: /batch processing|procesare în lot/i })).toBeVisible();
+
+    const docs = await (await request.get('/api/v1/documents?limit=100')).json();
+    const ready = (docs.documents as Array<{ name: string; status: string }>)
+      .filter((doc) => doc.status === 'ready')
+      .slice(0, 2);
+    expect(ready.length).toBeGreaterThan(0);
+    for (const doc of ready) {
+      await page.getByText(doc.name, { exact: true }).first().click();
+    }
+    await page.getByRole('button', { name: /start batch|pornește lotul/i }).click();
+    await page.waitForURL(/\/app\/jobs\//);
+    const jobId = page.url().split('/').pop()!;
+    let job: Record<string, unknown> | null = null;
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      job = (await (await request.get(`/api/v1/jobs/${jobId}`)).json()).job;
+      if (job.status === 'succeeded' || job.status === 'failed') break;
+      await page.waitForTimeout(500);
+    }
+    expect(job?.status).toBe('succeeded');
+    expect(((job?.output_ids as string[]) ?? []).length).toBeGreaterThan(0);
+    await expect(page.getByText(/batch results|rezultate lot/i)).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+});

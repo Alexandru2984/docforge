@@ -27,6 +27,9 @@ import { TrashPage } from '@/pages/TrashPage';
 import { ViewerPage } from '@/pages/ViewerPage';
 import { EditorPage } from '@/pages/EditorPage';
 import { OrganizePage } from '@/pages/OrganizePage';
+import { WorkflowsPage } from '@/pages/WorkflowsPage';
+import { BatchPage } from '@/pages/BatchPage';
+import { WorkflowEditorPage } from '@/pages/WorkflowEditorPage';
 import { ToolRunnerPage } from '@/pages/ToolRunnerPage';
 import { JobDetailPage, JobsPage } from '@/pages/JobsPages';
 import { SettingsPage, SecurityPage } from '@/pages/SettingsPages';
@@ -110,6 +113,9 @@ export function App() {
             <Route path="documents/:id" element={<ViewerPage />} />
             <Route path="documents/:id/edit" element={<EditorPage />} />
             <Route path="organize/:id" element={<OrganizePage />} />
+            <Route path="workflows" element={<WorkflowsPage />} />
+            <Route path="batch" element={<BatchPage />} />
+            <Route path="workflows/:id" element={<WorkflowEditorPage />} />
             <Route path="tools" element={<ToolsPage />} />
             <Route path="tools/:kind" element={<ToolRunnerPage />} />
             <Route path="jobs" element={<JobsPage />} />

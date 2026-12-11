@@ -38,6 +38,8 @@ struct OutputFile
     std::string path;
     std::string name;
     std::string mime;
+    std::string parent_id;
+    std::string operation;
 };
 
 struct ProcessorContext
@@ -57,6 +59,8 @@ struct ProcessorContext
     std::atomic<bool> &stop;
     std::chrono::steady_clock::time_point deadline;
     std::optional<std::string> secret;
+    int progress_base{0};
+    int progress_span{100};
 
     std::string input_path(size_t index) const
     {
@@ -67,7 +71,9 @@ struct ProcessorContext
     int remaining_seconds(int requested) const;
     void set_progress(int value);
     void add_output(const std::string &path, const std::string &name,
-                    const std::string &mime);
+                    const std::string &mime,
+                    const std::string &parent_id = {},
+                    const std::string &operation = {});
 };
 
 void process_job(ProcessorContext &ctx);

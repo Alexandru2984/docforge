@@ -194,6 +194,8 @@ void register_document_routes(AppState &state)
                std::optional<std::string> folder;
                std::optional<bool> favorite;
                std::optional<Json::Value> tags;
+               std::optional<std::string> version_name;
+               std::optional<std::string> version_note;
                if (body.isMember("name"))
                {
                    if (!body["name"].isString())
@@ -218,8 +220,23 @@ void register_document_routes(AppState &state)
                }
                if (body.isMember("tags"))
                    tags = body["tags"];
+               if (body.isMember("version_name"))
+               {
+                   if (!body["version_name"].isString())
+                       throw ApiError(400, "invalid_version_name",
+                                      "Invalid version name");
+                   version_name = body["version_name"].asString();
+               }
+               if (body.isMember("version_note"))
+               {
+                   if (!body["version_note"].isString())
+                       throw ApiError(400, "invalid_version_note",
+                                      "Invalid version note");
+                   version_note = body["version_note"].asString();
+               }
                state.documents.update_metadata(ctx->user.id, id, name, folder,
-                                               favorite, tags);
+                                               favorite, tags, version_name,
+                                               version_note);
                auto doc = state.documents.get(ctx->user.id, id);
                return json_response(state.documents.to_json(doc));
            });
@@ -253,6 +270,56 @@ void register_document_routes(AppState &state)
                out["total"] = static_cast<Json::UInt>(versions.size());
                out["versions"] = versions;
                return json_response(out);
+           });
+
+    route2(state, "/api/v1/documents/{1}/versions/{2}/restore",
+           {drogon::Post},
+           [&state](const HttpRequestPtr &req, const std::string &current_id,
+                    const std::string &version_id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               check_origin(state, req);
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               if (!is_uuid(current_id) || !is_uuid(version_id))
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto restored = state.documents.restore_version(
+                   ctx->user.id, current_id, version_id);
+               audit(state, &*ctx, "version_restored", "document", restored.id);
+               return json_response(state.documents.to_json(restored), 201);
+           });
+
+    route2(state, "/api/v1/documents/{1}/versions/{2}/duplicate",
+           {drogon::Post},
+           [&state](const HttpRequestPtr &req, const std::string &current_id,
+                    const std::string &version_id) {
+               HttpResponsePtr error;
+               auto ctx = require_auth(state, req, error);
+               if (!ctx)
+                   return error;
+               check_origin(state, req);
+               if (!state.auth.has_scope(*ctx, "documents:write"))
+                   throw ApiError(403, "insufficient_scope",
+                                  "Token lacks documents:write");
+               if (!is_uuid(current_id) || !is_uuid(version_id))
+                   throw ApiError(404, "document_missing", "Document not found");
+               auto current = state.documents.get(ctx->user.id, current_id);
+               auto version = state.documents.get(ctx->user.id, version_id);
+               auto group_a = current.version_group_id.empty()
+                                  ? current.id
+                                  : current.version_group_id;
+               auto group_b = version.version_group_id.empty()
+                                  ? version.id
+                                  : version.version_group_id;
+               if (group_a != group_b)
+                   throw ApiError(404, "version_missing", "Version not found");
+               auto copy = state.documents.duplicate_version(
+                   ctx->user.id, version_id);
+               audit(state, &*ctx, "version_duplicated", "document", copy.id);
+               return json_response(state.documents.to_json(copy), 201);
            });
 
     route1(state, "/api/v1/documents/{1}/duplicate", {drogon::Post},

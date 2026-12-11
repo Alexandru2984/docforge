@@ -137,8 +137,9 @@ jobs:
           CREATE DATABASE docforge OWNER docforge_owner;
           GRANT CONNECT ON DATABASE docforge TO docforge;
           SQL
-          PGPASSWORD=owner_test_pw psql -h 127.0.0.1 -U docforge_owner -d docforge -v ON_ERROR_STOP=1 -f migrations/001_init.sql
-          PGPASSWORD=owner_test_pw psql -h 127.0.0.1 -U docforge_owner -d docforge -v ON_ERROR_STOP=1 -f migrations/002_workspace.sql
+          for migration in migrations/*.sql; do
+            PGPASSWORD=owner_test_pw psql -h 127.0.0.1 -U docforge_owner -d docforge -v ON_ERROR_STOP=1 -f "$migration"
+          done
           PGPASSWORD=owner_test_pw psql -h 127.0.0.1 -U docforge_owner -d docforge -v ON_ERROR_STOP=1 <<'SQL'
           GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO docforge;
           GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO docforge;

@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
 
+const apiTarget = process.env.DOCFORGE_API_TARGET ?? 'http://127.0.0.1:18100';
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
@@ -11,15 +13,15 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://127.0.0.1:18100',
-      '/health': 'http://127.0.0.1:18100',
+      '/api': apiTarget,
+      '/health': apiTarget,
     },
   },
   preview: {
     port: 4173,
     proxy: {
-      '/api': 'http://127.0.0.1:18100',
-      '/health': 'http://127.0.0.1:18100',
+      '/api': apiTarget,
+      '/health': apiTarget,
     },
   },
   build: {

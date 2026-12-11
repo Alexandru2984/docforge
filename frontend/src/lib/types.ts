@@ -54,6 +54,39 @@ export interface DocumentAnalysis {
   source_job?: string;
 }
 
+export interface WorkflowStep {
+  kind: string;
+  mode: 'each' | 'combined';
+  params: Record<string, unknown>;
+}
+
+export interface Workflow {
+  id: string;
+  name: string;
+  description: string;
+  steps: WorkflowStep[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface WorkflowRun extends Job {
+  params?: {
+    workflow_id?: string;
+    workflow_name?: string;
+    steps?: WorkflowStep[];
+  };
+}
+
+export interface WorkflowCapability {
+  kind: string;
+  each: boolean;
+  combined: boolean;
+  min_inputs: number;
+  max_inputs: number;
+  input: string;
+  batch: boolean;
+}
+
 export interface DocVersion extends Doc {
   is_current: boolean;
   is_root: boolean;
@@ -73,6 +106,11 @@ export interface Doc {
   size_bytes: number;
   kind: 'original' | 'output';
   parent_id: string;
+  version_group_id?: string;
+  version_number?: number;
+  version_name?: string;
+  version_note?: string;
+  version_operation?: string;
   folder_id: string;
   page_count: number;
   status: 'processing' | 'ready' | 'error';
@@ -138,6 +176,28 @@ export interface JobResult {
   decorated_pages?: number;
   fields_filled?: number;
   preview?: string;
+  workflow_id?: string;
+  workflow_name?: string;
+  steps?: Array<{
+    index: number;
+    kind: string;
+    mode: 'each' | 'combined';
+    status: string;
+    outputs?: string[];
+    error?: string;
+  }>;
+  kind?: string;
+  succeeded?: number;
+  failed?: number;
+  partial?: boolean;
+  items?: Array<{
+    document_id: string;
+    name: string;
+    status: string;
+    outputs?: string[];
+    error?: string;
+    error_code?: string;
+  }>;
 }
 
 export interface Job {
@@ -199,6 +259,17 @@ export interface AdminStats {
   email: Record<string, unknown>;
   features: Record<string, boolean>;
   settings: Record<string, unknown>;
+  backup?: {
+    available: boolean;
+    status?: string;
+    message?: string;
+    started_at?: string;
+    finished_at?: string;
+    local_path?: string;
+    documents?: number;
+    offsite?: string;
+    offsite_detail?: string;
+  };
   version: string;
 }
 

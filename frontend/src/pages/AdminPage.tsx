@@ -258,6 +258,23 @@ export function AdminPage() {
             <AdminStat label={t('admin.documentCount')} value={String(stats.documents.count)} hint={formatBytes(stats.documents.bytes, language)} />
             <AdminStat label={t('admin.jobsRunning')} value={String(stats.queue.running ?? 0)} hint={`${stats.queue.queued ?? 0} ${t('admin.jobsQueued')}`} />
             <AdminStat label={t('admin.emailStatus')} value={stats.email.configured ? t('admin.emailConfigured') : t('admin.emailNotConfigured')} hint={`${stats.email.pending ?? 0} ${t('admin.emailPending')}`} />
+            <AdminStat
+              label={t('admin.backupStatus')}
+              value={
+                !stats.backup?.available
+                  ? t('admin.backupUnavailable')
+                  : stats.backup.status === 'success'
+                    ? t('admin.backupSuccess')
+                    : stats.backup.status === 'local_only'
+                      ? t('admin.backupLocalOnly')
+                      : t('admin.backupFailed')
+              }
+              hint={
+                stats.backup?.finished_at
+                  ? `${stats.backup.offsite === 'uploaded' ? t('admin.backupOffsite') : t('admin.backupLocal')} · ${formatDateTime(stats.backup.finished_at, language)}`
+                  : stats.backup?.message
+              }
+            />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <Card className="p-4">

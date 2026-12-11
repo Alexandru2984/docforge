@@ -18,6 +18,7 @@ import {
   FilePenLine,
   Trash2,
   Languages,
+  Layers,
   LayoutGrid,
   LogOut,
   Menu,
@@ -28,6 +29,7 @@ import {
   Sun,
   Upload,
   Users,
+  Workflow,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -296,6 +298,8 @@ const navItems = [
   { to: '/app/library', key: 'nav.library', icon: FolderOpen },
   { to: '/app/drafts', key: 'nav.drafts', icon: FilePenLine },
   { to: '/app/trash', key: 'nav.trash', icon: Trash2 },
+  { to: '/app/workflows', key: 'nav.workflows', icon: Workflow },
+  { to: '/app/batch', key: 'nav.batch', icon: Layers },
   { to: '/app/tools', key: 'nav.tools', icon: Briefcase },
   { to: '/app/jobs', key: 'nav.jobs', icon: Gauge },
   { to: '/app/settings', key: 'nav.settings', icon: Settings },

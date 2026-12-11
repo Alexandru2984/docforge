@@ -163,6 +163,9 @@ void register_job_routes(AppState &state)
               auto kind = lower(trim(json_str(body, "kind")));
               if (!Jobs::is_public_kind(kind))
                   throw ApiError(400, "unknown_job", "Unknown job type");
+              if (kind == "workflow" || kind == "batch")
+                  throw ApiError(400, "dedicated_endpoint",
+                                 "Use the workflow or batch endpoint for this operation");
               const auto &id_values = body["document_ids"];
               if (!id_values.isArray() || id_values.empty())
                   throw ApiError(400, "no_input",

@@ -89,6 +89,20 @@ void route1(AppState &state, const std::string &path,
         constraints(methods));
 }
 
+void route2(AppState &state, const std::string &path,
+            const std::vector<drogon::HttpMethod> &methods, Handler2 handler)
+{
+    drogon::app().registerHandler(
+        path,
+        [&state, handler = std::move(handler)](
+            const HttpRequestPtr &req,
+            std::function<void(const HttpResponsePtr &)> &&callback,
+            const std::string &p1, const std::string &p2) {
+            callback(dispatch(state, req, [&] { return handler(req, p1, p2); }));
+        },
+        constraints(methods));
+}
+
 std::optional<AuthContext> require_auth(AppState &state,
                                         const HttpRequestPtr &req,
                                         HttpResponsePtr &error,

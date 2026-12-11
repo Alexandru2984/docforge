@@ -15,6 +15,7 @@
 #include "core/config.h"
 #include "core/db.h"
 #include "core/documents.h"
+#include "core/json.h"
 #include "core/jobs.h"
 #include "core/settings.h"
 #include "core/storage.h"
@@ -102,12 +103,16 @@ std::vector<RegisteredOutput> register_outputs(
     ProcessorContext &ctx, bool temporary, std::vector<std::string> &created)
 {
     std::vector<RegisteredOutput> registered;
-    std::string parent = ctx.inputs.empty() ? "" : ctx.inputs[0].id;
     for (const auto &file : ctx.outputs)
     {
+        auto parent = file.parent_id.empty()
+                          ? (ctx.inputs.empty() ? std::string{}
+                                                : ctx.inputs.front().id)
+                          : file.parent_id;
+        auto operation = file.operation.empty() ? ctx.job.kind : file.operation;
         auto doc = ctx.documents.create_output(
             ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary,
-            ctx.job.id);
+            ctx.job.id, operation);
         Json::Value analysis(Json::objectValue);
         analysis["generated"] = true;
         analysis["source_job"] = ctx.job.kind;
@@ -195,10 +200,13 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
                              Json::Value(Json::objectValue),
                              g_stop,
                              std::chrono::steady_clock::now() +
-                                 std::chrono::seconds(std::max(
-                                     30, static_cast<int>(settings.get_int(
+                                 std::chrono::seconds(std::clamp(
+                                     static_cast<int>(json_int(
+                                         params, "timeout_seconds",
+                                         settings.get_int(
                                              "job_timeout_seconds",
-                                             config.job_timeout_seconds)))),
+                                             config.job_timeout_seconds))),
+                                     30, 900)),
                              jobs.take_secret(job.id)};
         process_job(ctx);
 

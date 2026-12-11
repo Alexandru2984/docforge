@@ -57,6 +57,9 @@ class Jobs
     std::vector<Job> list(const std::string &owner_id, const std::string &status,
                           bool include_internal, int limit, int offset,
                           long long *total = nullptr) const;
+    std::vector<Job> list_workflow(const std::string &owner_id,
+                                   const std::string &workflow_id, int limit,
+                                   int offset, long long *total = nullptr) const;
 
     long long active_count(const std::string &owner_id) const;
     bool cancel(const std::string &owner_id, const std::string &id,

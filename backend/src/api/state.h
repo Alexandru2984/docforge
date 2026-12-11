@@ -16,6 +16,7 @@
 #include "core/mailer.h"
 #include "core/settings.h"
 #include "core/storage.h"
+#include "core/workflows.h"
 
 namespace df {
 
@@ -66,6 +67,7 @@ struct AppState
     Mailer mailer;
     Documents documents;
     Drafts drafts;
+    Workflows workflows;
     Jobs jobs;
     RateLimiter limiter;
     std::atomic<bool> stopping{false};

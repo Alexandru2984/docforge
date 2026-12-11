@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <filesystem>
+#include <fstream>
 
 #include <drogon/drogon.h>
 
@@ -19,6 +21,37 @@ void require_browser_admin(AppState &state, const HttpRequestPtr &req,
     if (ctx.via_bearer)
         throw ApiError(403, "forbidden",
                        "Administration requires a browser session");
+}
+
+Json::Value backup_status()
+{
+    constexpr const char *path = "/var/lib/docforge/backup-status.json";
+    Json::Value out(Json::objectValue);
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec))
+    {
+        out["available"] = false;
+        return out;
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::string data((std::istreambuf_iterator<char>(in)),
+                     std::istreambuf_iterator<char>());
+    if (data.empty() || data.size() > 65536)
+    {
+        out["available"] = false;
+        return out;
+    }
+    try
+    {
+        out = json_parse(data);
+        out["available"] = true;
+    }
+    catch (...)
+    {
+        out = Json::Value(Json::objectValue);
+        out["available"] = false;
+    }
+    return out;
 }
 
 Json::Value parse_scopes(const std::string &text)
@@ -153,7 +186,8 @@ void register_admin_routes(AppState &state)
               out["features"] = state.settings.get_json("features",
                                                         Json::Value(Json::objectValue));
               out["settings"] = state.settings.all();
-              out["version"] = "1.0.0";
+              out["backup"] = backup_status();
+              out["version"] = "1.3.0";
               return json_response(out);
           });
 

@@ -82,7 +82,8 @@ std::vector<std::string> Jobs::public_kinds()
         "decrypt",        "redact",       "extract_images",
         "remove_blank",   "compare",      "editor_export",
         "fill_forms",     "nup",          "booklet",
-        "crop_pages",     "extract_attachments", "organize"};
+        "crop_pages",     "extract_attachments", "organize",
+        "workflow",       "batch"};
 }
 
 Job Jobs::enqueue(const std::string &owner_id, const std::string &kind,
@@ -146,6 +147,34 @@ Job Jobs::get_any(const std::string &id) const
     if (rows.empty())
         throw ApiError(404, "job_missing", "Job not found");
     return from_row(rows[0]);
+}
+
+std::vector<Job> Jobs::list_workflow(const std::string &owner_id,
+                                     const std::string &workflow_id, int limit,
+                                     int offset, long long *total) const
+{
+    limit = std::clamp(limit, 1, 100);
+    offset = std::max(0, offset);
+    if (total)
+    {
+        auto rows = db_.query(
+            "SELECT count(*)::text AS n FROM jobs WHERE owner_id=$1 "
+            "AND kind='workflow' AND params->>'workflow_id'=$2",
+            pqxx::params{owner_id, workflow_id});
+        *total = rows.empty() ? 0 : rows[0].as_i64("n");
+    }
+    auto rows = db_.query(
+        std::string("SELECT ") + kColumns +
+            " FROM jobs WHERE owner_id=$1 AND kind='workflow' "
+            "AND params->>'workflow_id'=$2 ORDER BY created_at DESC "
+            "LIMIT $3::int OFFSET $4::int",
+        pqxx::params{owner_id, workflow_id, std::to_string(limit),
+                     std::to_string(offset)});
+    std::vector<Job> jobs;
+    jobs.reserve(rows.size());
+    for (const auto &row : rows)
+        jobs.push_back(from_row(row));
+    return jobs;
 }
 
 std::vector<Job> Jobs::list(const std::string &owner_id,

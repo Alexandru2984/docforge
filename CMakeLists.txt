@@ -45,6 +45,8 @@ add_library(docforge_core STATIC
   backend/src/core/documents.cc
   backend/src/core/drafts.cc
   backend/src/core/page_plan.cc
+  backend/src/core/workflow_spec.cc
+  backend/src/core/workflows.cc
   backend/src/core/json.cc
   backend/src/core/zip.cc
 )
@@ -59,6 +61,7 @@ add_executable(docforge-api
   backend/src/api/routes_docs.cc
   backend/src/api/routes_drafts.cc
   backend/src/api/routes_jobs.cc
+  backend/src/api/routes_workflows.cc
   backend/src/api/routes_admin.cc
   backend/src/api/routes_public.cc
 )

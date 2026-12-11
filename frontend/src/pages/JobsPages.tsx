@@ -151,7 +151,13 @@ export function JobsPage() {
                   </span>
                   <span className="min-w-0">
                     <span className="block truncate font-medium">
-                      {tool ? t(tool.titleKey) : job.kind}
+                      {tool
+              ? t(tool.titleKey)
+              : job.kind === 'workflow'
+                ? String(job.params?.workflow_name ?? t('workflows.title'))
+                : job.kind === 'batch'
+                  ? t('batch.title')
+                  : job.kind}
                     </span>
                     <span className="block truncate text-[10px] text-muted">{job.id}</span>
                   </span>
@@ -223,6 +229,8 @@ export function JobDetailPage() {
     result.original_size !== undefined && result.output_size !== undefined
       ? result
       : null;
+  const workflowSteps = Array.isArray(result.steps) ? result.steps : [];
+  const batchItems = Array.isArray(result.items) ? result.items : [];
 
   const cancel = async () => {
     setBusy(true);
@@ -248,7 +256,13 @@ export function JobDetailPage() {
             <ArrowLeft className="size-3.5" /> {t('nav.jobs')}
           </Link>
           <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight">
-            {tool ? t(tool.titleKey) : job.kind}
+            {tool
+              ? t(tool.titleKey)
+              : job.kind === 'workflow'
+                ? String(job.params?.workflow_name ?? t('workflows.title'))
+                : job.kind === 'batch'
+                  ? t('batch.title')
+                  : job.kind}
           </h1>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted">
             <Badge tone={jobTone(job.status)}>
@@ -319,6 +333,64 @@ export function JobDetailPage() {
         </Alert>
       )}
       {job.status === 'canceled' && <Alert tone="warning">{t('jobs.canceled')}</Alert>}
+
+      {workflowSteps.length > 0 && (
+        <Card className="p-4">
+          <h2 className="font-serif text-lg font-semibold">{t('jobs.workflowSteps')}</h2>
+          <ol className="mt-3 space-y-2">
+            {workflowSteps.map((step) => (
+              <li key={step.index} className="rounded-lg border border-line p-3">
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <Badge tone="info">{step.index}</Badge>
+                  <span className="font-medium">
+                    {toolByKind(step.kind) ? t(toolByKind(step.kind)!.titleKey) : step.kind}
+                  </span>
+                  <span className="text-xs text-muted">
+                    {t(step.mode === 'combined' ? 'workflows.modeCombined' : 'workflows.modeEach')}
+                  </span>
+                  <Badge tone={step.status === 'succeeded' ? 'success' : 'danger'}>
+                    {step.status}
+                  </Badge>
+                </div>
+                {step.outputs && step.outputs.length > 0 && (
+                  <p className="mt-1 truncate text-xs text-muted">{step.outputs.join(', ')}</p>
+                )}
+                {step.error && <p className="mt-1 text-xs text-danger">{step.error}</p>}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+
+      {batchItems.length > 0 && (
+        <Card className="p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-serif text-lg font-semibold">{t('jobs.batchResults')}</h2>
+            {result.partial && <Badge tone="warning">{t('jobs.partial')}</Badge>}
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {t('jobs.batchSummary', {
+              succeeded: result.succeeded ?? 0,
+              failed: result.failed ?? 0,
+            })}
+          </p>
+          <ul className="mt-3 divide-y divide-line">
+            {batchItems.map((item) => (
+              <li key={item.document_id} className="flex flex-wrap items-center gap-2 py-2 text-sm">
+                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                <Badge tone={item.status === 'succeeded' ? 'success' : 'danger'}>
+                  {item.status}
+                </Badge>
+                {item.error && (
+                  <span className="max-w-xl truncate text-xs text-danger" title={item.error}>
+                    {item.error}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       {compression && (
         <Card className="p-4">

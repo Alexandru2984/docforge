@@ -17,6 +17,8 @@ namespace df {
 using Handler0 = std::function<HttpResponsePtr(const HttpRequestPtr &)>;
 using Handler1 =
     std::function<HttpResponsePtr(const HttpRequestPtr &, const std::string &)>;
+using Handler2 = std::function<HttpResponsePtr(
+    const HttpRequestPtr &, const std::string &, const std::string &)>;
 
 HttpResponsePtr dispatch(AppState &state, const HttpRequestPtr &req,
                          const std::function<HttpResponsePtr()> &handler);
@@ -24,6 +26,8 @@ void route(AppState &state, const std::string &path,
            const std::vector<drogon::HttpMethod> &methods, Handler0 handler);
 void route1(AppState &state, const std::string &path,
             const std::vector<drogon::HttpMethod> &methods, Handler1 handler);
+void route2(AppState &state, const std::string &path,
+            const std::vector<drogon::HttpMethod> &methods, Handler2 handler);
 
 std::optional<AuthContext> require_auth(AppState &state,
                                         const HttpRequestPtr &req,
