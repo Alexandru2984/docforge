@@ -408,13 +408,14 @@ on a shared VPS is not claimed.
   and tag serialization), `3cf8a65` (imposition/crop/attachments/stats),
   `a8a4891` (dashboard/library/editor polish), `e5ffc8f` (admin quota UI),
   `c036f39` (drafts/trash/leases), `253d16c` (CI coverage), `1bb7023`, `2df0a80`,
-  `6895cf6`, `3417dce`, `36cd98a`, `7176598` (SEO, organizer, versions) and
-  `d662d1d` (verification documentation). The report was first committed as
-  `04d0e58`; later documentation-only commits are visible in the repository
-  history.
+  `6895cf6`, `3417dce`, `36cd98a`, `7176598` (SEO, organizer, versions),
+  `d662d1d`, `c58109d` (backup reliability), `82ebb41` (workflows/batch/versions),
+  `f3e6662` (organizer/forms/comparison) and `e6adc49` (1.4 documentation). The
+  report was first committed as `04d0e58`; later documentation-only commits are
+  visible in the repository history.
 - Push status: pushed to `origin/main`.
-- Working tree: clean at final verification; production test data and test
-  sessions were removed after the last E2E run.
+- Working tree: clean at final code verification; production test data,
+  workflows and test sessions were removed after the last E2E run.
 - No LLM/agent attribution was added to commits, code, README or authorship.
 
 ## User actions still required
