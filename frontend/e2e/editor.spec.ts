@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -6,6 +6,18 @@ import { login } from './login';
 
 const email = process.env.DOCFORGE_E2E_EMAIL;
 const password = process.env.DOCFORGE_E2E_PASSWORD;
+
+async function waitUntilReady(request: APIRequestContext, docId: string) {
+  await expect
+    .poll(
+      async () => {
+        const doc = await (await request.get(`/api/v1/documents/${docId}`)).json();
+        return doc.status as string;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('ready');
+}
 
 test.describe('DocForge editor', () => {
   test.skip(!email || !password, 'credentials not configured');
@@ -27,11 +39,7 @@ test.describe('DocForge editor', () => {
     expect(upload.status()).toBe(201);
     const docId = (await upload.json()).documents[0].id as string;
 
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      const doc = await (await request.get(`/api/v1/documents/${docId}`)).json();
-      if (doc.status === 'ready') break;
-      await page.waitForTimeout(500);
-    }
+    await waitUntilReady(request, docId);
 
     await page.goto(`/app/documents/${docId}/edit`);
     await expect(page.getByRole('application')).toBeVisible();
@@ -85,11 +93,7 @@ test.describe('DocForge editor', () => {
       },
     });
     const docId = (await upload.json()).documents[0].id as string;
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      const doc = await (await request.get(`/api/v1/documents/${docId}`)).json();
-      if (doc.status === 'ready') break;
-      await page.waitForTimeout(400);
-    }
+    await waitUntilReady(request, docId);
     await page.goto(`/app/documents/${docId}/edit`);
     const canvas = page.getByRole('application');
     await expect(canvas).toBeVisible();
