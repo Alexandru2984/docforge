@@ -7,6 +7,7 @@ test.describe('DocForge accessibility smoke', () => {
   test('public pages have no serious automated violations', async ({ page }) => {
     for (const path of ['/', '/ro', '/tools', '/tools/merge-pdf', '/ro/tools/merge-pdf', '/ro/help', '/ro/privacy', '/login']) {
       await page.goto(path);
+      await expect(page.locator('#root h1')).toBeVisible();
       const results = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa'])
         .analyze();
@@ -14,7 +15,8 @@ test.describe('DocForge accessibility smoke', () => {
         ['serious', 'critical'].includes(item.impact ?? ''),
       );
       expect(
-        serious.map((item) => `${path}: ${item.id} (${item.nodes.length})`),
+        serious.flatMap((item) => item.nodes.map((node) =>
+          `${path}: ${item.id} ${node.target.join(' ')}`)),
       ).toEqual([]);
     }
   });

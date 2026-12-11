@@ -40,7 +40,7 @@ function AuthShell({
           </Link>
         </div>
         <div className="flex flex-1 items-center justify-center py-10">
-          <div className="w-full max-w-md animate-rise">
+          <div className="w-full max-w-md">
             <h1 className="font-serif text-3xl font-semibold tracking-tight">{title}</h1>
             <p className="mt-2 text-sm leading-relaxed text-muted">{subtitle}</p>
             <div className="mt-7">{children}</div>
