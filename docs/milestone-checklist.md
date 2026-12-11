@@ -99,3 +99,29 @@ Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
   are copied into the repository.
 - Local and offsite retention are independent (`RETENTION_DAYS` and
   `BACKUP_RCLONE_RETENTION_DAYS`).
+
+
+## 1.5 status
+
+| Area | Status | Notes |
+| --- | --- | --- |
+| PDF→DOCX text-first | Verified | LibreOffice HTML→DOCX, page breaks, Unicode, DOCX package validation |
+| PDF→DOCX layout/OCR | Implemented | Best-effort layout and OCR-assisted modes; fidelity warning |
+| PDF table CSV/XLSX | Verified | Aligned-text detection, selected pages, multi-sheet XLSX, formula-safe cells |
+| PDF/A conversion | Verified | Ghostscript PDF/A-2b; 1b/3b exposed |
+| PDF/A independent validation | Verified | veraPDF 1.30.4; conversion/validation separate; report download |
+| PDF repair / linearization | Verified | qpdf output validation |
+| Native annotation creation | Verified | highlight/underline/strikeout/note/free-text/ink/square/line/stamp |
+| Native annotation move/edit | Deferred | creation/deletion and inspection only |
+| Bookmark editor | Verified | nested tree, validated destinations, output validation |
+| Comparison report | Verified | JSON report output; page summaries/overlay |
+| Visual difference regions | Deferred | overlay exists; pixel-region report not implemented |
+| Command palette | Verified | Ctrl/Cmd+K tools/sections/authorized documents |
+| Library bulk operations | Verified | move/tag/ZIP plus existing trash/select |
+| OCR selected pages/sidecar | Verified | additional languages require installed packs |
+| Bilingual SEO | Deferred | English 37 tool pages complete; Romanian routes pending |
+| Accessibility/Lighthouse CI | Deferred | semantic/keyboard/touch work only; no axe/Lighthouse gate |
+| Production-like NGINX E2E | Deferred | CI uses Vite Preview |
+| C++ sanitizers/static analysis | Deferred | existing unit/build checks only |
+| Cryptographic signing/trust | Deferred/Blocked | no key lifecycle/trust infrastructure |
+| Resend | Blocked | no DocForge-specific credential |
