@@ -340,9 +340,12 @@ on a shared VPS is not claimed.
   (frontend), `236dbfd` (deployment/docs), `0af0f0b`, `6fe3026`, `2e9b2e0`,
   `fa64c89`, `4a3fcf8` (CI build/dependency fixes), `a4f95ea` (API token scope
   and tag serialization), `3cf8a65` (imposition/crop/attachments/stats),
-  `a8a4891` (dashboard/library/editor polish) and `e5ffc8f` (admin quota UI).
-  The report was first committed as `04d0e58`; later documentation-only commits
-  are visible in the repository history.
+  `a8a4891` (dashboard/library/editor polish), `e5ffc8f` (admin quota UI),
+  `c036f39` (drafts/trash/leases), `253d16c` (CI coverage), `1bb7023`, `2df0a80`,
+  `6895cf6`, `3417dce`, `36cd98a`, `7176598` (SEO, organizer, versions) and
+  `d662d1d` (verification documentation). The report was first committed as
+  `04d0e58`; later documentation-only commits are visible in the repository
+  history.
 - Push status: pushed to `origin/main`.
 - Working tree: clean at final verification; production test data and test
   sessions were removed after the last E2E run.
