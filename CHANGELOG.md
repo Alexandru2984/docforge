@@ -28,6 +28,13 @@ release process.
 - CI installs NGINX, validates static MIME/cache/header behavior and applies all
   migrations in order.
 
+### Fixed
+
+- Production-like CI serves `.mjs` as JavaScript; Ubuntu's default mime map does
+  not map it, which previously broke the PDF.js module worker in CI.
+- Editor/PDF tests assert document readiness with a bounded poll instead of
+  silently proceeding after a fixed delay.
+
 ### Changed
 
 - Public initial bundle no longer preloads PDF.js or authenticated editor code.

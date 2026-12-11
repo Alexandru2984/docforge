@@ -406,8 +406,16 @@ typecheck/test/build, the SEO/static-page check, and an isolated PostgreSQL +
 Playwright E2E job on Ubuntu 24.04. The backend builds pinned libpqxx 7.10.0 and
 Drogon 1.9.11 from source with MySQL/SQLite/Redis disabled, matching production.
 The first runs exposed missing JsonCpp/MySQL/Brotli dependencies and the
-distribution's older libpqxx API; those were corrected. Final verified run for 1.5 was **48843510986**. The 1.6 release run is recorded
-after the push.
+distribution's older libpqxx API; those were corrected. Final verified run for 1.5
+was **48843510986**.
+
+The first 1.6 run (**48854877457**) failed in the E2E job: Ubuntu's NGINX
+`mime.types` does not map `.mjs`, so the PDF.js module worker was served as
+`application/octet-stream` and document rendering failed. The CI config now adds
+explicit `application/javascript mjs` mapping; `deploy/nginx-ci.conf` was retested
+with a simulated legacy mime map, and all 20 Playwright tests passed locally.
+Final 1.6 run **48857110039** is green for backend build/tests, frontend
+checks/build and the isolated PostgreSQL + Playwright E2E job.
 
 ### Not executed
 

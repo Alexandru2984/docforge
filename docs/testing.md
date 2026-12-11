@@ -148,8 +148,12 @@ directly (no trailing-slash redirect), `/sitemap.xml` is public, and `/app`,
 `/login`, `/register` and API responses carry noindex directives, including
 after the `try_files` internal redirect to `/index.html`.
 
-CI run **48843510986** was green for backend, frontend and isolated PostgreSQL +
-Playwright E2E jobs, including PDF/A/veraPDF and LibreOffice conversion tests.
+CI run **48843510986** was green for 1.5. The first 1.6 run (**48854877457**)
+exposed that Ubuntu's NGINX mime map lacks `.mjs`, breaking the PDF.js module
+worker; the CI config now maps it to `application/javascript`, verified against a
+simulated legacy mime map. Final 1.6 run **48857110039** is green for backend,
+frontend and the isolated PostgreSQL + Playwright E2E jobs, including
+PDF/A/veraPDF and LibreOffice conversion tests.
 
 ### Sanitizers
 
