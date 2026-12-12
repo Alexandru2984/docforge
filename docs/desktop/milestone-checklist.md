@@ -73,11 +73,12 @@ verified.
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev`: 14/14 suites pass.
-- Desktop CI green: run 49035842565 on Qt 6.8.3, including the helper venv and
+- Desktop CI green: run 49036267794 on Qt 6.8.3, including the helper venv and
   all 14 suites (100% passed).
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
-  `59b8570` deterministic rendered-image test.
+  `59b8570` deterministic rendered-image test, `c462519` organizer draft load
+  test.
 
 ## External blockers
 

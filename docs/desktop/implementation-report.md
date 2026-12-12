@@ -116,11 +116,12 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   annotation preservation and creation.
 - Graphical verification: isolated dark editor and light home windows were
   captured window-only; Romanian menu/dialog text and diacritics render.
-- Desktop CI: run 49035842565, Qt 6.8.3, helper venv installed; 14/14 suites
+- Desktop CI: run 49036267794, Qt 6.8.3, helper venv installed; 14/14 suites
   passed (100%).
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
-  `59b8570` deterministic rendered-image test.
+  `59b8570` deterministic rendered-image test, `c462519` organizer draft load
+  test.
 
 ## Not verified
 
