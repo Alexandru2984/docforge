@@ -34,12 +34,13 @@ jobs:
             libgl1-mesa-dev
 
       # The Ubuntu image ships an older Qt than the project minimum, so use a
-      # current Qt with the PDF and Linguist modules.
+      # current Qt with the PDF module. Linguist tools are part of the base
+      # package.
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: '6.8.3'
-          modules: 'qtpdf qttools'
+          modules: 'qtpdf'
           cache: true
 
       - name: Configure
