@@ -147,19 +147,42 @@ behavior after rollback.
 sudo /opt/docforge/releases/stable-efa4adaf029a07b37a921fee09cfb5db88614f2a/rollback.sh
 ```
 
-Authenticated production smoke remains blocked on an invitation issued through
-the Admin UI by a signed-in DocForge administrator. The dedicated synthetic
-account was authorized for creation once that invitation is available.
-Bootstrap is for an empty user catalog, and the existing invitation endpoint
-requires an authenticated administrator session. All application-side
-authorization and authenticated workflows reported above used the isolated
-instance.
+### Final production acceptance
 
-The verified gates support stable 2.0.0. The evidence covers publication,
-quota, recovery, authorization and document outputs in isolation and public
-behavior on the deployed version. The authenticated production check remains
-open under the dedicated-account access blocker above. No authenticated
-production data was created or modified by the review.
+The December 12, 2026 follow-up confirmed that production still runs 2.0.0
+from `efa4adaf029a07b37a921fee09cfb5db88614f2a` with schema 001–006.
+All 358 entries in the live artifact manifest and all 326 entries in the
+retained 1.7.1 manifest matched their SHA-256 checksums. The rollback script
+passed its syntax check. The API and worker were running with zero systemd
+restarts recorded since activation. Public health reported working database
+and storage access. Both units retained strict filesystem protection,
+NoNewPrivileges and private temporary directories. The worker retained
+PrivateNetwork and its 3 GiB memory, 250% CPU and 512-task limits. The API
+retained its 1 GiB memory, 200% CPU and 256-task limits. The backup timer
+was active and its last recorded run succeeded.
+
+The deployed revision passed
+[release CI](https://github.com/Alexandru2984/docforge/actions/runs/49009687397).
+The repository HEAD at the start of acceptance was
+`63de86fa88ddb0e2fe8a3be38dedf9dab6358f9b`, a documentation commit that
+also passed [CI](https://github.com/Alexandru2984/docforge/actions/runs/49011125214).
+The annotated tag `v2.0.0` points to the exact deployed revision. The
+[GitHub Release](https://github.com/Alexandru2984/docforge/releases/tag/v2.0.0)
+contains release notes and GitHub's generated source archives.
+
+| Production acceptance check | Result |
+| --- | --- |
+| Public home page and protected library navigation | Verified in Chromium. The home page rendered and opening the library redirected to the labeled sign-in form. |
+| Login, logout, upload, library and PDF viewer | Blocked on the dedicated synthetic account. |
+| Draft persistence, editor export, multi-source organizer, version restoration, forms and flattening | Blocked on the dedicated synthetic account. |
+| Workflows, batch, compression, PDF-to-DOCX, CSV/XLSX, PDF/A conversion and independent validation, and comparison | Blocked on the dedicated synthetic account. |
+| Authorized downloads, trash and restoration | Blocked on the dedicated synthetic account. |
+
+A signed-in DocForge administrator must issue a manual invitation for the
+dedicated synthetic account before the authenticated checks can run.
+Authenticated workflow and document-output results above come from isolated
+verification. This follow-up created no production records and required no
+redeployment or service restart.
 
 Optional deferred features remain outside the release gates. These include
 server-side signing, qualified trust, universal PDF editing or conversion,
