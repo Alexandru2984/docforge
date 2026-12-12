@@ -17,8 +17,8 @@ Hosted and production verification have separate entries there.
 - [x] Verify private resource ownership and token-scope regressions.
 - [x] Check mixed-page overlay geometry and PDF/A failure reporting.
 - [x] Restore an isolated backup after a concurrent document change.
-- [ ] Record hosted CI and browser results for the exact release source.
-- [ ] Verify and record activation and rollback artifacts.
+- [x] Record hosted CI and browser results for the exact release source.
+- [x] Verify public activation and retained rollback artifacts.
 - [ ] Complete authenticated production smoke with a dedicated test account.
 
 The [independent review](independent-review.md) is the evidence checklist for

@@ -105,6 +105,8 @@ copied into this repository.
 
 Ubuntu versions include distribution backports. Installed Poppler matches
 the fixed 26.04 version in [USN-8950-1](https://ubuntu.com/security/notices/USN-8950-1).
+The installed OpenSSL libraries match the fixed 26.04 revision in
+[USN-9466-1](https://ubuntu.com/security/notices/USN-9466-1).
 The installed Ghostscript libraries match the fixed 26.04 revision in
 [USN-8949-1](https://ubuntu.com/security/notices/USN-8949-1). The installed
 LibreOffice revision exceeds the one listed in
@@ -112,6 +114,11 @@ LibreOffice revision exceeds the one listed in
 includes the 6.2.108 fix identified by
 [Mozilla's security advisory](https://github.com/mozilla/pdf.js/security/advisories/GHSA-hq66-cqwq-w95j).
 These comparisons cover the cited notices.
+
+DocForge invokes the OCRmyPDF command-line program. The separately distributed
+example watcher described in its
+[upstream advisory](https://github.com/ocrmypdf/OCRmyPDF/security/advisories/GHSA-jr24-5gpp-fwx7)
+is outside the DocForge execution path.
 
 ## Validation
 

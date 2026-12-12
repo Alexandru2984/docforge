@@ -145,9 +145,10 @@ The hosted medians below come from the release run's downloadable reports.
 
 ## Dependencies and unresolved checks
 
-The findings below describe 1.7.0. The
-[release-readiness report](release-readiness.md) tracks their current
-remediation and verification in 1.7.1.
+The findings below describe 1.7.0. Production now runs the verified 1.7.1
+stabilization release. The [release-readiness report](release-readiness.md)
+records the deployed commit, the remediation for each finding, the
+production evidence and the remaining stable 2.0 gates.
 
 See [third-party components](third-party-components.md) for verified package
 versions, Ubuntu backport comparisons and licensing. A native/Python SBOM,
