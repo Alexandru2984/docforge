@@ -778,6 +778,8 @@ FileInfo sniff_file(const std::string &path, std::string_view filename)
 
     if (starts_with(head, "%PDF-"))
         mime = "application/pdf";
+    if (mime == "text/rtf")
+        mime = "application/rtf";
 
     if (mime == "application/octet-stream")
     {
@@ -864,6 +866,14 @@ std::string extension_for_mime(std::string_view mime)
         return ".webp";
     if (mime == "text/plain")
         return ".txt";
+    if (mime == "application/rtf")
+        return ".rtf";
+    if (mime == "application/msword")
+        return ".doc";
+    if (mime == "application/vnd.ms-excel")
+        return ".xls";
+    if (mime == "application/vnd.ms-powerpoint")
+        return ".ppt";
     if (mime == "application/zip")
         return ".zip";
     if (mime.find("wordprocessingml") != std::string::npos)

@@ -57,7 +57,7 @@ TEST(Crypto, UuidAndHashes)
     EXPECT_NE(sha256_hex("abc"), sha256_hex("abd"));
 }
 
-TEST(FileType, DetectsPdfPngAndText)
+TEST(FileType, DetectsPdfPngTextAndRtf)
 {
     auto dir = std::filesystem::temp_directory_path() / ("docforge-test-" + uuid4());
     std::filesystem::create_directories(dir);
@@ -92,6 +92,15 @@ TEST(FileType, DetectsPdfPngAndText)
     auto text_info = sniff_file(text.string(), "x.txt");
     EXPECT_TRUE(text_info.allowed);
     EXPECT_EQ(text_info.mime, "text/plain");
+    auto rtf = dir / "fixture.rtf";
+    std::ofstream(rtf) << R"({\rtf1\ansi RTF conversion text.})";
+    auto rtf_info = sniff_file(rtf.string(), "fixture.rtf");
+    EXPECT_TRUE(rtf_info.allowed);
+    EXPECT_EQ(rtf_info.mime, "application/rtf");
+    EXPECT_EQ(extension_for_mime(rtf_info.mime), ".rtf");
+    EXPECT_EQ(extension_for_mime("application/msword"), ".doc");
+    EXPECT_EQ(extension_for_mime("application/vnd.ms-excel"), ".xls");
+    EXPECT_EQ(extension_for_mime("application/vnd.ms-powerpoint"), ".ppt");
     std::filesystem::remove_all(dir);
 }
 
