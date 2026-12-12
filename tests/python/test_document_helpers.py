@@ -73,6 +73,54 @@ class TextDiffTests(unittest.TestCase):
 
 
 class PdfHelperTests(unittest.TestCase):
+    def test_inspection_finds_resources_inside_nested_forms(self):
+        from PIL import Image
+        import pikepdf
+        from reportlab.lib.utils import ImageReader
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+        from reportlab.pdfgen import canvas
+
+        with tempfile.TemporaryDirectory() as directory:
+            raw, source = [os.path.join(directory, name + ".pdf") for name in ("raw", "source")]
+            font_path = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+            pdfmetrics.registerFont(TTFont("NestedSans", font_path))
+            pdf = canvas.Canvas(raw, pagesize=(300, 240))
+            pdf.beginForm("inner")
+            pdf.setFont("NestedSans", 14)
+            pdf.drawString(40, 190, "Țară și semne")
+            pdf.drawImage(ImageReader(Image.new("RGB", (37, 29), "navy")), 45, 80)
+            pdf.endForm()
+            pdf.beginForm("outer")
+            pdf.doForm("inner")
+            pdf.endForm()
+            pdf.doForm("outer")
+            pdf.save()
+            with pikepdf.open(raw) as document:
+                attachment = pikepdf.AttachedFileSpec(document, b"publication data", mime_type="text/plain")
+                document.attachments["data.txt"] = attachment
+                attachment.obj["/AFRelationship"] = pikepdf.Name("/Data")
+                document.Root.AF = pikepdf.Array([attachment.obj])
+                document.save(source)
+            result = subprocess.run(
+                [sys.executable, os.path.join(TOOLS, "pdfinspect.py"), source],
+                text=True, capture_output=True, check=True, timeout=30,
+            )
+            inspection = json.loads(result.stdout)
+            self.assertEqual(inspection["images"], 1)
+            self.assertEqual(inspection["max_image_pixels"], 37 * 29)
+            self.assertIn("data.txt", inspection["attachments"])
+            self.assertTrue(any("DejaVuSans" in font["base_font"] and font["embedded"]
+                                for font in inspection["fonts"]))
+            text = subprocess.check_output(["pdftotext", source, "-"], text=True, timeout=15)
+            self.assertIn("Țară și semne", text)
+            extracted = os.path.join(directory, "attachments")
+            os.mkdir(extracted)
+            result = run_helper("attachments.py", {"input": source, "output_dir": extracted})
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with open(os.path.join(extracted, "data.txt"), "rb") as attachment:
+                self.assertEqual(attachment.read(), b"publication data")
+
     def test_overlay_tracks_visible_coordinates_on_mixed_page_boxes(self):
         from PIL import Image
         import pikepdf

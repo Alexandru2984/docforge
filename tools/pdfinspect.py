@@ -5,6 +5,7 @@ Usage: pdfinspect.py <input.pdf>
 Writes a JSON object to stdout. Designed to run as an isolated subprocess.
 """
 import json
+from itertools import islice
 import sys
 
 import pikepdf
@@ -12,6 +13,28 @@ import pikepdf
 from form_fields import CHOICE_MULTISELECT, choice_items, choice_values, field_flags, field_type, inherited
 
 MAX_FIELDS = 500
+
+
+def resource_scopes(pdf):
+    seen_forms = set()
+
+    def inside(resources, depth):
+        if resources is None:
+            return
+        yield resources
+        if depth >= 8:
+            return
+        for item in (resources.get("/XObject") or {}).values():
+            if str(item.get("/Subtype")) != "/Form":
+                continue
+            if item.is_indirect:
+                if item.objgen in seen_forms:
+                    continue
+                seen_forms.add(item.objgen)
+            yield from inside(item.get("/Resources"), depth + 1)
+
+    for page in pdf.pages:
+        yield from inside(page.resources, 0)
 
 
 def pdf_string(value):
@@ -271,12 +294,15 @@ def main():
                     result["has_javascript"] = True
             except Exception:
                 pass
+            scopes = []
+            try:
+                for resources in islice(resource_scopes(pdf), 10000):
+                    scopes.append(resources)
+            except Exception:
+                pass
             try:
                 seen_fonts = set()
-                for page in pdf.pages:
-                    resources = page.obj.get("/Resources")
-                    if resources is None:
-                        continue
+                for resources in scopes:
                     fonts = resources.get("/Font")
                     if fonts is None:
                         continue
@@ -286,6 +312,9 @@ def main():
                             continue
                         seen_fonts.add(base)
                         descriptor = font.get("/FontDescriptor")
+                        descendants = font.get("/DescendantFonts")
+                        if descriptor is None and descendants:
+                            descriptor = descendants[0].get("/FontDescriptor")
                         embedded = False
                         if descriptor is not None:
                             embedded = any(
@@ -309,10 +338,7 @@ def main():
                 images = 0
                 max_pixels = 0
                 spaces = set()
-                for page in pdf.pages:
-                    resources = page.obj.get("/Resources")
-                    if resources is None:
-                        continue
+                for resources in scopes:
                     colors = resources.get("/ColorSpace")
                     if colors is not None:
                         for name, value in colors.items():

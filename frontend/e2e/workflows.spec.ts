@@ -27,6 +27,45 @@ async function expectOutputsInFolder(request: APIRequestContext, ids: string[], 
 test.describe('DocForge workflow studio', () => {
   test.skip(!email || !password, 'credentials not configured');
 
+  test('a failing later workflow step keeps intermediate files out of the library', async ({ request, baseURL }) => {
+    test.skip(!baseURL || new URL(baseURL).hostname !== '127.0.0.1', 'Uses an isolated workflow fixture');
+    const me = await request.get('/api/v1/auth/me');
+    expect(me.status()).toBe(200);
+    const csrf = (await me.json()).csrf_token;
+    const headers = { 'X-CSRF-Token': csrf };
+    const source = fs.readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'sample.pdf'));
+    const uploaded = await request.post('/api/v1/documents', {
+      headers,
+      multipart: { file: { name: 'workflow-failure.pdf', mimeType: 'application/pdf', buffer: source } },
+    });
+    expect(uploaded.status()).toBe(201);
+    const id = (await uploaded.json()).documents[0].id;
+    const doc = `/api/v1/documents/${id}`;
+    await expect.poll(async () => (await (await request.get(doc)).json()).status).toBe('ready');
+    const folder = await createOutputFolder(request, csrf, 'Failed workflow fixture');
+    const saved = await request.post('/api/v1/workflows', {
+      headers, data: { name: 'Workflow runtime failure', steps: [
+        { kind: 'merge', mode: 'combined', params: {} },
+        { kind: 'extract_pages', mode: 'each', params: { pages: '9999' } },
+      ] },
+    });
+    expect(saved.status()).toBe(201);
+    const workflow = `/api/v1/workflows/${(await saved.json()).workflow.id}`;
+    const submitted = await request.post(workflow + '/run', {
+      headers, data: { document_ids: [id, id], folder_id: folder },
+    });
+    expect(submitted.status()).toBe(201);
+    const job = `/api/v1/jobs/${(await submitted.json()).job.id}`;
+    await expect.poll(async () => (await (await request.get(job)).json()).job.status).toBe('failed');
+    const result = (await (await request.get(job)).json()).job;
+    expect(result.error).toMatch(/page/i);
+    expect(result.output_ids).toEqual([]);
+    expect((await (await request.get(job + '/outputs')).json()).documents).toEqual([]);
+    expect((await request.get(job + '/download')).status()).toBe(409);
+    expect((await (await request.get(`/api/v1/documents?folder=${folder}`)).json()).documents).toEqual([]);
+    expect((await (await request.get(doc + '/file')).body()).equals(source)).toBe(true);
+  });
+
   test('creates and runs a saved workflow through the UI', async ({ page }) => {
     const request = page.context().request;
     await login(page);

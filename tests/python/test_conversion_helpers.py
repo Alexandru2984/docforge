@@ -110,6 +110,37 @@ class ConversionHelperTests(unittest.TestCase):
                 self.assertIn("Editable scanned contract", text)
                 self.assertFalse(root.findall(".//w:drawing", ns))
 
+    def test_best_effort_layout_keeps_text_from_columns_and_table(self):
+        from xml.etree import ElementTree
+        from reportlab.pdfgen import canvas
+
+        if not shutil_which("soffice"):
+            self.skipTest("LibreOffice is not installed")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "columns.pdf"
+            output = Path(directory) / "layout.docx"
+            pdf = canvas.Canvas(str(source), pagesize=(480, 350))
+            for x, heading in ((30, "Left column"), (265, "Right column")):
+                pdf.setFont("Helvetica-Bold", 13)
+                pdf.drawString(x, 320, heading)
+                pdf.setFont("Helvetica", 10)
+                pdf.drawString(x, 295, "Editorial content " + heading.lower())
+                pdf.drawString(x, 275, "Second editable line")
+            for index, (label, amount) in enumerate((("Item", "Amount"), ("Consulting", "120.50"), ("Review", "55.25"))):
+                y = 215 - index * 18
+                pdf.drawString(35, y, label)
+                pdf.drawString(135, y, amount)
+                pdf.line(30, y - 5, 215, y - 5)
+            pdf.save()
+            result = run_helper("pdf_to_docx.py", {"input": str(source), "output": str(output), "mode": "layout"})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with zipfile.ZipFile(output) as archive:
+                root = ElementTree.fromstring(archive.read("word/document.xml"))
+                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                text = " ".join(node.text or "" for node in root.findall(".//w:t", ns))
+                for phrase in ("Left column", "Right column", "Consulting", "120.50", "55.25"):
+                    self.assertIn(phrase, text)
+
     def test_pdfa_conversion_and_independent_validation(self):
         require_validator = "DOCFORGE_VERAPDF" in os.environ
         if not shutil_which("gs"):
