@@ -1,0 +1,60 @@
+name: Desktop CI
+
+on:
+  push:
+    branches: [desktop]
+    paths:
+      - 'desktop/**'
+      - 'docs/desktop/**'
+      - '.github/workflows/desktop-ci.yml'
+  pull_request:
+    branches: [desktop]
+    paths:
+      - 'desktop/**'
+      - 'docs/desktop/**'
+      - '.github/workflows/desktop-ci.yml'
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build cmake g++ pkg-config \
+            libqpdf-dev qpdf poppler-utils ghostscript \
+            libgl1-mesa-dev
+
+      # The Ubuntu image ships an older Qt than the project minimum, so use a
+      # current Qt with the PDF and Linguist modules.
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtpdf qttools'
+          cache: true
+
+      - name: Configure
+        run: cmake --preset dev
+
+      - name: Build
+        run: cmake --build --preset dev -j"$(nproc)"
+
+      - name: Test
+        run: ctest --test-dir build/dev --output-on-failure
+
+      - name: Upload test logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test-logs
+          path: desktop/build/dev/Testing
+          if-no-files-found: ignore
