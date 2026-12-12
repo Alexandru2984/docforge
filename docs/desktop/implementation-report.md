@@ -82,7 +82,7 @@ Updated: 2026-12-12
 - Processing outputs validated with qpdf readers, `qpdf --check`, `pdftotext`
   and Qt image loading; fixture hashes unchanged.
 - Desktop CI executed on GitHub Actions: configure, build and all tests passed
-  (run 49028202980, Ubuntu runner, Qt 6.8.3, system qpdf).
+  (run 49029050967, Ubuntu runner, Qt 6.8.3, system qpdf).
 - Real application launch on the GNOME Wayland session inspected through
   window-only captures: home tab, PDF rendering, tabs, toolbar, outline dock,
   status bar and Romanian/English text were visible. After the thumbnail fix,
