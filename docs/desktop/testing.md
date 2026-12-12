@@ -23,8 +23,8 @@ ctest --test-dir build/dev --output-on-failure
 | `tst_editorui` | Overlay creation/move, undo via UI, in-place native text, editor mode, icons |
 | `tst_newdocument` | Flowing rich-text export, Romanian text, pagination, empty document |
 
-All fourteen suites pass locally. Helper-backed suites skip cleanly when the
-project `.venv` is unavailable.
+All fourteen suites pass locally and in Desktop CI (run 49034538180, Qt 6.8.3).
+Helper-backed suites skip cleanly when the project `.venv` is unavailable.
 
 ## Independent output verification
 

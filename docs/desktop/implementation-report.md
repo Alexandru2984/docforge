@@ -110,8 +110,10 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   annotation preservation and creation.
 - Graphical verification: isolated dark editor and light home windows were
   captured window-only; Romanian menu/dialog text and diacritics render.
-- CI: workflow now installs the helper venv; run result is recorded below after
-  the milestone push.
+- Desktop CI: run 49034538180, Qt 6.8.3, helper venv installed; 14/14 suites
+  passed (100%).
+- Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
+  `5a14537` CI build include fix.
 
 ## Not verified
 

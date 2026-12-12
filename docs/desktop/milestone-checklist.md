@@ -72,8 +72,10 @@ verified.
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev`: 14/14 suites pass.
-- CI workflow updated to install the project helper venv; the run for this
-  milestone is recorded in the implementation report after execution.
+- Desktop CI green: run 49034538180 on Qt 6.8.3, including the helper venv and
+  all 14 suites (100% passed).
+- Milestone commits: `3b0a2e4` (implementation), `c8a2b49` (documentation),
+  `5a14537` (CI build include fix).
 
 ## External blockers
 
