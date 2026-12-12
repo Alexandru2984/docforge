@@ -66,7 +66,9 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
     {
         if (doc.owner_id != ctx.user.id || !doc.trashed_at.empty())
             throw ApiError(404, "document_missing", "Document not found");
-        if (doc.status != "ready")
+        const auto repairable = kind == "repair_pdf" && is_pdf_mime(doc.mime) &&
+                                doc.status == "error";
+        if (doc.status != "ready" && !repairable)
             throw ApiError(409, "document_not_ready",
                            "Wait for document analysis to finish");
         auto analysis = analysis_of(doc);
@@ -218,6 +220,10 @@ void register_job_routes(AppState &state)
                                  "Document password is too long");
 
               check_job_inputs(state, *ctx, kind, inputs);
+              if (!confirm && kind == "repair_pdf" && inputs.front().status == "error")
+                  throw ApiError(409, "signature_confirmation_required",
+                                 "Analysis could not check for digital signatures. "
+                                 "Confirm that repair may invalidate signatures.");
               if (requires_signature_confirmation(kind) && !confirm)
               {
                   if (std::any_of(inputs.begin(), inputs.end(),

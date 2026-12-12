@@ -16,6 +16,8 @@ release process.
   extensions for retained legacy Office inputs during conversion.
 - Honor inherited AcroForm field properties and generate independent
   appearances for each radio widget.
+- Allow direct repair of failed PDF analyses after a signature warning, and
+  validate the completed repair before making it available.
 - Expand isolated PostgreSQL, authorization, document-output and supply-chain checks.
 
 ## 1.7.0 — Stabilization

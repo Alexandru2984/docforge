@@ -79,6 +79,11 @@ A completed job exposes its full committed output list. Batch reports can
 describe failures alongside successfully published outputs. Trashed or purged
 outputs are unavailable from the job output list and download routes.
 
+`repair_pdf` accepts a PDF whose analysis failed. Supply
+`confirm_signatures: true` to acknowledge that repair may invalidate digital
+signatures that analysis could not inspect. The source remains available
+separately.
+
 Document passwords for `encrypt`/`decrypt` go in the top-level `password` field
 and are encrypted in `job_secrets` until the worker claims the job. They are not
 written to job params or logs.

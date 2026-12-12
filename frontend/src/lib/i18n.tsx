@@ -697,6 +697,7 @@ const en: Record<string, string> = {
   'tools.signatureWarning':
     'One or more selected documents contain digital signatures. Confirm that you understand the output will be an unsigned copy.',
   'tools.confirmSignatures': 'I understand and want to continue',
+  'tools.repairSignatureWarning': 'The damaged file could not be checked for digital signatures. Repair may invalidate them.',
   'tools.outputName': 'Output file name',
   'tools.notAvailable': 'This tool is not available on this server.',
 
@@ -1930,6 +1931,7 @@ const ro: Record<string, string> = {
   'tools.signatureWarning':
     'Unul sau mai multe documente selectate conțin semnături digitale. Confirmă că înțelegi că rezultatul va fi o copie nesemnată.',
   'tools.confirmSignatures': 'Înțeleg și vreau să continui',
+  'tools.repairSignatureWarning': 'Semnăturile digitale ale fișierului deteriorat nu au putut fi verificate. Repararea le poate invalida.',
   'tools.outputName': 'Nume fișier rezultat',
   'tools.notAvailable': 'Acest instrument nu este disponibil pe server.',
 

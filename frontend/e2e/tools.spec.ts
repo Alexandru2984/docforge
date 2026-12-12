@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -6,6 +7,43 @@ import { login } from './login';
 
 const email = process.env.DOCFORGE_E2E_EMAIL;
 const password = process.env.DOCFORGE_E2E_PASSWORD;
+
+test('repairs a PDF that failed analysis and preserves the source and page text', async ({
+  request, baseURL,
+}) => {
+  test.skip(!email || !baseURL || new URL(baseURL).hostname !== '127.0.0.1',
+    'Requires an isolated application with synthetic fixtures');
+  const me = await request.get('/api/v1/auth/me');
+  expect(me.status()).toBe(200);
+  const headers = { 'X-CSRF-Token': (await me.json()).csrf_token };
+  const sample = fs.readFileSync(path.join(process.cwd(), 'e2e', 'fixtures', 'sample.pdf'));
+  const damaged = Buffer.from(sample.toString('latin1').replace(/startxref\s+\d+\s+%%EOF/, 'startxref\n0\n%%EOF'), 'latin1');
+  expect(damaged.equals(sample)).toBe(false);
+  const uploadResponse = await request.post('/api/v1/documents', {
+    headers,
+    multipart: { file: { name: 'repair-fixture.pdf', mimeType: 'application/pdf', buffer: damaged } },
+  });
+  expect(uploadResponse.status()).toBe(201);
+  const id = (await uploadResponse.json()).documents[0].id;
+  const doc = `/api/v1/documents/${id}`;
+  await expect.poll(async () => (await (await request.get(doc)).json()).status).toBe('error');
+  const data = { kind: 'repair_pdf', document_ids: [id] };
+  const unconfirmed = await request.post('/api/v1/jobs', { headers, data });
+  expect(unconfirmed.status()).toBe(409);
+  expect((await unconfirmed.json()).error.code).toBe('signature_confirmation_required');
+  const submitted = await request.post('/api/v1/jobs', {
+    headers, data: { ...data, confirm_signatures: true },
+  });
+  expect(submitted.status()).toBe(201);
+  const job = `/api/v1/jobs/${(await submitted.json()).job.id}`;
+  await expect.poll(async () => (await (await request.get(job)).json()).job.status).toBe('succeeded');
+  const download = await request.get(job + '/download');
+  expect(download.status()).toBe(200);
+  const body = await download.body();
+  const text = (input: Buffer) => execFileSync('pdftotext', ['-', '-'], { input, encoding: 'utf8' });
+  expect(text(body)).toBe(text(sample));
+  expect((await (await request.get(doc + '/file')).body()).equals(damaged)).toBe(true);
+});
 
 async function upload(
   request: import('@playwright/test').APIRequestContext,

@@ -432,7 +432,8 @@ export function ToolRunnerPage() {
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return documents.filter((doc) => {
-      if (doc.status !== 'ready') return false;
+      if (doc.status !== 'ready' &&
+          !(tool?.kind === 'repair_pdf' && doc.status === 'error' && doc.mime === 'application/pdf')) return false;
       if (needle && !doc.name.toLowerCase().includes(needle)) return false;
       if (!tool) return true;
       if (tool.input === 'pdf') return doc.mime === 'application/pdf';
@@ -476,6 +477,9 @@ export function ToolRunnerPage() {
     (tool.kind === 'office_to_pdf' && capabilities && !capabilities.tools?.libreoffice);
 
   const signed = selectedDocs.some((doc) => (doc.analysis.signatures?.length ?? 0) > 0);
+  const signatureUnknown = tool.kind === 'repair_pdf' &&
+    selectedDocs.some((doc) => doc.status === 'error');
+  const needsSignatureConfirmation = signed || signatureUnknown;
 
   const toggle = (id: string) => {
     setSelectedIds((current) => {
@@ -515,7 +519,7 @@ export function ToolRunnerPage() {
       setError(t('tool.imagesOnly'));
       return;
     }
-    if (signed && !confirmSignatures) {
+    if (needsSignatureConfirmation && !confirmSignatures) {
       setError(t('error.signatureConfirmationRequired'));
       return;
     }
@@ -531,7 +535,7 @@ export function ToolRunnerPage() {
     setError('');
     try {
       const params: Record<string, unknown> = { ...options, temporary };
-      if (signed) params.confirm_signatures = confirmSignatures;
+      if (needsSignatureConfirmation) params.confirm_signatures = confirmSignatures;
       if (
         ['extract_pages', 'remove_pages', 'rotate_pages'].includes(tool.kind)
       ) {
@@ -721,8 +725,8 @@ export function ToolRunnerPage() {
 
       {unavailable && <Alert tone="warning">{t('tools.notAvailable')}</Alert>}
       {error && <Alert tone="danger">{error}</Alert>}
-      {signed && (
-        <Alert tone="warning" title={t('tools.signatureWarning')}>
+      {needsSignatureConfirmation && (
+        <Alert tone="warning" title={t(signatureUnknown ? 'tools.repairSignatureWarning' : 'tools.signatureWarning')}>
           <label className="mt-2 flex items-center gap-2 text-sm">
             <input
               type="checkbox"

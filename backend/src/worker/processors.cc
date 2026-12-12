@@ -174,7 +174,7 @@ void validate_pdf_output(ProcessorContext &ctx, const std::string &path)
     if (!fs::exists(path) || fs::file_size(path) == 0)
         throw ApiError(422, "empty_output", "The operation produced an empty file");
     auto check = run_tool(ctx, {"qpdf", "--check", path}, 60, {}, true);
-    if (check.exit_code >= 3)
+    if (check.exit_code != 0)
         throw ApiError(422, "invalid_output",
                        "The generated PDF failed structural validation");
 }
@@ -2326,6 +2326,13 @@ void process_job(ProcessorContext &ctx)
     {
         for (const auto &doc : ctx.inputs)
         {
+            if (ctx.job.kind == "repair_pdf" && is_pdf_mime(doc.mime) && doc.status == "error")
+            {
+                if (!json_bool(ctx.params, "confirm_signatures", false))
+                    throw ApiError(409, "signature_confirmation_required",
+                                   "Analysis could not check for digital signatures");
+                continue;
+            }
             if (doc.status == "error")
                 throw ApiError(422, "document_error",
                                "One of the input documents is invalid");
