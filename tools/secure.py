@@ -17,6 +17,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
+from form_fields import field_flags, field_type, inherited
+
 FONT_NAME = "DocForgeSans"
 FONT_PATH = os.environ.get(
     "DOCFORGE_FORM_FONT", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
@@ -170,33 +172,6 @@ def decrypt(payload):
     return {"ok": True}
 
 
-def field_type(field):
-    obj = field
-    for _ in range(8):
-        if "/FT" in obj:
-            return str(obj["/FT"])
-        parent = obj.get("/Parent")
-        if parent is None:
-            break
-        obj = parent
-    return ""
-
-
-def field_flags(field):
-    obj = field
-    for _ in range(8):
-        if "/Ff" in obj:
-            try:
-                return int(obj["/Ff"])
-            except Exception:
-                return 0
-        parent = obj.get("/Parent")
-        if parent is None:
-            break
-        obj = parent
-    return 0
-
-
 def walk_fields(fields, prefix="", depth=0):
     if depth > 12:
         return
@@ -230,7 +205,7 @@ def apply_value(field, kind, flags, value):
         return True
     if kind == "choice":
         options = []
-        for item in field.get("/Opt", []) or []:
+        for item in inherited(field, "/Opt", []) or []:
             try:
                 if isinstance(item, pikepdf.Array) and len(item) >= 2:
                     options.append(str(item[1]))
@@ -246,7 +221,7 @@ def apply_value(field, kind, flags, value):
         field["/V"] = pikepdf.String(text)
         return True
     text = str(value if value is not None else "")
-    max_length = field.get("/MaxLen")
+    max_length = inherited(field, "/MaxLen")
     if max_length is not None:
         try:
             if len(text) > int(max_length):
@@ -369,7 +344,7 @@ def iter_fields(fields, prefix="", depth=0):
         try:
             name = str(field.get("/T", ""))
             full = (prefix + "." + name) if prefix and name else (name or prefix)
-            if name:
+            if name and not any("/T" in child for child in field.get("/Kids", []) or []):
                 yield full, field, widget_boxes(field)
             kids = field.get("/Kids")
             if kids is not None:
@@ -394,17 +369,17 @@ def generate_form_appearances(pdf):
         size = field_font_size(field, acro)
         alignment = 0
         try:
-            alignment = int(field.get("/Q", 0) or 0)
+            alignment = int(inherited(field, "/Q", 0))
         except Exception:
             alignment = 0
         multiline = ft == "/Tx" and bool(flags & 4096)
         if ft == "/Btn":
-            value = str(field.get("/V", "") or "").lstrip("/")
+            value = str(inherited(field, "/V", "") or "").lstrip("/")
             for widget in boxes:
-                key = (id(widget.objgen) if hasattr(widget, "objgen") else id(widget))
-                if key in seen:
-                    continue
-                seen.add(key)
+                if widget.is_indirect:
+                    if widget.objgen in seen:
+                        continue
+                    seen.add(widget.objgen)
                 states = []
                 try:
                     normal = widget.get("/AP", {}).get("/N", {})
@@ -415,11 +390,13 @@ def generate_form_appearances(pdf):
                 except Exception:
                     pass
                 on_state = states[0] if states else "Yes"
-                selected = value == on_state or value.lower() in {"yes", "true", "1", "on"}
+                radio = bool(flags & 32768)
+                selected = value == on_state or (
+                    not radio and value.lower() in {"yes", "true", "1", "on"}
+                )
                 rect = widget.get("/Rect")
                 width = float(rect[2]) - float(rect[0])
                 height = float(rect[3]) - float(rect[1])
-                radio = bool(flags & 32768)
                 checked = make_appearance(
                     pdf, width, height, "", size, False, 0,
                     checkbox=not radio, checked=selected, radio=radio,
@@ -434,7 +411,7 @@ def generate_form_appearances(pdf):
                 widget["/AS"] = pikepdf.Name("/" + on_state) if selected else pikepdf.Name("/Off")
                 count += 1
         else:
-            value = field.get("/V")
+            value = inherited(field, "/V")
             if isinstance(value, pikepdf.Array):
                 text = ", ".join(str(item) for item in value)
             else:

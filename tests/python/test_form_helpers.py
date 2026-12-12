@@ -92,6 +92,85 @@ class FormHelperTests(unittest.TestCase):
                     for annot in page.obj.get("/Annots", []):
                         self.assertNotEqual(str(annot.get("/Subtype")), "/Widget")
 
+    def test_radio_selection_appears_and_survives_flattening(self):
+        from PIL import Image, ImageChops
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, filled, flat = (
+                os.path.join(directory, name + ".pdf") for name in ("source", "filled", "flat")
+            )
+            self._form(source)
+            result = run_helper("secure.py", {
+                "input": source, "output": filled, "values": {"color": "blue"},
+            }, ["fill_forms"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(filled) as pdf:
+                radio = next(field for field in pdf.Root.AcroForm.Fields if str(field.T) == "color")
+                self.assertEqual(str(radio.V), "/blue")
+                self.assertEqual([str(widget.AS) for widget in radio.Kids], ["/Off", "/blue"])
+            result = run_helper("secure.py", {"input": filled, "output": flat}, ["flatten_forms"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            for name, path in (("filled", filled), ("flat", flat)):
+                prefix = os.path.join(directory, name)
+                subprocess.run(["pdftoppm", "-r", "72", "-png", "-singlefile", path, prefix],
+                               check=True, capture_output=True, timeout=30)
+            with (Image.open(os.path.join(directory, "filled.png")) as filled_image,
+                  Image.open(os.path.join(directory, "flat.png")) as flat_image):
+                region = (40, 140, 101, 161)
+                self.assertIsNone(ImageChops.difference(
+                    filled_image.crop(region), flat_image.crop(region)
+                ).getbbox())
+                self.assertGreater(sum(flat_image.getpixel((50, 150))), 600)
+                self.assertLess(sum(flat_image.getpixel((90, 150))), 150)
+
+    def test_inspection_and_fill_honor_hierarchical_properties(self):
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, hierarchy, filled = (
+                os.path.join(directory, name + ".pdf") for name in ("source", "hierarchy", "filled")
+            )
+            self._form(source)
+            with pikepdf.open(source) as pdf:
+                fields = pdf.Root.AcroForm.Fields
+                child = fields[0]
+                child.T = "name"
+                parent = pdf.make_indirect(pikepdf.Dictionary(
+                    T="person", FT=pikepdf.Name("/Tx"), Ff=4098, MaxLen=8, V="Bună",
+                    DV="Valoare", Kids=pikepdf.Array([child]),
+                ))
+                child.Parent = parent
+                for key in ("/FT", "/Ff", "/MaxLen", "/V", "/DV"):
+                    if key in child:
+                        del child[key]
+                fields[0] = parent
+                pdf.save(hierarchy)
+            inspected = subprocess.run(
+                [sys.executable, os.path.join(TOOLS, "pdfinspect.py"), hierarchy],
+                text=True, capture_output=True, check=True, timeout=30,
+            )
+            fields = {field["name"]: field for field in json.loads(inspected.stdout)["form_fields"]}
+            self.assertNotIn("person", fields)
+            name = fields["person.name"]
+            self.assertEqual(name["value"], "Bună")
+            self.assertEqual(name["default"], "Valoare")
+            self.assertEqual(name["max_length"], 8)
+            self.assertTrue(name["required"])
+            self.assertTrue(name["multiline"])
+            for value, error in (("", "field is required"), ("0123456789", "exceeds maximum length")):
+                result = run_helper("secure.py", {
+                    "input": hierarchy, "output": filled, "values": {"person.name": value},
+                }, ["fill_forms"])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stdout)
+            result = run_helper("secure.py", {
+                "input": hierarchy, "output": filled, "values": {"person.name": "Ștefan"},
+            }, ["fill_forms"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(filled) as pdf:
+                self.assertEqual(str(pdf.Root.AcroForm.Fields[0].Kids[0].V), "Ștefan")
+
     def test_native_annotation_add_and_delete(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "source.pdf")

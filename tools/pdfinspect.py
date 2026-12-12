@@ -9,6 +9,8 @@ import sys
 
 import pikepdf
 
+from form_fields import field_flags, field_type, inherited
+
 MAX_FIELDS = 500
 
 
@@ -23,20 +25,6 @@ def pdf_string(value):
         ch for ch in text if ch in "\n\r\t" or ord(ch) >= 0x20
     )
     return text[:4000]
-
-
-def field_type(field):
-    obj = field
-    seen = 0
-    while seen < 8:
-        if "/FT" in obj:
-            return str(obj["/FT"])
-        parent = obj.get("/Parent")
-        if parent is None:
-            break
-        obj = parent
-        seen += 1
-    return ""
 
 
 def button_options(field):
@@ -58,7 +46,7 @@ def button_options(field):
 
 def choice_options(field):
     options = []
-    for item in field.get("/Opt", []) or []:
+    for item in inherited(field, "/Opt", []) or []:
         try:
             if isinstance(item, pikepdf.Array) and len(item) >= 2:
                 options.append(pdf_string(item[1]))
@@ -77,8 +65,9 @@ def collect_fields(fields, out, depth=0, prefix=""):
             name = pdf_string(field.get("/T", ""))
             full = (prefix + "." + name) if prefix and name else (name or prefix)
             ft = field_type(field)
-            value = field.get("/V")
-            flags = int(field.get("/Ff", 0) or 0)
+            value = inherited(field, "/V")
+            flags = field_flags(field)
+            kids = field.get("/Kids")
             kind = "unknown"
             if ft == "/Btn":
                 if flags & 65536:
@@ -93,7 +82,7 @@ def collect_fields(fields, out, depth=0, prefix=""):
                 kind = "choice"
             elif ft == "/Sig":
                 kind = "signature"
-            if ft and name:
+            if ft and name and not any("/T" in child for child in kids or []):
                 if isinstance(value, pikepdf.Array):
                     text_value = ", ".join(pdf_string(item) for item in value)
                 elif value is None or kind == "signature":
@@ -113,17 +102,16 @@ def collect_fields(fields, out, depth=0, prefix=""):
                 )
                 if options:
                     entry["options"] = options
-                max_length = field.get("/MaxLen")
+                max_length = inherited(field, "/MaxLen")
                 if max_length is not None:
                     try:
                         entry["max_length"] = int(max_length)
                     except Exception:
                         pass
-                default = field.get("/DV")
+                default = inherited(field, "/DV")
                 if default is not None and kind != "signature":
                     entry["default"] = pdf_string(default).lstrip("/")
                 out.append(entry)
-            kids = field.get("/Kids")
             if kids is not None:
                 collect_fields(kids, out, depth + 1, full)
         except Exception:

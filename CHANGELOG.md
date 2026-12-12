@@ -12,6 +12,10 @@ release process.
   trash state when retrieving job outputs.
 - Verify PDF/A conversion preserves the source page count and reject encrypted
   sources before conversion.
+- Recognize RTF uploads across libmagic variants and use the correct filename
+  extensions for retained legacy Office inputs during conversion.
+- Honor inherited AcroForm field properties and generate independent
+  appearances for each radio widget.
 - Expand isolated PostgreSQL, authorization, document-output and supply-chain checks.
 
 ## 1.7.0 — Stabilization
