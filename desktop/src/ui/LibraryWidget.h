@@ -22,6 +22,21 @@ public:
     void refresh();
     void retranslate();
 
+    bool addReferenceFile(const QString &path, QString *error = nullptr);
+    bool importCopyFile(const QString &path, QString *error = nullptr);
+    bool removeItem(qint64 id, bool deleteManagedCopy,
+                    QString *error = nullptr);
+    bool setItemTags(qint64 id, const QStringList &tags);
+    bool setItemCollection(qint64 id, const QString &collection);
+    bool setItemFavorite(qint64 id, bool favorite);
+    void setSearchText(const QString &text);
+    void setFilterMode(const QString &mode);
+    int visibleRowCount() const;
+    qint64 idAtRow(int row) const;
+    QString pathAtRow(int row) const;
+    bool isRowMissing(int row) const;
+    bool openItemAt(int row);
+
 signals:
     void openPathRequested(const QString &path);
 

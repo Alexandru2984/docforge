@@ -15,9 +15,9 @@
   linearize.
 - Staged validation and non-overwriting publication.
 
-## Milestone C — professional workspace (0.3.0) — current
+## Milestone C — professional workspace and acceptance coverage (0.3.x) — current
 
-Implemented:
+Implemented (including the automated acceptance expansion):
 
 - Token-based light/dark themes, original SVG icon set, compact command bar,
   document toolbar, properties inspector and layers panel.
@@ -40,6 +40,9 @@ Implemented:
   append-only and preservation-safe.
 - New flowing-document editor with rich text, images, tables, page size,
   orientation, margins, automatic pagination and PDF export.
+- Application-scoped acceptance coverage for the complete editor, native text,
+  geometry, organizer, library/draft, annotation and flowing-document workflows
+  (20 suites, 157 cases, mandatory helper gating).
 
 Remaining:
 

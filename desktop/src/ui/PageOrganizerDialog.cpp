@@ -59,6 +59,10 @@ QJsonObject pageJson(const OrganizerPage &page)
                   QJsonArray{page.crop[0], page.crop[1], page.crop[2], page.crop[3]});
     object.insert(QStringLiteral("blankWidth"), page.blankSize.width());
     object.insert(QStringLiteral("blankHeight"), page.blankSize.height());
+    if (page.blank) {
+        object.insert(QStringLiteral("size"),
+                      QJsonArray{page.blankSize.width(), page.blankSize.height()});
+    }
     return object;
 }
 
@@ -151,6 +155,7 @@ void PageOrganizerDialog::buildUi()
     header->addWidget(title);
     header->addStretch();
     m_summary = new QLabel(this);
+    m_summary->setObjectName(QStringLiteral("OrganizerSummary"));
     m_summary->setProperty("role", "muted");
     header->addWidget(m_summary);
     root->addLayout(header);
@@ -185,6 +190,10 @@ void PageOrganizerDialog::buildUi()
                [this] { rotateSelected(-90); });
     makeButton(QStringLiteral("rotate-right"), QString(), tr("Rotate right"),
                [this] { rotateSelected(90); });
+    makeButton(QStringLiteral("chevron-left"), QString(), tr("Move pages left/up"),
+               [this] { moveSelectedPages(-1); });
+    makeButton(QStringLiteral("chevron-right"), QString(), tr("Move pages right/down"),
+               [this] { moveSelectedPages(1); });
     makeButton(QStringLiteral("duplicate"), QString(), tr("Duplicate pages"),
                [this] { duplicateSelected(); });
     makeButton(QStringLiteral("trash"), QString(), tr("Remove pages"),
@@ -204,6 +213,7 @@ void PageOrganizerDialog::buildUi()
     root->addLayout(toolbar);
 
     m_list = new QListWidget(this);
+    m_list->setObjectName(QStringLiteral("OrganizerPageList"));
     m_list->setViewMode(QListView::IconMode);
     m_list->setResizeMode(QListView::Adjust);
     m_list->setMovement(QListView::Snap);
@@ -224,7 +234,9 @@ void PageOrganizerDialog::buildUi()
     footer->addWidget(hint);
     footer->addStretch();
     m_previewButton = new QPushButton(tr("Preview"), this);
+    m_previewButton->setObjectName(QStringLiteral("OrganizerPreview"));
     m_exportButton = new QPushButton(tr("Export PDF…"), this);
+    m_exportButton->setObjectName(QStringLiteral("OrganizerExport"));
     m_exportButton->setProperty("accent", true);
     auto *closeButton = new QPushButton(tr("Close"), this);
     footer->addWidget(m_previewButton);
@@ -258,6 +270,8 @@ void PageOrganizerDialog::buildUi()
     shortcut(QKeySequence::Redo, [this] { redo(); });
     shortcut(QKeySequence(QStringLiteral("Alt+Left")), [this] { rotateSelected(-90); });
     shortcut(QKeySequence(QStringLiteral("Alt+Right")), [this] { rotateSelected(90); });
+    shortcut(QKeySequence(QStringLiteral("Alt+Up")), [this] { moveSelectedPages(-1); });
+    shortcut(QKeySequence(QStringLiteral("Alt+Down")), [this] { moveSelectedPages(1); });
 
     if (m_jobs) {
         connect(m_jobs, &JobManager::jobFinished, this, [this](quint64 id) {
@@ -361,31 +375,50 @@ void PageOrganizerDialog::saveDraft()
         &accepted);
     if (!accepted || name.trimmed().isEmpty())
         return;
+    const QString path = QDir(AppPaths::draftsDir())
+                             .filePath(QStringLiteral("organizer-%1.json")
+                                           .arg(QUuid::createUuid()
+                                                    .toString(QUuid::WithoutBraces)));
+    QString error;
+    if (!saveDraftToFile(name.trimmed(), path, &error)) {
+        QMessageBox::warning(this, tr("Cannot save draft"), error);
+        return;
+    }
+    m_summary->setText(tr("Organizer draft saved locally."));
+}
+
+bool PageOrganizerDialog::saveDraftToFile(const QString &name,
+                                          const QString &path, QString *error)
+{
+    if (!m_database) {
+        if (error)
+            *error = tr("Local history is unavailable.");
+        return false;
+    }
+    const QString directory = QFileInfo(path).absolutePath();
+    if (!QDir().mkpath(directory)) {
+        if (error)
+            *error = tr("The drafts folder is unavailable.");
+        return false;
+    }
     QJsonObject plan;
     QStringList sources;
     buildPlan(&plan, &sources);
-    const QString directory = AppPaths::draftsDir();
-    if (!QDir().mkpath(directory)) {
-        QMessageBox::warning(this, tr("Cannot save draft"),
-                             tr("The drafts folder is unavailable."));
-        return;
-    }
-    const QString path = QDir(directory).filePath(
-        QStringLiteral("organizer-%1.json")
-            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {
-        QMessageBox::warning(this, tr("Cannot save draft"), file.errorString());
-        return;
+        if (error)
+            *error = file.errorString();
+        return false;
     }
     file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
     if (!file.commit()) {
-        QMessageBox::warning(this, tr("Cannot save draft"), file.errorString());
-        return;
+        if (error)
+            *error = file.errorString();
+        return false;
     }
     m_database->saveDraft(QStringLiteral("organizer"), QStringLiteral(""),
-                          name.trimmed(), path, 0, 0);
-    m_summary->setText(tr("Organizer draft saved locally."));
+                          name, path, 0, 0);
+    return true;
 }
 
 void PageOrganizerDialog::addSources()
@@ -396,16 +429,38 @@ void PageOrganizerDialog::addSources()
     if (files.isEmpty())
         return;
     Settings::setLastDirectory(QFileInfo(files.front()).absolutePath());
+    addSourceFiles(files);
+}
+
+void PageOrganizerDialog::addSourceFiles(const QStringList &paths)
+{
+    if (paths.isEmpty())
+        return;
     pushUndo();
     bool added = false;
-    for (const QString &file : files) {
+    for (const QString &file : paths) {
         const int before = m_pages.size();
         if (loadSource(file) && m_pages.size() > before)
             added = true;
     }
-    if (!added)
+    if (!added && !m_undo.isEmpty())
         m_undo.removeLast();
     rebuild();
+}
+
+void PageOrganizerDialog::selectPageRows(const QList<int> &rows)
+{
+    m_list->clearSelection();
+    for (int row : rows) {
+        if (row >= 0 && row < m_list->count())
+            m_list->item(row)->setSelected(true);
+    }
+    m_list->setCurrentRow(rows.isEmpty() ? -1 : rows.last());
+}
+
+int PageOrganizerDialog::pageRowCount() const
+{
+    return m_list ? m_list->count() : 0;
 }
 
 void PageOrganizerDialog::rebuild()
@@ -521,6 +576,11 @@ void PageOrganizerDialog::updateSummary()
 
 void PageOrganizerDialog::rotateSelected(int degrees)
 {
+    rotateSelectedPages(degrees);
+}
+
+void PageOrganizerDialog::rotateSelectedPages(int degrees)
+{
     const QList<int> rows = selectedRows();
     if (rows.isEmpty())
         return;
@@ -538,6 +598,11 @@ void PageOrganizerDialog::rotateSelected(int degrees)
 
 void PageOrganizerDialog::removeSelected()
 {
+    removeSelectedPages();
+}
+
+void PageOrganizerDialog::removeSelectedPages()
+{
     const QList<int> rows = selectedRows();
     if (rows.isEmpty())
         return;
@@ -551,6 +616,11 @@ void PageOrganizerDialog::removeSelected()
 
 void PageOrganizerDialog::duplicateSelected()
 {
+    duplicateSelectedPages();
+}
+
+void PageOrganizerDialog::duplicateSelectedPages()
+{
     const QList<int> rows = selectedRows();
     if (rows.isEmpty())
         return;
@@ -563,6 +633,40 @@ void PageOrganizerDialog::duplicateSelected()
         m_pages.insert(insertAt++, copy);
     }
     rebuild();
+}
+
+void PageOrganizerDialog::moveSelectedPages(int offset)
+{
+    const QList<int> rows = selectedRows();
+    if (rows.isEmpty() || offset == 0)
+        return;
+    if ((offset < 0 && rows.first() <= 0) ||
+        (offset > 0 && rows.last() >= m_pages.size() - 1))
+        return;
+    pushUndo();
+    QList<OrganizerPage> moved;
+    for (int row : rows)
+        moved.append(m_pages.at(row));
+    if (offset < 0) {
+        for (int index = rows.size() - 1; index >= 0; --index)
+            m_pages.removeAt(rows.at(index));
+        int insertAt = rows.first() + offset;
+        insertAt = std::clamp(insertAt, 0, int(m_pages.size()));
+        for (const OrganizerPage &page : moved)
+            m_pages.insert(insertAt++, page);
+    } else {
+        for (int index = rows.size() - 1; index >= 0; --index)
+            m_pages.removeAt(rows.at(index));
+        int insertAt = rows.first() + offset;
+        insertAt = std::clamp(insertAt, 0, int(m_pages.size()));
+        for (const OrganizerPage &page : moved)
+            m_pages.insert(insertAt++, page);
+    }
+    rebuild();
+    QList<int> newRows;
+    for (int index = 0; index < moved.size(); ++index)
+        newRows.append(rows.first() + offset + index);
+    selectPageRows(newRows);
 }
 
 void PageOrganizerDialog::insertBlank()
@@ -590,16 +694,22 @@ void PageOrganizerDialog::insertBlank()
     layout->addWidget(buttons);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    insertBlankPage(QSizeF(width->value(), height->value()));
+}
+
+void PageOrganizerDialog::insertBlankPage(const QSizeF &size)
+{
     pushUndo();
     OrganizerPage page;
     page.blank = true;
-    page.blankSize = QSizeF(width->value(), height->value());
+    page.blankSize = size;
     const QList<int> rows = selectedRows();
     int insertAt = rows.isEmpty() ? m_pages.size() : rows.last() + 1;
     m_pages.insert(insertAt, page);
     rebuild();
     if (insertAt < m_list->count())
         m_list->item(insertAt)->setSelected(true);
+    updateButtons();
 }
 
 void PageOrganizerDialog::cropSelected()
@@ -634,10 +744,22 @@ void PageOrganizerDialog::cropSelected()
     layout->addWidget(buttons);
     if (dialog.exec() != QDialog::Accepted)
         return;
+    cropSelectedPages(spins[0]->value(), spins[1]->value(), spins[2]->value(),
+                      spins[3]->value());
+}
+
+void PageOrganizerDialog::cropSelectedPages(qreal left, qreal top, qreal right,
+                                            qreal bottom)
+{
+    const QList<int> rows = selectedRows();
+    if (rows.isEmpty())
+        return;
     pushUndo();
     for (int row : rows) {
-        for (int index = 0; index < 4; ++index)
-            m_pages[row].crop[index] = spins[index]->value();
+        m_pages[row].crop[0] = left;
+        m_pages[row].crop[1] = top;
+        m_pages[row].crop[2] = right;
+        m_pages[row].crop[3] = bottom;
     }
     updateSummary();
 }
@@ -656,21 +778,9 @@ void PageOrganizerDialog::buildPlan(QJsonObject *plan, QStringList *sources) con
     QJsonArray pages;
     QSet<QString> unique;
     for (const OrganizerPage &page : m_pages) {
-        QJsonObject entry;
-        if (page.blank) {
-            entry.insert(QStringLiteral("blank"), true);
-            entry.insert(QStringLiteral("size"),
-                         QJsonArray{page.blankSize.width(), page.blankSize.height()});
-        } else {
-            entry.insert(QStringLiteral("source"), page.source);
-            entry.insert(QStringLiteral("page"), page.page);
-            entry.insert(QStringLiteral("rotate"), page.rotation);
-            entry.insert(QStringLiteral("crop"),
-                         QJsonArray{page.crop[0], page.crop[1], page.crop[2],
-                                    page.crop[3]});
+        pages.append(pageJson(page));
+        if (!page.blank)
             unique.insert(page.source);
-        }
-        pages.append(entry);
     }
     plan->insert(QStringLiteral("pages"), pages);
     if (sources)
@@ -703,12 +813,38 @@ void PageOrganizerDialog::exportPdf()
             tr("DocForge does not overwrite documents. Choose a new name."));
         return;
     }
-    const QFileInfo info(target);
-    submitJob(info.absolutePath(), info.fileName(), false);
+    const QString error = [this, target] {
+        QString message;
+        exportTo(target, &message);
+        return message;
+    }();
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("Export failed"), error);
 }
 
-void PageOrganizerDialog::submitJob(const QString &outputDir,
-                                    const QString &outputName, bool preview)
+quint64 PageOrganizerDialog::exportTo(const QString &target, QString *error)
+{
+    if (m_pages.isEmpty() || !m_jobs) {
+        if (error)
+            *error = tr("There is nothing to export.");
+        return 0;
+    }
+    if (target.isEmpty()) {
+        if (error)
+            *error = tr("Choose an output file.");
+        return 0;
+    }
+    if (QFileInfo::exists(target)) {
+        if (error)
+            *error = tr("DocForge does not overwrite documents. Choose a new name.");
+        return 0;
+    }
+    const QFileInfo info(target);
+    return submitJob(info.absolutePath(), info.fileName(), false);
+}
+
+quint64 PageOrganizerDialog::submitJob(const QString &outputDir,
+                                       const QString &outputName, bool preview)
 {
     QJsonObject plan;
     QStringList sources;
@@ -716,7 +852,7 @@ void PageOrganizerDialog::submitJob(const QString &outputDir,
     if (sources.isEmpty() && m_pages.isEmpty()) {
         QMessageBox::information(this, tr("Nothing to export"),
                                  tr("Add pages first."));
-        return;
+        return 0;
     }
     Operation operation;
     operation.kind = OperationKind::OrganizePlan;
@@ -730,7 +866,7 @@ void PageOrganizerDialog::submitJob(const QString &outputDir,
     if (id == 0) {
         QMessageBox::warning(this, tr("Job queue is full"),
                              tr("Wait for the current jobs to finish."));
-        return;
+        return 0;
     }
     if (preview) {
         m_previewJob = id;
@@ -749,9 +885,9 @@ void PageOrganizerDialog::submitJob(const QString &outputDir,
                     } else if (info.state == JobState::Failed) {
                         QMessageBox::warning(this, tr("Export failed"), info.message);
                     }
-                },
-                Qt::UniqueConnection);
+                });
     }
+    return id;
 }
 
 void PageOrganizerDialog::showPreview(const QString &path)

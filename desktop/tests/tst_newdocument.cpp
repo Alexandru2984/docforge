@@ -1,6 +1,9 @@
 #include <QtTest>
 
+#include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QFileInfo>
+#include <QImage>
 #include <QProcess>
 #include <QPdfDocument>
 #include <QStandardPaths>
@@ -18,6 +21,7 @@ private slots:
     void exportsFlowingDocument();
     void paginatesLongDocument();
     void rejectsEmptyDocument();
+    void exportsImagesTablesAndPageSetup();
 };
 
 namespace {
@@ -82,6 +86,58 @@ void TestNewDocument::paginatesLongDocument()
     QTRY_COMPARE_WITH_TIMEOUT(document.status(), QPdfDocument::Status::Ready,
                               10000);
     QVERIFY2(document.pageCount() >= 2, "Expected automatic pagination");
+}
+
+void TestNewDocument::exportsImagesTablesAndPageSetup()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    NewDocumentDialog dialog;
+    auto *pageSize =
+        dialog.findChild<QComboBox *>(QStringLiteral("NewDocumentPageSize"));
+    auto *orientation =
+        dialog.findChild<QComboBox *>(QStringLiteral("NewDocumentOrientation"));
+    auto *margin =
+        dialog.findChild<QDoubleSpinBox *>(QStringLiteral("NewDocumentMargin"));
+    QVERIFY(pageSize && orientation && margin);
+    pageSize->setCurrentIndex(pageSize->findText(QStringLiteral("A5")));
+    orientation->setCurrentIndex(1);
+    margin->setValue(10);
+    dialog.setHtml(QStringLiteral(
+        "<p style='font-size:12pt'>Document cu imagine și tabel.</p>"));
+
+    QImage image(140, 70, QImage::Format_RGB32);
+    image.fill(QColor(230, 20, 20));
+    const QString imagePath = directory.filePath(QStringLiteral("image.png"));
+    QVERIFY(image.save(imagePath));
+    QString error;
+    QVERIFY2(dialog.insertImageFile(imagePath, &error), qPrintable(error));
+    dialog.insertTableRows(2, 2);
+
+    const QString path = directory.filePath(QStringLiteral("rich.pdf"));
+    QVERIFY2(dialog.exportToPdf(path, &error), qPrintable(error));
+    QPdfDocument document;
+    document.load(path);
+    QTRY_COMPARE_WITH_TIMEOUT(document.status(), QPdfDocument::Status::Ready,
+                              10000);
+    QVERIFY(document.pageCount() >= 1);
+    QCOMPARE(document.pagePointSize(0), QSizeF(595, 420));
+    const QString text = document.getAllText(0).text();
+    QVERIFY(text.contains(QStringLiteral("imagine")));
+    QVERIFY(text.contains(QStringLiteral("tabel")));
+    const QSizeF size = document.pagePointSize(0);
+    const QImage rendered = document.render(
+        0, QSize(qRound(size.width()), qRound(size.height())));
+    QVERIFY(!rendered.isNull());
+    int red = 0;
+    for (int y = 0; y < rendered.height(); y += 2) {
+        for (int x = 0; x < rendered.width(); x += 2) {
+            const QColor color = rendered.pixelColor(x, y);
+            if (color.red() > 150 && color.green() < 100 && color.blue() < 100)
+                ++red;
+        }
+    }
+    QVERIFY2(red > 20, "The inserted image is missing from the exported PDF");
 }
 
 void TestNewDocument::rejectsEmptyDocument()

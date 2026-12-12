@@ -149,8 +149,11 @@ void TestEditorExport::initTestCase()
                          QStringLiteral("/.venv/bin/python");
     if (QFileInfo::exists(venv))
         qputenv("DOCFORGE_HELPER_PYTHON", venv.toUtf8());
-    if (!HelperRuntime::instance().available())
+    if (!HelperRuntime::instance().available()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
+            QFAIL("The pikepdf/reportlab helper runtime is required");
         QSKIP("pikepdf/reportlab helper runtime is not available");
+    }
 
     m_capabilities = std::make_unique<Capabilities>(Capabilities::detect());
     m_processor = std::make_unique<Processor>(*m_capabilities);

@@ -15,7 +15,8 @@ def pdf_string(value):
     return "(" + value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") + ")"
 
 
-def build_pdf(path, pages, title="DocForge desktop fixture"):
+def build_pdf(path, pages, title="DocForge desktop fixture",
+              font_base="Helvetica", form=False):
     """pages: list of dicts with width,height,text and optional keys:
     media_x, media_y, crop (x0,y0,x1,y1), rotate, font_size.
     """
@@ -27,8 +28,8 @@ def build_pdf(path, pages, title="DocForge desktop fixture"):
 
     catalog = add("<< /Type /Catalog /Pages 2 0 R >>")
     pages_obj = add("<< /Type /Pages /Kids [] /Count 0 >>")
-    font = add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica "
-               "/Encoding /WinAnsiEncoding >>")
+    font = add("<< /Type /Font /Subtype /Type1 /BaseFont /%s "
+               "/Encoding /WinAnsiEncoding >>" % font_base)
     info = add("<< /Title %s /Producer (DocForge Desktop Fixtures) "
                "/Creator (DocForge Desktop Fixtures) >>" % pdf_string(title))
 
@@ -64,9 +65,21 @@ def build_pdf(path, pages, title="DocForge desktop fixture"):
                font, content))
         kids.append(page)
 
+    widget = None
+    if form and kids:
+        widget = add("<< /Type /Annot /Subtype /Widget /FT /Tx /T (Name) "
+                     "/Rect [100 700 300 730] /P %d 0 R /F 4 "
+                     "/DA (/Helv 12 Tf 0 g) /V (Existing value) >>" % kids[0])
+        page_body = objects[kids[0] - 1]
+        objects[kids[0] - 1] = page_body[:-2] + "/Annots [%d 0 R] >>" % widget
     objects[pages_obj - 1] = ("<< /Type /Pages /Kids [%s] /Count %d >>"
                               % (" ".join("%d 0 R" % k for k in kids), len(kids)))
-    objects[catalog - 1] = "<< /Type /Catalog /Pages 2 0 R >>"
+    if widget:
+        objects[catalog - 1] = (
+            "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [%d 0 R] >> >>"
+            % widget)
+    else:
+        objects[catalog - 1] = "<< /Type /Catalog /Pages 2 0 R >>"
 
     data = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = [0]
@@ -115,6 +128,14 @@ def main(outdir):
          "width": 595, "height": 842, "media_x_origin": True,
          "text_x": 80, "text_y": 700},
     ], title="Crop and origin fixture")
+
+    build_pdf(os.path.join(outdir, "simple-unsupported.pdf"), [
+        {"text": "Unsupported font heading", "width": 595, "height": 842},
+    ], title="Unsupported font fixture", font_base="Times-Roman")
+
+    build_pdf(os.path.join(outdir, "form.pdf"), [
+        {"text": "Form fixture page", "width": 595, "height": 842},
+    ], title="Form and widget fixture", form=True)
 
     build_pdf(os.path.join(outdir, "two-source-a.pdf"), [
         {"text": "Source A page 1", "width": 595, "height": 842},

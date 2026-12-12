@@ -591,6 +591,23 @@ void MainWindow::createActions()
         {m_nativeTextAction, "NativeTextAction"},
         {m_insertImageAction, "InsertImageAction"},
         {m_organizerAction, "OrganizerAction"},
+        {m_groupAction, "GroupAction"},
+        {m_ungroupAction, "UngroupAction"},
+        {m_alignLeftAction, "AlignLeftAction"},
+        {m_alignCenterAction, "AlignCenterAction"},
+        {m_alignRightAction, "AlignRightAction"},
+        {m_alignTopAction, "AlignTopAction"},
+        {m_alignMiddleAction, "AlignMiddleAction"},
+        {m_alignBottomAction, "AlignBottomAction"},
+        {m_distributeHAction, "DistributeHAction"},
+        {m_distributeVAction, "DistributeVAction"},
+        {m_frontAction, "FrontAction"},
+        {m_backAction, "BackAction"},
+        {m_lockAction, "LockObjectAction"},
+        {m_visibleAction, "VisibleObjectAction"},
+        {m_undoAction, "UndoAction"},
+        {m_redoAction, "RedoAction"},
+        {m_exportEditedAction, "ExportEditedAction"},
         {m_newDocumentAction, "NewDocumentAction"},
         {m_annotateAction, "AnnotateAction"},
         {m_reconstructAction, "ReconstructAction"},
@@ -1076,7 +1093,7 @@ void MainWindow::openPaths(const QStringList &paths)
     }
 }
 
-PdfTab *MainWindow::openPdf(const QString &path)
+PdfTab *MainWindow::openPdf(const QString &path, bool offerDraft)
 {
     const QString absolute = QFileInfo(path).absoluteFilePath();
     for (int index = 0; index < m_tabs->count(); ++index) {
@@ -1216,16 +1233,16 @@ PdfTab *MainWindow::openPdf(const QString &path)
     if (Database *database = m_application.database())
         database->addRecentFile(tab->filePath(), tab->pageCount());
 
-    if (Database *database = m_application.database()) {
+    if (offerDraft) {
+        Database *database = m_application.database();
         const DraftRecord draft =
-            database->draftForSource(QStringLiteral("editor"), tab->filePath());
+            database ? database->draftForSource(QStringLiteral("editor"),
+                                                tab->filePath())
+                     : DraftRecord();
         if (draft.id > 0 && QFileInfo::exists(draft.draftPath)) {
-            const QFileInfo source(tab->filePath());
             QString detail =
                 tr("A saved editor draft exists for this document.");
-            if (draft.sourceMtime > 0 &&
-                (draft.sourceMtime != source.lastModified().toMSecsSinceEpoch() ||
-                 draft.sourceSize != source.size())) {
+            if (!draftSourceMatches(draft)) {
                 detail += tr("\n\nThe source file changed since the draft was "
                              "saved. The recovered draft may not match it.");
             }
@@ -1882,20 +1899,30 @@ void MainWindow::toggleNativeText(bool active)
 
 void MainWindow::insertImageObject()
 {
-    PdfTab *tab = currentTab();
-    if (!tab || !tab->editorActive())
-        return;
     const QString path = QFileDialog::getOpenFileName(
         this, tr("Insert image"), Settings::lastDirectory(),
         tr("Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"));
     if (path.isEmpty())
         return;
     Settings::setLastDirectory(QFileInfo(path).absolutePath());
+    QString error;
+    if (insertImageObjectFrom(path, &error).isEmpty() && !error.isEmpty())
+        QMessageBox::warning(this, tr("Cannot insert image"), error);
+}
+
+QString MainWindow::insertImageObjectFrom(const QString &path, QString *error)
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive()) {
+        if (error)
+            *error = tr("The editor is not active.");
+        return {};
+    }
     const QImage image(path);
     if (image.isNull()) {
-        QMessageBox::warning(this, tr("Cannot insert image"),
-                             tr("The selected image could not be read."));
-        return;
+        if (error)
+            *error = tr("The selected image could not be read.");
+        return {};
     }
     const QSizeF pageSize = tab->editor()->pageSizes().value(
         tab->editor()->activePage(), QSizeF(595, 842));
@@ -1908,9 +1935,11 @@ void MainWindow::insertImageObject()
     }
     const QRectF rect((pageSize.width() - width) / 2,
                       (pageSize.height() - height) / 2, width, height);
-    tab->editor()->addImage(tab->editor()->activePage(), rect, path);
+    const QString id = tab->editor()->addImage(tab->editor()->activePage(), rect,
+                                               path);
     tab->editorOverlay()->refresh();
     updateEditorUi();
+    return id;
 }
 
 void MainWindow::openDraftsDialog()
@@ -1958,7 +1987,7 @@ void MainWindow::recoverDraft(qint64 id)
                "was kept and can be reopened after restoring the source."));
         return;
     }
-    PdfTab *tab = openPdf(record.sourcePath);
+    PdfTab *tab = openPdf(record.sourcePath, false);
     if (!tab)
         return;
     QString error;
@@ -2132,17 +2161,12 @@ void MainWindow::openPageOrganizer()
     dialog->activateWindow();
 }
 
+
 void MainWindow::exportEditedPdf()
 {
     PdfTab *tab = currentTab();
     if (!tab || !tab->editorActive() || !tab->hasDocument())
         return;
-    EditorDocument *document = tab->editor();
-    if (document->objects().isEmpty() && document->replacements().isEmpty()) {
-        QMessageBox::information(this, tr("Nothing to export"),
-                                 tr("Add an object or edit some text first."));
-        return;
-    }
     const QFileInfo sourceInfo(tab->filePath());
     const QString suggested = sourceInfo.dir().filePath(
         sourceInfo.completeBaseName() + QStringLiteral("-edited.pdf"));
@@ -2151,14 +2175,38 @@ void MainWindow::exportEditedPdf()
         tr("PDF documents (*.pdf)"));
     if (target.isEmpty())
         return;
-    if (QFileInfo::exists(target)) {
-        QMessageBox::warning(
-            this, tr("File already exists"),
-            tr("DocForge does not overwrite documents. Choose a new file name "
-               "or remove the existing file first."));
-        return;
+    QString error;
+    exportEditedPdfTo(target, &error);
+    if (!error.isEmpty())
+        QMessageBox::warning(this, tr("Export failed"), error);
+}
+
+quint64 MainWindow::exportEditedPdfTo(const QString &target, QString *error)
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive() || !tab->hasDocument()) {
+        if (error)
+            *error = tr("No document is open in the editor.");
+        return 0;
     }
-    QFileInfo targetInfo(target);
+    EditorDocument *document = tab->editor();
+    if (document->objects().isEmpty() && document->replacements().isEmpty()) {
+        if (error)
+            *error = tr("Add an object or edit some text first.");
+        return 0;
+    }
+    if (target.isEmpty()) {
+        if (error)
+            *error = tr("Choose an output file.");
+        return 0;
+    }
+    if (QFileInfo::exists(target)) {
+        if (error)
+            *error = tr("DocForge does not overwrite documents. Choose a new "
+                        "file name or remove the existing file first.");
+        return 0;
+    }
+    const QFileInfo targetInfo(target);
     Operation operation;
     operation.kind = OperationKind::EditorExport;
     HelperPlanOptions options;
@@ -2170,13 +2218,14 @@ void MainWindow::exportEditedPdf()
                                       targetInfo.absolutePath(),
                                       targetInfo.completeBaseName());
     if (id == 0) {
-        QMessageBox::warning(this, tr("Job queue is full"),
-                             tr("Wait for the current jobs to finish."));
-        return;
+        if (error)
+            *error = tr("Wait for the current jobs to finish.");
+        return 0;
     }
     statusBar()->showMessage(
         tr("Exporting the edited PDF in the background…"), 12000);
     updateJobStatus();
+    return id;
 }
 
 void MainWindow::applyIcons()
@@ -2225,6 +2274,10 @@ void MainWindow::applyIcons()
     set(m_draftsAction, QStringLiteral("draft"));
     set(m_newDocumentAction, QStringLiteral("new-doc"));
     set(m_annotateAction, QStringLiteral("annotation"));
+    if (m_undoAction)
+        m_undoAction->setObjectName(QStringLiteral("UndoAction"));
+    if (m_redoAction)
+        m_redoAction->setObjectName(QStringLiteral("RedoAction"));
     set(m_reconstructAction, QStringLiteral("new-doc"));
     set(m_resetWorkspaceAction, QStringLiteral("organizer"));
     set(m_findAction, QStringLiteral("search"));

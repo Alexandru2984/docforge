@@ -56,6 +56,8 @@ jobs:
         run: cmake --build --preset dev -j"$(nproc)"
 
       - name: Test
+        env:
+          DOCFORGE_REQUIRE_HELPERS: '1'
         run: ctest --test-dir build/dev --output-on-failure
 
       - name: Upload test logs

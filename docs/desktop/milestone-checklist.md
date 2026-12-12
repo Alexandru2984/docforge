@@ -42,11 +42,17 @@ verified.
       orientation, margins, automatic pagination and PDF export; explicit
       approximate PDF-to-flowing reconstruction with a fidelity warning.
 - [x] English and Romanian catalogs complete (741 messages, 0 unfinished).
-- [x] 14 CTest suites pass locally.
+- [x] 20 CTest suites / 157 test cases pass locally in the mandatory
+      helper-enabled configuration (0 failed, 0 skipped).
+- [x] Application-scoped acceptance coverage for editor, native text, geometry,
+      organizer, library/drafts, annotations and flowing documents; see
+      `coverage-matrix.md`.
 - [x] Helper runtime created in `desktop/.venv` with pikepdf 10.18.4 and
       reportlab 5.1.3; helper scripts embedded in resources.
 - [x] Window-only visual inspection in isolated profiles: dark editor and light
       home; no global input or full-screen capture.
+- [x] Mandatory helper gating (`DOCFORGE_REQUIRE_HELPERS`) prevents silent skips
+      in Desktop CI.
 
 ## Known limitations
 
@@ -73,12 +79,12 @@ verified.
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev`: 14/14 suites pass.
-- Desktop CI green: run 49036267794 on Qt 6.8.3, including the helper venv and
-  all 14 suites (100% passed).
+- Desktop CI for the acceptance expansion is recorded after the final push.
+  The preceding milestone was green at run 49036267794 on Qt 6.8.3.
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
-  test.
+  test; acceptance commits are listed in the implementation report.
 
 ## External blockers
 
@@ -87,7 +93,7 @@ verified.
 
 ## Next recommended action
 
-1. Run the updated Desktop CI and correct environment differences.
+1. Run the acceptance CI and correct environment differences.
 2. Complete direct existing-annotation editing and richer reconstruction.
 3. Add an explicit PDF-to-flowing-text reconstruction mode with fidelity
    warnings.

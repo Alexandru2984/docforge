@@ -22,6 +22,8 @@ public:
     bool exportToPdf(const QString &path, QString *error = nullptr);
     QString html() const;
     void setHtml(const QString &html);
+    bool insertImageFile(const QString &path, QString *error = nullptr);
+    void insertTableRows(int rows, int columns);
 
 signals:
     void documentExported(const QString &path);

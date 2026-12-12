@@ -57,7 +57,7 @@ def main():
                 raise pdf_common.HelperError("A page entry refers to a missing page")
             page = source.pages[index]
             original_rotation = pdf_common.page_rotation(page)
-            rotate = int(entry.get("rotate", 0) or 0)
+            rotate = int(entry.get("rotate", entry.get("rotation", 0)) or 0)
             if rotate % 90 != 0:
                 raise pdf_common.HelperError("Rotation must be a multiple of 90 degrees")
             final_rotation = (original_rotation + rotate) % 360

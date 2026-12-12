@@ -390,6 +390,19 @@ bool Database::clearJobHistory()
 }
 
 
+bool draftSourceMatches(const DraftRecord &draft)
+{
+    if (draft.sourcePath.isEmpty())
+        return true;
+    const QFileInfo info(draft.sourcePath);
+    if (!info.exists())
+        return false;
+    if (draft.sourceMtime <= 0 && draft.sourceSize <= 0)
+        return true;
+    return draft.sourceMtime == info.lastModified().toMSecsSinceEpoch() &&
+           draft.sourceSize == info.size();
+}
+
 QList<LibraryItem> Database::libraryItems(int limit) const
 {
     QList<LibraryItem> items;
@@ -550,7 +563,7 @@ qint64 Database::saveDraft(const QString &kind, const QString &sourcePath,
     existing.prepare(QStringLiteral(
         "SELECT id FROM drafts WHERE kind = ? AND source_path = ?"));
     existing.addBindValue(kind);
-    existing.addBindValue(sourcePath);
+    existing.addBindValue(sourcePath.isNull() ? QStringLiteral("") : sourcePath);
     if (existing.exec() && existing.next()) {
         const qint64 id = existing.value(0).toLongLong();
         QSqlQuery update(m_db);
@@ -620,7 +633,7 @@ DraftRecord Database::draftForSource(const QString &kind,
         " source_size, updated_at FROM drafts WHERE kind = ? AND source_path = ?"
         " ORDER BY updated_at DESC LIMIT 1"));
     query.addBindValue(kind);
-    query.addBindValue(sourcePath);
+    query.addBindValue(sourcePath.isNull() ? QStringLiteral("") : sourcePath);
     if (query.exec() && query.next()) {
         record.id = query.value(0).toLongLong();
         record.kind = query.value(1).toString();

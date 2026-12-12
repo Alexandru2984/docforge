@@ -77,15 +77,18 @@ void EditorInspector::buildUi()
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(10, 8, 8, 6);
     m_summary = new QLabel(tr("No selection"), header);
+    m_summary->setObjectName(QStringLiteral("InspectorSummary"));
     QFont summaryFont = m_summary->font();
     summaryFont.setBold(true);
     m_summary->setFont(summaryFont);
     headerLayout->addWidget(m_summary);
     headerLayout->addStretch();
     m_visible = new QToolButton(header);
+    m_visible->setObjectName(QStringLiteral("InspectorVisible"));
     setButtonIcon(m_visible, QStringLiteral("eye"));
     m_visible->setToolTip(tr("Show object"));
     m_lock = new QToolButton(header);
+    m_lock->setObjectName(QStringLiteral("InspectorLock"));
     setButtonIcon(m_lock, QStringLiteral("lock"));
     m_lock->setToolTip(tr("Lock object"));
     headerLayout->addWidget(m_visible);
@@ -111,6 +114,7 @@ void EditorInspector::buildUi()
 
     content->addWidget(sectionLabel(tr("Text"), m_content));
     m_text = new QPlainTextEdit(m_content);
+    m_text->setObjectName(QStringLiteral("InspectorText"));
     m_text->setPlaceholderText(tr("Object text"));
     m_text->setMinimumHeight(70);
     m_text->setMaximumHeight(120);
@@ -119,16 +123,20 @@ void EditorInspector::buildUi()
     auto *textRow = new QHBoxLayout;
     textRow->setSpacing(3);
     m_bold = new QToolButton(m_content);
+    m_bold->setObjectName(QStringLiteral("InspectorBold"));
     setButtonIcon(m_bold, QStringLiteral("text-add"));
     m_bold->setText(tr("B"));
     m_bold->setToolTip(tr("Bold"));
     m_italic = new QToolButton(m_content);
+    m_italic->setObjectName(QStringLiteral("InspectorItalic"));
     setButtonIcon(m_italic, QStringLiteral("edit-text"));
     m_italic->setToolTip(tr("Italic"));
     m_underline = new QToolButton(m_content);
+    m_underline->setObjectName(QStringLiteral("InspectorUnderline"));
     setButtonIcon(m_underline, QStringLiteral("align-left"));
     m_underline->setToolTip(tr("Underline"));
     m_strikeout = new QToolButton(m_content);
+    m_strikeout->setObjectName(QStringLiteral("InspectorStrikeout"));
     setButtonIcon(m_strikeout, QStringLiteral("align-right"));
     m_strikeout->setToolTip(tr("Strikeout"));
     textRow->addWidget(m_bold);
@@ -157,8 +165,10 @@ void EditorInspector::buildUi()
 
     auto *fontRow = new QHBoxLayout;
     m_font = new QFontComboBox(m_content);
+    m_font->setObjectName(QStringLiteral("InspectorFont"));
     m_font->setMinimumWidth(120);
     m_size = new QDoubleSpinBox(m_content);
+    m_size->setObjectName(QStringLiteral("InspectorSize"));
     m_size->setRange(4, 300);
     m_size->setDecimals(1);
     m_size->setSuffix(tr(" pt"));
@@ -171,10 +181,12 @@ void EditorInspector::buildUi()
     textColorRow->setContentsMargins(0, 0, 0, 0);
     textColorRow->setHorizontalSpacing(8);
     m_textColor = new QPushButton(m_content);
+    m_textColor->setObjectName(QStringLiteral("InspectorTextColor"));
     m_textColor->setFixedSize(34, 20);
     m_textColor->setToolTip(tr("Text color"));
     textColorRow->addRow(tr("Text color"), m_textColor);
     m_lineSpacing = new QDoubleSpinBox(m_content);
+    m_lineSpacing->setObjectName(QStringLiteral("InspectorLineSpacing"));
     m_lineSpacing->setRange(0.8, 4.0);
     m_lineSpacing->setSingleStep(0.1);
     m_lineSpacing->setFixedWidth(78);
@@ -182,16 +194,20 @@ void EditorInspector::buildUi()
     content->addLayout(textColorRow);
 
     m_wrap = new QCheckBox(tr("Wrap text inside the object"), m_content);
+    m_wrap->setObjectName(QStringLiteral("InspectorWrap"));
     content->addWidget(m_wrap);
     auto *heightRow = new QHBoxLayout;
     m_autoHeight = new QCheckBox(tr("Grow height with the text"), m_content);
+    m_autoHeight->setObjectName(QStringLiteral("InspectorAutoHeight"));
     m_fitText = new QPushButton(tr("Fit text"), m_content);
+    m_fitText->setObjectName(QStringLiteral("InspectorFitText"));
     m_fitText->setFlat(true);
     m_fitText->setToolTip(tr("Shrink the font until the text fits the box"));
     heightRow->addWidget(m_autoHeight, 1);
     heightRow->addWidget(m_fitText);
     content->addLayout(heightRow);
     m_overflow = new QLabel(m_content);
+    m_overflow->setObjectName(QStringLiteral("InspectorOverflow"));
     m_overflow->setWordWrap(true);
     m_overflow->setStyleSheet(QStringLiteral("color: #c06a00;"));
     m_overflow->hide();
@@ -212,6 +228,10 @@ void EditorInspector::buildUi()
     m_y = makeSpin(-100000, 100000);
     m_width = makeSpin(1, 100000);
     m_height = makeSpin(1, 100000);
+    m_x->setObjectName(QStringLiteral("InspectorX"));
+    m_y->setObjectName(QStringLiteral("InspectorY"));
+    m_width->setObjectName(QStringLiteral("InspectorWidth"));
+    m_height->setObjectName(QStringLiteral("InspectorHeight"));
     geometry->addWidget(new QLabel(tr("X"), m_content), 0, 0);
     geometry->addWidget(m_x, 0, 1);
     geometry->addWidget(new QLabel(tr("Y"), m_content), 0, 2);
@@ -223,11 +243,13 @@ void EditorInspector::buildUi()
     content->addLayout(geometry);
     auto *rotationRow = new QHBoxLayout;
     m_rotation = new QDoubleSpinBox(m_content);
+    m_rotation->setObjectName(QStringLiteral("InspectorRotation"));
     m_rotation->setRange(-360, 360);
     m_rotation->setDecimals(1);
     m_rotation->setSuffix(tr("°"));
     m_rotation->setFixedWidth(84);
     m_aspect = new QCheckBox(tr("Lock aspect ratio"), m_content);
+    m_aspect->setObjectName(QStringLiteral("InspectorAspect"));
     rotationRow->addWidget(new QLabel(tr("Rotation"), m_content));
     rotationRow->addWidget(m_rotation);
     rotationRow->addSpacing(10);
@@ -241,12 +263,15 @@ void EditorInspector::buildUi()
     appearance->setHorizontalSpacing(6);
     appearance->setVerticalSpacing(5);
     m_fillColor = new QPushButton(m_content);
+    m_fillColor->setObjectName(QStringLiteral("InspectorFillColor"));
     m_fillColor->setFixedSize(34, 20);
     m_fillColor->setToolTip(tr("Fill color"));
     m_borderColor = new QPushButton(m_content);
+    m_borderColor->setObjectName(QStringLiteral("InspectorBorderColor"));
     m_borderColor->setFixedSize(34, 20);
     m_borderColor->setToolTip(tr("Border color"));
     m_borderWidth = new QDoubleSpinBox(m_content);
+    m_borderWidth->setObjectName(QStringLiteral("InspectorBorderWidth"));
     m_borderWidth->setRange(0, 50);
     m_borderWidth->setSingleStep(0.5);
     m_borderWidth->setDecimals(1);
@@ -262,6 +287,7 @@ void EditorInspector::buildUi()
 
     auto *opacityRow = new QHBoxLayout;
     m_opacity = new QSlider(Qt::Horizontal, m_content);
+    m_opacity->setObjectName(QStringLiteral("InspectorOpacity"));
     m_opacity->setRange(0, 100);
     m_opacityValue = new QLabel(QStringLiteral("100%"), m_content);
     m_opacityValue->setFixedWidth(42);

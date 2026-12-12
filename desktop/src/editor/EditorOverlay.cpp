@@ -368,7 +368,8 @@ void EditorOverlay::paintObjectText(QPainter &painter, int page,
 
 QList<QPointF> EditorOverlay::handlePoints(const EditorObject &object) const
 {
-    const QPolygonF polygon = objectPolygon(object);
+    const QPolygonF polygon =
+        mappedPolygon(activePage(), objectPolygon(object));
     const QRectF bounds = polygon.boundingRect();
     QList<QPointF> points;
     points << polygon.at(0) << polygon.at(1) << polygon.at(2) << polygon.at(3);

@@ -85,6 +85,7 @@ void NewDocumentDialog::buildUi()
     layout->addLayout(toolbar);
 
     m_editor = new QTextEdit(this);
+    m_editor->setObjectName(QStringLiteral("NewDocumentEditor"));
     m_editor->setAcceptRichText(true);
     m_editor->setPlaceholderText(
         tr("Write a document. Text flows across pages when exported."));
@@ -95,15 +96,18 @@ void NewDocumentDialog::buildUi()
 
     auto *setup = new QHBoxLayout;
     m_pageSize = new QComboBox(this);
+    m_pageSize->setObjectName(QStringLiteral("NewDocumentPageSize"));
     m_pageSize->addItem(QStringLiteral("A4"), QSizeF(595, 842));
     m_pageSize->addItem(QStringLiteral("A5"), QSizeF(420, 595));
     m_pageSize->addItem(QStringLiteral("US Letter"), QSizeF(612, 792));
     m_pageSize->addItem(QStringLiteral("US Legal"), QSizeF(612, 1008));
     m_pageSize->addItem(tr("Custom"), QSizeF());
     m_orientation = new QComboBox(this);
+    m_orientation->setObjectName(QStringLiteral("NewDocumentOrientation"));
     m_orientation->addItem(tr("Portrait"), 0);
     m_orientation->addItem(tr("Landscape"), 1);
     m_margin = new QDoubleSpinBox(this);
+    m_margin->setObjectName(QStringLiteral("NewDocumentMargin"));
     m_margin->setRange(5, 60);
     m_margin->setValue(20);
     m_margin->setSuffix(tr(" mm"));
@@ -240,11 +244,18 @@ void NewDocumentDialog::insertImage()
         tr("Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"));
     if (path.isEmpty())
         return;
+    QString error;
+    if (!insertImageFile(path, &error))
+        QMessageBox::warning(this, tr("Cannot insert image"), error);
+}
+
+bool NewDocumentDialog::insertImageFile(const QString &path, QString *error)
+{
     QImage image(path);
     if (image.isNull()) {
-        QMessageBox::warning(this, tr("Cannot insert image"),
-                             tr("The image could not be read."));
-        return;
+        if (error)
+            *error = tr("The image could not be read.");
+        return false;
     }
     if (image.width() > 640)
         image = image.scaledToWidth(640, Qt::SmoothTransformation);
@@ -256,9 +267,10 @@ void NewDocumentDialog::insertImage()
     format.setWidth(image.width());
     format.setHeight(image.height());
     cursor.insertImage(format);
+    return true;
 }
 
-void NewDocumentDialog::insertTable()
+void NewDocumentDialog::insertTableRows(int rows, int columns)
 {
     QTextCursor cursor = m_editor->textCursor();
     QTextTableFormat format;
@@ -266,7 +278,12 @@ void NewDocumentDialog::insertTable()
     format.setCellPadding(4);
     format.setCellSpacing(0);
     format.setBorderCollapse(true);
-    cursor.insertTable(3, 3, format);
+    cursor.insertTable(std::max(1, rows), std::max(1, columns), format);
+}
+
+void NewDocumentDialog::insertTable()
+{
+    insertTableRows(3, 3);
 }
 
 }  // namespace df

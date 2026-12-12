@@ -6,76 +6,86 @@
 ctest --test-dir build/dev --output-on-failure
 ```
 
-| Suite | Covers |
-| --- | --- |
-| `tst_pageselection` | Page ranges, `z`, duplicates, limits, rotation normalization |
-| `tst_pageplan` | Ordered plans, blanks, crop margins, rotation, serialization |
-| `tst_viewlayout` | Rotation-aware sizes, page stacking, centering, fit modes, zoom clamp |
-| `tst_storage` | Schema migration to v2, recent files, library items, drafts, job history |
-| `tst_capabilities` | Tool discovery, availability, version probing |
-| `tst_processrunner` | Process success, timeout, cancellation, output bound, environment |
-| `tst_processing` | Native qpdf operations with independent output validation |
-| `tst_pdfview` | Rendered page pixels, selection, navigation, zoom, rotation |
-| `tst_pdftab` | Document open, async search, thumbnails, metadata |
-| `tst_mainwindow` | Home/library tabs, document tabs, search, zoom, language, theme |
-| `tst_editor` | Object JSON, rotation hit testing, groups, z-order, align, undo, drafts |
-| `tst_editorexport` | Overlay export geometry, Unicode overlays, genuine text replacement, organizer, annotations |
-| `tst_editorui` | Overlay creation/move, undo via UI, in-place native text, editor mode, draft autosave, library rows, organizer draft load, icons |
-| `tst_newdocument` | Flowing rich-text export, Romanian text, pagination, empty document |
+Mandatory full-capability run:
 
-All fourteen suites pass locally and in Desktop CI (run 49034538180, Qt 6.8.3).
-Helper-backed suites skip cleanly when the project `.venv` is unavailable.
+```sh
+DOCFORGE_REQUIRE_HELPERS=1 ctest --test-dir build/dev --output-on-failure
+```
+
+20 CTest executables · **157 executed test cases** · **157 passed** · **0 failed**
+· **0 skipped** in the mandatory helper-enabled run.
+
+| Suite | Level | Covers |
+| --- | --- | --- |
+| `tst_pageselection` | model | Page ranges, `z`, duplicates, limits, rotation normalization |
+| `tst_pageplan` | model | Ordered plans, blanks, crop margins, rotation, serialization |
+| `tst_viewlayout` | model | Rotation-aware sizes, stacking, centering, fit modes, zoom clamp |
+| `tst_storage` | persistence | Schema v2, recent files, library items, drafts, job history |
+| `tst_capabilities` | model | Tool discovery and version probing |
+| `tst_processrunner` | process | Success, timeout, cancellation, output bound, environment |
+| `tst_processing` | integration | Native qpdf operations with independent validation |
+| `tst_pdfview` | widget | Rendered page image, selection, navigation, zoom, rotation |
+| `tst_pdftab` | widget | Open, async search, thumbnails, metadata |
+| `tst_mainwindow` | widget | Home/library tabs, document tabs, search, zoom, language, theme |
+| `tst_editor` | model | Object JSON, hit testing, groups, z-order, align, undo, drafts |
+| `tst_editorexport` | integration/output | Overlay geometry, Unicode, native replacement, organizer engine, annotations |
+| `tst_editorui` | widget | Overlay creation/move, undo, inline text, editor mode, draft autosave, library rows, organizer draft load |
+| `tst_editorworkflow` | end-to-end | Full editor: shapes/text/image, handles, grouping, alignment, layers, lock/visibility, formatting, overflow, undo, export via MainWindow, reopen, draft recovery |
+| `tst_nativeworkflow` | end-to-end | Detect, inline edit, undo/redo, autosave, recover in a new window, export, extract, unsupported Unicode/font |
+| `tst_geometryworkflow` | end-to-end | Zorder/resize invariance across zoom/viewport; UI placement exported on rotated, cropped and mixed pages |
+| `tst_organizerworkflow` | end-to-end | Multi-source add, select, rotate, duplicate, remove, crop, blank, move, undo/redo, draft save/load, export and independent page verification |
+| `tst_libraryworkflow` | end-to-end | Reference, managed import, tags, collection, favorite, search, filter, open via app, remove, missing, persistence, source-change detection |
+| `tst_annotationworkflow` | end-to-end/output | Annotation dialog submission; qpdf annotation and AcroForm preservation |
+| `tst_newdocument` | end-to-end/output | Romanian text, image, table, A5 landscape geometry, pagination, reopen |
+
+See `coverage-matrix.md` for the mapping from each manual checklist item to
+automated assertions.
 
 ## Independent output verification
 
-`tst_processing` and `tst_editorexport` do not trust the processor's success
-flag:
+Tests do not trust the processor's success flag:
 
-- qpdf C++ readers check page counts, page sizes and annotation dictionaries;
+- qpdf C++ readers check page counts, page sizes, page rotation, annotation
+  dictionaries and AcroForm fields;
 - `qpdf --check` validates structure;
-- `pdftotext` and `QPdfDocument::getAllText` independently confirm page order,
-  original text, replacement text and absence of the replaced text;
-- `QPdfDocument::render` rasterizes exported pages at 72 DPI to verify overlay
-  positions on simple, rotated and cropped pages;
-- source SHA-256 hashes are compared before/after each suite.
+- `pdftotext` and `QPdfDocument::getAllText` confirm page order, original text,
+  replacement text and absence of replaced text;
+- `QPdfDocument::render` rasterizes exported pages to verify overlay and image
+  positions on simple, rotated, cropped and tiny pages;
+- source SHA-256 hashes are compared before and after each suite.
 
-Examples of verified behavior:
+Verified examples: UI-created overlays remain at the same page coordinates
+after zooming/resizing and export to the expected pixels; native replacement
+removes the old text; organizer output keeps order/size/rotation/text; form
+widgets survive annotation creation; image pixels and A5 landscape dimensions
+appear in flowing-document exports.
 
-- a red overlay at oriented `(60,60,120,40)` lands at that location on export;
-- rotated pages keep the overlay in displayed coordinates;
-- cropped pages with a non-zero MediaBox keep the overlay inside the CropBox;
-- Romanian overlay text (`ăâîșț`) is present in the exported text layer;
-- native replacement makes the new text extractable and the old text absent,
-  while other pages and lines remain unchanged;
-- unsupported Unicode replacement in a WinAnsi Helvetica run fails explicitly;
-- organizer output preserves page order, page sizes, rotation and blank pages;
-- annotations are appended without removing an existing square annotation or
-  the page content.
+## Mandatory vs minimal runs
+
+`DOCFORGE_REQUIRE_HELPERS=1` turns missing helper dependencies into failures in
+mandatory editor, native-text, geometry, organizer and annotation suites.
+Desktop CI sets it and provisions `desktop/.venv` with pikepdf and reportlab. A
+developer run without that variable may skip helper suites, but is not counted
+as full-capability verification. Skipped scenarios are never treated as passed.
 
 ## Fixtures
 
 `desktop/tests/fixtures/generate.py` produces synthetic PDFs with mixed page
-sizes, CropBox offsets, non-zero MediaBox origins and 90/180/270 rotations. No
-confidential documents are used.
+sizes, CropBox offsets, non-zero MediaBox origins, 90/180/270 rotations, an
+unsupported-font text page and an AcroForm widget fixture. No confidential
+documents are used.
 
 ## Graphical verification
 
-The application was launched in an isolated profile with a synthetic document
-and its window was captured directly (no global input, no full-screen capture).
-Dark editor mode and light home mode were inspected for layout, icon contrast,
-Romanian text and panel clipping. UI interaction paths are covered by Qt Test;
-manual desktop automation is prohibited by `AGENTS.md`.
+Application-scoped offscreen Qt Test covers ordinary functional interaction.
+The application was also launched in an isolated profile for window-only visual
+inspection; no global input or full-screen capture is used. Manual desktop
+automation is prohibited by `AGENTS.md`.
 
-Manual checklist:
+Manual inspection is now limited to:
 
-1. Open a PDF; confirm thumbnails, outline and tabs.
-2. Enable Edit PDF; add text/shapes/images; move, resize and rotate.
-3. Use layers to lock/hide and reorder objects; undo/redo.
-4. Export an edited PDF and compare it with the preview.
-5. Enable Edit text and replace a supported run; export and verify extraction.
-6. Open the organizer, add multiple sources, reorder, crop, insert a blank page,
-   save a draft and export.
-7. Add a native annotation and inspect it in an external PDF reader.
-8. Import a library copy, add tags/collection and remove the reference without
-   deleting the original.
-9. Create a new flowing document, export and reopen it.
+- subjective visual design/theme quality;
+- annotation/overlay appearance in third-party readers;
+- Windows/macOS behavior not built here;
+- approximate reconstruction fidelity on arbitrary complex PDFs;
+- features explicitly listed as not implemented.

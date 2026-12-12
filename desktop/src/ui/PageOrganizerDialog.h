@@ -43,6 +43,22 @@ public:
                         const QString &defaultOutputDir, QWidget *parent = nullptr);
 
     bool loadPlanFile(const QString &path, QString *error = nullptr);
+    void addSourceFiles(const QStringList &paths);
+    void selectPageRows(const QList<int> &rows);
+    QList<int> selectedPageRows() const { return selectedRows(); }
+    int pageRowCount() const;
+    QList<OrganizerPage> pages() const { return m_pages; }
+    void rotateSelectedPages(int degrees);
+    void duplicateSelectedPages();
+    void removeSelectedPages();
+    void insertBlankPage(const QSizeF &size);
+    void cropSelectedPages(qreal left, qreal top, qreal right, qreal bottom);
+    void moveSelectedPages(int offset);
+    bool saveDraftToFile(const QString &name, const QString &path,
+                         QString *error = nullptr);
+    void undoOrganizer() { undo(); }
+    void redoOrganizer() { redo(); }
+    quint64 exportTo(const QString &target, QString *error = nullptr);
 
 signals:
     void openOutputRequested(const QString &path);
@@ -67,8 +83,8 @@ private:
     void cropSelected();
     void reversePages();
     void buildPlan(QJsonObject *plan, QStringList *sources) const;
-    void submitJob(const QString &outputDir, const QString &outputName,
-                   bool preview);
+    quint64 submitJob(const QString &outputDir, const QString &outputName,
+                      bool preview);
     void preview();
     void exportPdf();
     void showPreview(const QString &path);

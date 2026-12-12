@@ -145,8 +145,11 @@ void TestEditorUi::undoRedoFromOverlay()
 
 void TestEditorUi::editsNativeTextInPlace()
 {
-    if (!HelperRuntime::instance().available())
+    if (!HelperRuntime::instance().available()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
+            QFAIL("The helper runtime is required");
         QSKIP("The helper runtime is not available");
+    }
     PdfTab tab;
     tab.resize(1000, 900);
     QString error;

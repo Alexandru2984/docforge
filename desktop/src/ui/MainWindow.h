@@ -48,6 +48,10 @@ public:
     void openPaths(const QStringList &paths);
     void showWarning(const QString &text);
     void activateEditorForCurrentTab();
+    JobManager *jobManager() const { return m_jobs; }
+    quint64 exportEditedPdfTo(const QString &target, QString *error = nullptr);
+    QString insertImageObjectFrom(const QString &path, QString *error = nullptr);
+    void recoverDraft(qint64 id);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -68,7 +72,7 @@ private:
 
     void addHomeTab();
     PdfTab *currentTab() const;
-    PdfTab *openPdf(const QString &path);
+    PdfTab *openPdf(const QString &path, bool offerDraft = true);
     void closeTab(int index);
     void updateTabState();
     void updateOutlineForTab();
@@ -100,7 +104,6 @@ private:
     void reconstructFlowingDocument();
     void resetWorkspace();
     void openDraftsDialog();
-    void recoverDraft(qint64 id);
     void scheduleEditorDraft(PdfTab *tab);
     void saveEditorDraft(PdfTab *tab);
     void toggleNativeText(bool active);

@@ -77,15 +77,19 @@ void LibraryWidget::buildUi()
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(6);
     m_search = new QLineEdit(this);
+    m_search->setObjectName(QStringLiteral("LibrarySearch"));
     m_search->setClearButtonEnabled(true);
     m_search->setMaximumWidth(260);
     m_filter = new QComboBox(this);
+    m_filter->setObjectName(QStringLiteral("LibraryFilter"));
     m_filter->addItem(QString(), QStringLiteral("all"));
     m_filter->addItem(QString(), QStringLiteral("favorites"));
     m_filter->addItem(QString(), QStringLiteral("missing"));
     m_collection = new QComboBox(this);
+    m_collection->setObjectName(QStringLiteral("LibraryCollection"));
     m_collection->addItem(QString(), QString());
     m_sort = new QComboBox(this);
+    m_sort->setObjectName(QStringLiteral("LibrarySort"));
     m_sort->addItem(QString(), QStringLiteral("recent"));
     m_sort->addItem(QString(), QStringLiteral("title"));
     m_sort->addItem(QString(), QStringLiteral("size"));
@@ -115,6 +119,7 @@ void LibraryWidget::buildUi()
     layout->addLayout(toolbar);
 
     m_table = new QTableWidget(this);
+    m_table->setObjectName(QStringLiteral("LibraryTable"));
     m_table->setColumnCount(7);
     m_table->verticalHeader()->hide();
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -357,14 +362,9 @@ void LibraryWidget::addReference()
     if (path.isEmpty())
         return;
     Settings::setLastDirectory(QFileInfo(path).absolutePath());
-    const int pages = pageCountFor(path);
-    if (m_database->addLibraryItem(path, QString(), QFileInfo(path).fileName(),
-                                   pages) == 0) {
-        QMessageBox::warning(this, tr("Cannot add document"),
-                             m_database->lastError());
-        return;
-    }
-    reload();
+    QString error;
+    if (!addReferenceFile(path, &error))
+        QMessageBox::warning(this, tr("Cannot add document"), error);
 }
 
 void LibraryWidget::importCopy()
@@ -377,24 +377,9 @@ void LibraryWidget::importCopy()
     if (path.isEmpty())
         return;
     Settings::setLastDirectory(QFileInfo(path).absolutePath());
-    const QString destination = uniqueLibraryPath(QFileInfo(path).fileName());
-    if (destination.isEmpty()) {
-        QMessageBox::warning(this, tr("Cannot import document"),
-                             tr("No unique name is available in the library folder."));
-        return;
-    }
-    if (!QFile::copy(path, destination)) {
-        QMessageBox::warning(this, tr("Cannot import document"),
-                             tr("The document could not be copied into the library."));
-        return;
-    }
-    const int pages = pageCountFor(destination);
-    if (m_database->addLibraryItem(path, destination, QFileInfo(path).fileName(),
-                                   pages) == 0) {
-        QMessageBox::warning(this, tr("Cannot add document"),
-                             m_database->lastError());
-    }
-    reload();
+    QString error;
+    if (!importCopyFile(path, &error))
+        QMessageBox::warning(this, tr("Cannot import document"), error);
 }
 
 void LibraryWidget::openSelected()
@@ -409,6 +394,24 @@ void LibraryWidget::openSelected()
         return;
     }
     emit openPathRequested(path);
+}
+
+bool LibraryWidget::openItemAt(int row)
+{
+    if (!m_table || row < 0 || row >= m_table->rowCount())
+        return false;
+    m_table->setCurrentCell(row, 0);
+    const QString path = selectedEffectivePath();
+    if (path.isEmpty())
+        return false;
+    if (!QFileInfo::exists(path)) {
+        QMessageBox::warning(
+            this, tr("File is missing"),
+            tr("The document is no longer available at:\n%1").arg(path));
+        return false;
+    }
+    emit openPathRequested(path);
+    return true;
 }
 
 void LibraryWidget::openFolderSelected()
@@ -449,14 +452,9 @@ void LibraryWidget::removeSelected()
             return;
         deleteCopy = answer == QMessageBox::Yes;
     }
-    if (!m_database->removeLibraryItem(id)) {
-        QMessageBox::warning(this, tr("Cannot remove document"),
-                             m_database->lastError());
-        return;
-    }
-    if (deleteCopy && !item.managedPath.isEmpty())
-        QFile::remove(item.managedPath);
-    reload();
+    QString error;
+    if (!removeItem(id, deleteCopy, &error))
+        QMessageBox::warning(this, tr("Cannot remove document"), error);
 }
 
 void LibraryWidget::editTags()
@@ -520,6 +518,173 @@ void LibraryWidget::toggleFavorite()
         }
     }
     reload();
+}
+
+bool LibraryWidget::addReferenceFile(const QString &path, QString *error)
+{
+    if (!m_database || path.isEmpty()) {
+        if (error)
+            *error = tr("The library is unavailable.");
+        return false;
+    }
+    const QFileInfo info(path);
+    if (!info.isFile()) {
+        if (error)
+            *error = tr("The selected file does not exist.");
+        return false;
+    }
+    const int pages = pageCountFor(info.absoluteFilePath());
+    if (m_database->addLibraryItem(info.absoluteFilePath(), QString(),
+                                   info.fileName(), pages) == 0) {
+        if (error)
+            *error = m_database->lastError();
+        return false;
+    }
+    reload();
+    return true;
+}
+
+bool LibraryWidget::importCopyFile(const QString &path, QString *error)
+{
+    if (!m_database || path.isEmpty()) {
+        if (error)
+            *error = tr("The library is unavailable.");
+        return false;
+    }
+    const QFileInfo info(path);
+    if (!info.isFile()) {
+        if (error)
+            *error = tr("The selected file does not exist.");
+        return false;
+    }
+    const QString destination = uniqueLibraryPath(info.fileName());
+    if (destination.isEmpty()) {
+        if (error)
+            *error = tr("No unique name is available in the library folder.");
+        return false;
+    }
+    if (!QFile::copy(info.absoluteFilePath(), destination)) {
+        if (error)
+            *error = tr("The document could not be copied into the library.");
+        return false;
+    }
+    const int pages = pageCountFor(destination);
+    if (m_database->addLibraryItem(info.absoluteFilePath(), destination,
+                                   info.fileName(), pages) == 0) {
+        if (error)
+            *error = m_database->lastError();
+        QFile::remove(destination);
+        return false;
+    }
+    reload();
+    return true;
+}
+
+bool LibraryWidget::removeItem(qint64 id, bool deleteManagedCopy,
+                               QString *error)
+{
+    if (!m_database || id == 0) {
+        if (error)
+            *error = tr("The library is unavailable.");
+        return false;
+    }
+    LibraryItem item;
+    for (const LibraryItem &candidate : m_database->libraryItems()) {
+        if (candidate.id == id) {
+            item = candidate;
+            break;
+        }
+    }
+    if (item.id == 0) {
+        if (error)
+            *error = tr("The library item no longer exists.");
+        return false;
+    }
+    if (!m_database->removeLibraryItem(id)) {
+        if (error)
+            *error = m_database->lastError();
+        return false;
+    }
+    if (deleteManagedCopy && !item.managedPath.isEmpty() &&
+        QFileInfo(item.managedPath).absolutePath() ==
+            QFileInfo(AppPaths::libraryDir()).absoluteFilePath()) {
+        QFile::remove(item.managedPath);
+    }
+    reload();
+    return true;
+}
+
+bool LibraryWidget::setItemTags(qint64 id, const QStringList &tags)
+{
+    if (!m_database || id == 0)
+        return false;
+    const bool ok = m_database->setLibraryTags(id, tags);
+    reload();
+    return ok;
+}
+
+bool LibraryWidget::setItemCollection(qint64 id, const QString &collection)
+{
+    if (!m_database || id == 0)
+        return false;
+    if (!collection.trimmed().isEmpty() &&
+        !m_database->libraryCollections().contains(collection,
+                                                   Qt::CaseInsensitive))
+        m_database->addLibraryCollection(collection);
+    const bool ok = m_database->setLibraryCollection(id, collection);
+    reload();
+    return ok;
+}
+
+bool LibraryWidget::setItemFavorite(qint64 id, bool favorite)
+{
+    if (!m_database || id == 0)
+        return false;
+    const bool ok = m_database->setLibraryFavorite(id, favorite);
+    reload();
+    return ok;
+}
+
+void LibraryWidget::setSearchText(const QString &text)
+{
+    m_search->setText(text);
+}
+
+void LibraryWidget::setFilterMode(const QString &mode)
+{
+    const int index = m_filter->findData(mode);
+    if (index >= 0)
+        m_filter->setCurrentIndex(index);
+}
+
+int LibraryWidget::visibleRowCount() const
+{
+    return m_table ? m_table->rowCount() : 0;
+}
+
+qint64 LibraryWidget::idAtRow(int row) const
+{
+    if (!m_table || row < 0 || row >= m_table->rowCount())
+        return 0;
+    QTableWidgetItem *item = m_table->item(row, 0);
+    return item ? item->data(Qt::UserRole).toLongLong() : 0;
+}
+
+QString LibraryWidget::pathAtRow(int row) const
+{
+    if (!m_table || row < 0 || row >= m_table->rowCount())
+        return {};
+    QTableWidgetItem *item = m_table->item(row, 0);
+    return item ? item->data(Qt::UserRole + 1).toString() : QString();
+}
+
+bool LibraryWidget::isRowMissing(int row) const
+{
+    if (!m_table || row < 0 || row >= m_table->rowCount())
+        return false;
+    return m_table->item(row, 0) &&
+           m_table->item(row, 0)->foreground().color().red() > 150 &&
+           m_table->item(row, 0)->foreground().color().green() < 110;
 }
 
 void LibraryWidget::showContextMenu(const QPoint &position)

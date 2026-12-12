@@ -25,6 +25,9 @@ public:
                      int currentPage, const QString &outputDir,
                      QWidget *parent = nullptr);
 
+    QJsonObject plan() const { return buildPlan(); }
+    quint64 submitTo(const QString &target, QString *error = nullptr);
+
 signals:
     void openOutputRequested(const QString &path);
 

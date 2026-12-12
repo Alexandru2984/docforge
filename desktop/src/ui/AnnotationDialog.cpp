@@ -61,25 +61,31 @@ void AnnotationDialog::buildUi()
     auto *layout = new QVBoxLayout(this);
     auto *form = new QFormLayout;
     m_type = new QComboBox(this);
+    m_type->setObjectName(QStringLiteral("AnnotationType"));
     m_type->addItem(tr("Square"), QStringLiteral("square"));
     m_type->addItem(tr("Text note"), QStringLiteral("text"));
     m_type->addItem(tr("Highlight"), QStringLiteral("highlight"));
     m_type->addItem(tr("Underline"), QStringLiteral("underline"));
     m_type->addItem(tr("Line"), QStringLiteral("line"));
     m_page = new QSpinBox(this);
+    m_page->setObjectName(QStringLiteral("AnnotationPage"));
     m_x = new QDoubleSpinBox(this);
+    m_x->setObjectName(QStringLiteral("AnnotationX"));
     m_x->setRange(-10000, 10000);
     m_x->setValue(100);
     m_x->setSuffix(tr(" pt"));
     m_y = new QDoubleSpinBox(this);
+    m_y->setObjectName(QStringLiteral("AnnotationY"));
     m_y->setRange(-10000, 10000);
     m_y->setValue(100);
     m_y->setSuffix(tr(" pt"));
     m_width = new QDoubleSpinBox(this);
+    m_width->setObjectName(QStringLiteral("AnnotationWidth"));
     m_width->setRange(5, 10000);
     m_width->setValue(220);
     m_width->setSuffix(tr(" pt"));
     m_height = new QDoubleSpinBox(this);
+    m_height->setObjectName(QStringLiteral("AnnotationHeight"));
     m_height->setRange(5, 10000);
     m_height->setValue(80);
     m_height->setSuffix(tr(" pt"));
@@ -92,6 +98,7 @@ void AnnotationDialog::buildUi()
     layout->addLayout(form);
 
     m_contents = new QPlainTextEdit(this);
+    m_contents->setObjectName(QStringLiteral("AnnotationContents"));
     m_contents->setPlaceholderText(tr("Comment or highlighted text"));
     m_contents->setMaximumHeight(110);
     layout->addWidget(new QLabel(tr("Contents"), this));
@@ -176,13 +183,6 @@ void AnnotationDialog::submit()
 {
     if (!m_jobs)
         return;
-    if (!HelperRuntime::instance().available()) {
-        QMessageBox::warning(
-            this, tr("Annotation runtime is unavailable"),
-            tr("Create the project virtual environment with pikepdf and "
-               "reportlab to add native annotations."));
-        return;
-    }
     const QFileInfo sourceInfo(m_source);
     const QString suggested = QDir(m_outputDir).filePath(
         sourceInfo.completeBaseName() + QStringLiteral("-annotated.pdf"));
@@ -190,11 +190,30 @@ void AnnotationDialog::submit()
         this, tr("Save annotated PDF"), suggested, tr("PDF documents (*.pdf)"));
     if (target.isEmpty())
         return;
-    if (QFileInfo::exists(target)) {
-        QMessageBox::warning(
-            this, tr("File already exists"),
-            tr("DocForge does not overwrite documents. Choose a new name."));
-        return;
+    QString error;
+    if (submitTo(target, &error) == 0)
+        QMessageBox::warning(this, tr("Annotation failed"), error);
+}
+
+quint64 AnnotationDialog::submitTo(const QString &target, QString *error)
+{
+    if (!m_jobs) {
+        if (error)
+            *error = tr("The job manager is unavailable.");
+        return 0;
+    }
+    if (!HelperRuntime::instance().available()) {
+        if (error)
+            *error = tr("Create the project virtual environment with pikepdf and "
+                        "reportlab to add native annotations.");
+        return 0;
+    }
+    if (target.isEmpty() || QFileInfo::exists(target)) {
+        if (error)
+            *error = target.isEmpty()
+                         ? tr("Choose an output file.")
+                         : tr("DocForge does not overwrite documents. Choose a new name.");
+        return 0;
     }
     const QFileInfo info(target);
     Operation operation;
@@ -204,11 +223,14 @@ void AnnotationDialog::submit()
         QJsonDocument(buildPlan()).toJson(QJsonDocument::Compact));
     options.outputName = info.fileName();
     operation.options = options;
-    m_job = m_jobs->submit(operation, {m_source}, info.absolutePath(),
-                           info.completeBaseName());
-    if (m_job == 0)
-        QMessageBox::warning(this, tr("Job queue is full"),
-                             tr("Wait for the current jobs to finish."));
+    const quint64 id = m_jobs->submit(operation, {m_source}, info.absolutePath(),
+                                      info.completeBaseName());
+    if (id == 0 && error)
+        *error = tr("Wait for the current jobs to finish.");
+    if (id == 0)
+        return 0;
+    m_job = id;
+    return id;
 }
 
 }  // namespace df

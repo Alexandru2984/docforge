@@ -592,8 +592,16 @@
         <translation>Culoarea adnotării</translation>
     </message>
     <message>
+        <source>The job manager is unavailable.</source>
+        <translation>Managerul de sarcini nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Choose an output file.</source>
+        <translation>Alegeți un fișier de ieșire.</translation>
+    </message>
+    <message>
         <source>Annotation runtime is unavailable</source>
-        <translation>Mediul pentru adnotări nu este disponibil</translation>
+        <translation type="vanished">Mediul pentru adnotări nu este disponibil</translation>
     </message>
     <message>
         <source>Create the project virtual environment with pikepdf and reportlab to add native annotations.</source>
@@ -609,7 +617,7 @@
     </message>
     <message>
         <source>File already exists</source>
-        <translation>Fișierul există deja</translation>
+        <translation type="vanished">Fișierul există deja</translation>
     </message>
     <message>
         <source>DocForge does not overwrite documents. Choose a new name.</source>
@@ -617,7 +625,7 @@
     </message>
     <message>
         <source>Job queue is full</source>
-        <translation>Coada de sarcini este plină</translation>
+        <translation type="vanished">Coada de sarcini este plină</translation>
     </message>
     <message>
         <source>Wait for the current jobs to finish.</source>
@@ -1544,6 +1552,14 @@ Deschideți un PDF sau trageți-l în fereastră pentru a începe.</translation>
         <translation>Nu se poate importa documentul</translation>
     </message>
     <message>
+        <source>The library is unavailable.</source>
+        <translation>Biblioteca nu este disponibilă.</translation>
+    </message>
+    <message>
+        <source>The selected file does not exist.</source>
+        <translation>Fișierul selectat nu există.</translation>
+    </message>
+    <message>
         <source>No unique name is available in the library folder.</source>
         <translation>Nu este disponibil un nume unic în folderul bibliotecii.</translation>
     </message>
@@ -1582,6 +1598,10 @@ Fișierul sursă original nu este niciodată șters.</translation>
     <message>
         <source>Collection name:</source>
         <translation>Numele colecției:</translation>
+    </message>
+    <message>
+        <source>The library item no longer exists.</source>
+        <translation>Elementul din bibliotecă nu mai există.</translation>
     </message>
     <message>
         <source>Open</source>
@@ -1847,6 +1867,10 @@ Salvați o schiță locală înainte de închidere?</translation>
         <translation>Nu se poate insera imaginea</translation>
     </message>
     <message>
+        <source>The editor is not active.</source>
+        <translation>Editorul nu este activ.</translation>
+    </message>
+    <message>
         <source>The selected image could not be read.</source>
         <translation>Imaginea selectată nu a putut fi citită.</translation>
     </message>
@@ -1904,7 +1928,7 @@ Continuați?</translation>
     </message>
     <message>
         <source>Nothing to export</source>
-        <translation>Nimic de exportat</translation>
+        <translation type="vanished">Nimic de exportat</translation>
     </message>
     <message>
         <source>Add an object or edit some text first.</source>
@@ -1920,7 +1944,19 @@ Continuați?</translation>
     </message>
     <message>
         <source>File already exists</source>
-        <translation>Fișierul există deja</translation>
+        <translation type="vanished">Fișierul există deja</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Exportul a eșuat</translation>
+    </message>
+    <message>
+        <source>No document is open in the editor.</source>
+        <translation>Niciun document nu este deschis în editor.</translation>
+    </message>
+    <message>
+        <source>Choose an output file.</source>
+        <translation>Alegeți un fișier de ieșire.</translation>
     </message>
     <message>
         <source>DocForge does not overwrite documents. Choose a new file name or remove the existing file first.</source>
@@ -2681,6 +2717,14 @@ Continuați?</translation>
         <translation>Rotește la dreapta</translation>
     </message>
     <message>
+        <source>Move pages left/up</source>
+        <translation>Mută paginile la stânga/sus</translation>
+    </message>
+    <message>
+        <source>Move pages right/down</source>
+        <translation>Mută paginile la dreapta/jos</translation>
+    </message>
+    <message>
         <source>Duplicate pages</source>
         <translation>Duplică paginile</translation>
     </message>
@@ -2859,6 +2903,14 @@ Continuați?</translation>
     <message>
         <source>DocForge does not overwrite documents. Choose a new name.</source>
         <translation>DocForge nu suprascrie documentele. Alegeți un nume nou.</translation>
+    </message>
+    <message>
+        <source>There is nothing to export.</source>
+        <translation>Nu există nimic de exportat.</translation>
+    </message>
+    <message>
+        <source>Choose an output file.</source>
+        <translation>Alegeți un fișier de ieșire.</translation>
     </message>
     <message>
         <source>Nothing to export</source>

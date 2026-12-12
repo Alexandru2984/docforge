@@ -47,6 +47,10 @@ struct DraftRecord
     qint64 updatedAt{0};
 };
 
+// True when the recorded source metadata matches the current file. Drafts are
+// still recoverable when this is false; the UI must warn instead of discarding.
+bool draftSourceMatches(const DraftRecord &draft);
+
 struct JobRecord
 {
     qint64 id{0};

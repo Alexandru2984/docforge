@@ -153,6 +153,24 @@ complexity without a demonstrated need.
 The application supports English and Romanian. Keep `translations/` catalogs
 current and verify Romanian diacritics. Do not translate source identifiers.
 
+## Automated regression coverage
+
+- Every new functional feature must include meaningful automated regression
+  coverage wherever technically feasible: model tests, widget-level tests,
+  application-scoped integration workflows and independent output validation.
+- Manual user inspection is reserved for subjective visual quality,
+  platform-specific behavior that cannot be reproduced safely, and explicitly
+  documented limitations.
+- Acceptance tests must exercise real widgets, dialogs, actions and job
+  publication paths rather than only checking that controls exist.
+- Do not weaken assertions to make CI pass. Fix confirmed defects and add a
+  regression test for each fix.
+- Full-capability CI must provision optional runtimes needed by mandatory
+  acceptance tests. Unexpected skips in mandatory tests must be reported as
+  failures (`DOCFORGE_REQUIRE_HELPERS` is set there).
+- Do not count skipped scenarios as verified. Report executed, passed, failed
+  and skipped counts.
+
 ## Documentation and resumption
 
 Update `docs/desktop/milestone-checklist.md` after each coherent milestone and
