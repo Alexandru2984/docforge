@@ -6,7 +6,6 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <thread>
 #include <vector>
 
@@ -34,101 +33,70 @@ void handle_signal(int)
     g_stop.store(true);
 }
 
-struct RegisteredOutput
+std::string prepare_thumbnail(ProcessorContext &ctx, PreparedOutput &output,
+                              std::size_t index)
 {
-    std::string id;
-    std::string name;
-};
-
-std::string output_thumbnail(ProcessorContext &ctx, const Document &doc,
-                             const std::string &path, int *page_count,
-                             Json::Value *analysis)
-{
-    auto key = ctx.storage.thumb_key(doc.id);
+    auto &doc = output.document;
+    auto analysis = Json::Value(Json::objectValue);
+    std::string thumbnail;
+    const auto prefix = ctx.work_path("out-thumb-" + std::to_string(index));
     if (is_pdf_mime(doc.mime))
     {
-        bool encrypted = pdf_is_encrypted(ctx, path);
-        (*analysis)["encrypted"] = encrypted;
-        if (encrypted)
+        if (pdf_is_encrypted(ctx, output.path))
+            analysis["encrypted"] = true;
+        else
         {
-            *page_count = 0;
-            (*analysis)["page_count"] = 0;
-            return {};
-        }
-        *analysis = inspect_pdf(ctx, path);
-        try
-        {
-            *page_count = pdf_page_count(ctx, path);
-        }
-        catch (...)
-        {
-            *page_count = 0;
-        }
-        (*analysis)["page_count"] = *page_count;
-        auto prefix = ctx.work_path("out-thumb-" + doc.id.substr(0, 8));
-        auto result = run_tool(
-            ctx, {"pdftoppm", "-f", "1", "-l", "1", "-scale-to", "420", "-png",
-                  "-singlefile", path, prefix},
-            60, {}, true);
-        if (result.exit_code == 0)
-        {
-            std::ifstream in(prefix + ".png", std::ios::binary);
-            std::string data((std::istreambuf_iterator<char>(in)),
-                             std::istreambuf_iterator<char>());
-            if (!data.empty() && data.size() < 2 * 1024 * 1024)
-                ctx.storage.write_bytes(key, data);
+            analysis = inspect_pdf(ctx, output.path);
+            doc.page_count = pdf_page_count(ctx, output.path);
+            auto result = run_tool(
+                ctx, {"pdftoppm", "-f", "1", "-l", "1", "-scale-to", "420", "-png",
+                      "-singlefile", output.path, prefix},
+                60, {}, true);
+            if (result.exit_code == 0)
+                thumbnail = prefix + ".png";
         }
     }
     else if (is_image_mime(doc.mime))
     {
-        *page_count = 1;
-        (*analysis)["page_count"] = 1;
-        auto target = ctx.work_path("out-thumb-" + doc.id.substr(0, 8) + ".png");
+        doc.page_count = 1;
         auto result = run_tool(
-            ctx, {ctx.config.python_bin,
-                  ctx.config.helpers_dir + "/imgthumb.py", path, target, "420"},
-            60, {}, true);
+            ctx, {ctx.config.python_bin, ctx.config.helpers_dir + "/imgthumb.py",
+                  output.path, prefix + ".png", "420"}, 60, {}, true);
         if (result.exit_code == 0)
-        {
-            std::ifstream in(target, std::ios::binary);
-            std::string data((std::istreambuf_iterator<char>(in)),
-                             std::istreambuf_iterator<char>());
-            if (!data.empty() && data.size() < 2 * 1024 * 1024)
-                ctx.storage.write_bytes(key, data);
-        }
+            thumbnail = prefix + ".png";
     }
-    return key;
+    analysis["page_count"] = doc.page_count;
+    analysis["generated"] = true;
+    analysis["source_job"] = ctx.job.kind;
+    doc.analysis_json = json_dump(analysis);
+    if (!thumbnail.empty())
+    {
+        std::error_code ec;
+        auto size = fs::file_size(thumbnail, ec);
+        if (!ec && size > 0 && size < 2 * 1024 * 1024)
+            return thumbnail;
+    }
+    return {};
 }
 
-std::vector<RegisteredOutput> register_outputs(
-    ProcessorContext &ctx, bool temporary, std::vector<std::string> &created)
+std::vector<PreparedOutput> prepare_outputs(ProcessorContext &ctx)
 {
-    std::vector<RegisteredOutput> registered;
-    const auto folder = (ctx.job.kind == "workflow" || ctx.job.kind == "batch")
-                            ? json_str(ctx.params, "folder_id") : std::string{};
+    std::vector<PreparedOutput> outputs;
+    outputs.reserve(ctx.outputs.size());
     for (const auto &file : ctx.outputs)
     {
-        auto parent = file.parent_id.empty()
-                          ? (ctx.inputs.empty() ? std::string{}
-                                                : ctx.inputs.front().id)
-                          : file.parent_id;
-        auto operation = file.operation.empty() ? ctx.job.kind : file.operation;
-        auto doc = ctx.documents.create_output(
-            ctx.job.owner_id, file.path, file.name, file.mime, parent, temporary,
-            ctx.job.id, operation, ctx.job.lease_id, folder);
-        created.push_back(doc.id);
-        Json::Value analysis(Json::objectValue);
-        int page_count = 0;
-        auto thumb = output_thumbnail(ctx, doc, ctx.storage.path_for_key(
-                                                   doc.storage_key),
-                                      &page_count, &analysis);
-        analysis["generated"] = true;
-        analysis["source_job"] = ctx.job.kind;
-        ctx.documents.set_analysis(doc.id, json_dump(analysis), page_count, thumb,
-                                   "ready", "");
-        registered.push_back({doc.id, doc.name});
+        ctx.check_cancel();
+        PreparedOutput output;
+        output.path = file.path;
+        output.document.name = file.name;
+        output.document.mime = file.mime;
+        output.document.parent_id = file.parent_id.empty()
+            ? (ctx.inputs.empty() ? std::string{} : ctx.inputs.front().id) : file.parent_id;
+        output.document.version_operation = file.operation.empty() ? ctx.job.kind : file.operation;
+        output.thumbnail_path = prepare_thumbnail(ctx, output, outputs.size());
+        outputs.push_back(std::move(output));
     }
-    return registered;
+    return outputs;
 }
 
 void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
@@ -158,7 +126,7 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             inputs.push_back(doc);
         }
     }
-    catch (const std::exception &e)
+    catch (const ApiError &)
     {
         jobs.fail(job.id, job.lease_id, "input_missing",
                   "An input document is unavailable", false);
@@ -191,7 +159,6 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         }
     });
 
-    std::vector<std::string> created;
     try
     {
         ProcessorContext ctx{config,
@@ -223,24 +190,12 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         for (const auto &doc : inputs)
             if (doc.temporary)
                 temporary = true;
-        auto registered = register_outputs(ctx, temporary, created);
-        std::vector<std::string> ids;
-        for (const auto &item : registered)
-            ids.push_back(item.id);
-        if (!jobs.succeed(job.id, job.lease_id, ids, ctx.result))
-        {
+        auto outputs = prepare_outputs(ctx);
+        ctx.check_cancel();
+        const auto folder = (job.kind == "workflow" || job.kind == "batch")
+                                ? json_str(params, "folder_id") : std::string{};
+        if (!documents.publish_job_outputs(job, std::move(outputs), folder, temporary, ctx.result))
             jobs.mark_canceled(job.id, job.lease_id);
-            for (const auto &item : registered)
-            {
-                try
-                {
-                    documents.remove(job.owner_id, item.id);
-                }
-                catch (...)
-                {
-                }
-            }
-        }
     }
     catch (const pqxx::in_doubt_error &)
     {
@@ -252,31 +207,11 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             jobs.mark_canceled(job.id, job.lease_id);
         else
             jobs.fail(job.id, job.lease_id, "worker_shutdown", "Worker stopped", true);
-        for (const auto &id : created)
-        {
-            try
-            {
-                documents.remove(job.owner_id, id);
-            }
-            catch (...)
-            {
-            }
-        }
     }
     catch (const JobTimedOut &)
     {
         jobs.fail(job.id, job.lease_id, "job_timeout", "The operation exceeded its time limit",
                   false);
-        for (const auto &id : created)
-        {
-            try
-            {
-                documents.remove(job.owner_id, id);
-            }
-            catch (...)
-            {
-            }
-        }
     }
     catch (const ApiError &e)
     {
@@ -293,16 +228,6 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
             }
         }
         jobs.fail(job.id, job.lease_id, e.code, e.what(), false);
-        for (const auto &id : created)
-        {
-            try
-            {
-                documents.remove(job.owner_id, id);
-            }
-            catch (...)
-            {
-            }
-        }
     }
     catch (const pqxx::broken_connection &e)
     {
@@ -327,16 +252,6 @@ void run_job(const Config &config, Db &db, Settings &settings, Storage &storage,
         }
         jobs.fail(job.id, job.lease_id, "internal_error",
                   "Processing failed unexpectedly", false);
-        for (const auto &id : created)
-        {
-            try
-            {
-                documents.remove(job.owner_id, id);
-            }
-            catch (...)
-            {
-            }
-        }
     }
 
     (void)thread_name;
@@ -395,9 +310,6 @@ int main()
                             jobs.mark_canceled(job->id, job->lease_id);
                             continue;
                         }
-                        if (job->attempt > 1)
-                            documents.purge_by_source_job(job->owner_id, job->id,
-                                                          job->lease_id);
                         run_job(config, db, settings, storage, documents, jobs,
                                 *job, name);
                     }

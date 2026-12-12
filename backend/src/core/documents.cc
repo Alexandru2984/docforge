@@ -8,6 +8,7 @@
 
 #include <drogon/drogon.h>
 
+#include "core/jobs.h"
 #include "core/util.h"
 
 namespace df {
@@ -81,15 +82,8 @@ std::string tags_to_sql(const std::vector<std::string> &tags)
     return json_dump(array);
 }
 
-}  // namespace
-
-Documents::Documents(Db &db, Storage &storage, Settings &settings)
-    : db_(db), storage_(storage), settings_(settings)
-{
-}
-
-std::string Documents::unique_name(const std::string &owner_id,
-                                   const std::string &name) const
+std::string unique_name(pqxx::work &tx, const std::string &owner_id,
+                                   const std::string &name)
 {
     auto dot = name.find_last_of('.');
     std::string stem = dot == std::string::npos ? name : name.substr(0, dot);
@@ -97,7 +91,7 @@ std::string Documents::unique_name(const std::string &owner_id,
     std::string candidate = name;
     for (int i = 2; i < 200; ++i)
     {
-        auto rows = db_.query(
+        auto rows = tx.exec(
             "SELECT 1 AS present FROM documents WHERE owner_id=$1 AND lower(name)=lower($2) LIMIT 1",
             pqxx::params{owner_id, candidate});
         if (rows.empty())
@@ -105,6 +99,76 @@ std::string Documents::unique_name(const std::string &owner_id,
         candidate = stem + " (" + std::to_string(i) + ")" + ext;
     }
     return stem + " (" + uuid4().substr(0, 6) + ")" + ext;
+}
+
+long long remaining_quota(pqxx::work &tx, const std::string &owner)
+{
+    auto user = tx.exec("SELECT storage_quota_bytes FROM users WHERE id=$1 FOR UPDATE",
+                        pqxx::params{owner});
+    if (user.empty())
+        throw ApiError(404, "user_missing", "Account not found");
+    auto used = tx.exec(
+        "SELECT COALESCE(sum(size_bytes),0) FROM documents WHERE owner_id=$1",
+        pqxx::params{owner});
+    return user[0][0].as<long long>() - used[0][0].as<long long>();
+}
+
+void check_folder(pqxx::work &tx, const std::string &owner, const std::string &folder)
+{
+    if (!folder.empty() &&
+        tx.exec("SELECT id FROM folders WHERE id=$1 AND owner_id=$2 FOR KEY SHARE",
+                pqxx::params{folder, owner}).empty())
+        throw ApiError(409, "output_folder_unavailable", "The output folder is no longer available");
+}
+
+void insert_document(pqxx::work &tx, const Document &doc, long long ttl)
+{
+    auto group = doc.id;
+    int version = 1;
+    if (!doc.parent_id.empty())
+    {
+        auto parent = tx.exec(
+            "SELECT COALESCE(version_group_id,id)::text FROM documents "
+            "WHERE id=$1 AND owner_id=$2 FOR KEY SHARE",
+            pqxx::params{doc.parent_id, doc.owner_id});
+        if (parent.empty())
+            throw ApiError(404, "parent_missing", "Source document not found");
+        group = parent[0][0].as<std::string>();
+        auto number = tx.exec(
+            "SELECT COALESCE(max(version_number),0)+1 FROM documents "
+            "WHERE owner_id=$1 AND version_group_id=$2",
+            pqxx::params{doc.owner_id, group});
+        version = number[0][0].as<int>();
+    }
+    tx.exec(
+        "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, storage_key, "
+        "kind, parent_id, temporary, expires_at, source_job_id, version_group_id, "
+        "version_number, version_operation, folder_id, status, page_count, analysis, "
+        "thumb_key, version_name, version_note) "
+        "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,$10, "
+        "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END, "
+        "NULLIF($12,'')::uuid,$13,$14,$15,NULLIF($16,'')::uuid,$17,$18,$19::jsonb,"
+        "NULLIF($20,''),$21,$22)",
+        pqxx::params{doc.id, doc.owner_id, unique_name(tx, doc.owner_id, doc.name),
+                     doc.mime, doc.size_bytes, doc.sha256, doc.storage_key, doc.kind,
+                     doc.parent_id, doc.temporary, std::to_string(ttl), doc.source_job_id,
+                     group, version, doc.version_operation, doc.folder_id, doc.status,
+                     doc.page_count, doc.analysis_json, doc.thumb_key, doc.version_name,
+                     doc.version_note});
+}
+
+std::string publication_prefix(const std::string &lease)
+{
+    if (!is_uuid(lease))
+        throw std::runtime_error("invalid output publication lease");
+    return "objects/job-output/" + lease + "/";
+}
+
+}  // namespace
+
+Documents::Documents(Db &db, Storage &storage, Settings &settings)
+    : db_(db), storage_(storage), settings_(settings)
+{
 }
 
 Document Documents::create_from_upload(const std::string &owner_id,
@@ -145,24 +209,7 @@ Document Documents::create_from_upload(const std::string &owner_id,
     auto name = sanitize_filename(original_name.empty() ? "document" : original_name);
     name = ensure_extension(name, info.mime);
     return insert_checked(owner_id, temp_path, name, info.mime, parent_id,
-                          temporary, kind, false);
-}
-
-Document Documents::create_output(const std::string &owner_id,
-                                  const std::string &temp_path,
-                                  const std::string &name,
-                                  const std::string &mime,
-                                  const std::string &parent_id, bool temporary,
-                                  const std::string &source_job_id,
-                                  const std::string &version_operation,
-                                  const std::string &source_job_lease,
-                                  const std::string &folder_id)
-{
-    auto clean_name = sanitize_filename(name.empty() ? "output" : name);
-    clean_name = ensure_extension(clean_name, mime);
-    return insert_checked(owner_id, temp_path, clean_name, mime, parent_id,
-                          temporary, "output", false, source_job_id,
-                          version_operation, source_job_lease, folder_id);
+                          temporary, kind);
 }
 
 Document Documents::insert_checked(const std::string &owner_id,
@@ -170,101 +217,173 @@ Document Documents::insert_checked(const std::string &owner_id,
                                    const std::string &name,
                                    const std::string &mime,
                                    const std::string &parent_id, bool temporary,
-                                   const std::string &kind, bool validate_upload,
-                                   const std::string &source_job_id,
+                                   const std::string &kind,
                                    const std::string &version_operation,
-                                   const std::string &source_job_lease,
-                                   const std::string &folder_id)
+                                   const std::string &version_name,
+                                   const std::string &version_note,
+                                   const std::string &required_source_id)
 {
-    (void)validate_upload;
-    std::string digest;
-    long long size = 0;
-    auto extension = extension_for_mime(mime);
-    auto final_name = unique_name(owner_id, name);
-    auto id = uuid4();
-    auto ttl = temporary ? (kind == "output"
-                   ? settings_.get_int("temporary_output_ttl_hours", 168)
-                   : settings_.get_int("temporary_upload_ttl_hours", 24)) : 0;
-    auto key = storage_.import_file(temp_path, &digest, &size, extension);
+    Document doc;
+    doc.id = uuid4();
+    doc.owner_id = owner_id;
+    doc.name = name;
+    doc.mime = mime;
+    doc.kind = kind == "output" ? "output" : "original";
+    doc.parent_id = parent_id;
+    doc.temporary = temporary;
+    doc.version_operation = version_operation;
+    doc.version_name = version_name;
+    doc.version_note = version_note;
+    const auto ttl = temporary ? (kind == "output"
+                     ? settings_.get_int("temporary_output_ttl_hours", 168)
+                     : settings_.get_int("temporary_upload_ttl_hours", 24)) : 0;
+    doc.storage_key = storage_.import_file(temp_path, &doc.sha256, &doc.size_bytes,
+                                           extension_for_mime(mime));
     try
     {
         db_.run([&](pqxx::work &tx) {
-            auto user = tx.exec(
-                "SELECT storage_quota_bytes::text AS quota FROM users WHERE id=$1 FOR UPDATE",
-                pqxx::params{owner_id});
-            if (user.empty())
-                throw ApiError(404, "user_missing", "Account not found");
-            if (!source_job_id.empty())
-            {
-                auto lease = tx.exec(
-                    "SELECT id FROM jobs WHERE id=$1 AND owner_id=$2 AND lease_id=$3 "
-                    "AND status='running' AND NOT cancel_requested FOR UPDATE",
-                    pqxx::params{source_job_id, owner_id, source_job_lease});
-                if (lease.empty())
-                    throw ApiError(409, "job_inactive", "The job attempt is no longer active");
-            }
-            if (!folder_id.empty())
-            {
-                auto folder = tx.exec(
-                    "SELECT id FROM folders WHERE id=$1 AND owner_id=$2 FOR KEY SHARE",
-                    pqxx::params{folder_id, owner_id});
-                if (folder.empty())
-                    throw ApiError(409, "output_folder_unavailable",
-                                   "The output folder is no longer available");
-            }
-            auto used = tx.exec(
-                "SELECT COALESCE(sum(size_bytes),0)::text AS used FROM documents WHERE owner_id=$1",
-                pqxx::params{owner_id});
-            long long quota = std::stoll(user[0]["quota"].c_str());
-            long long current = std::stoll(used[0]["used"].c_str());
-            if (current > quota || size > quota - current)
-                throw ApiError(413, "quota_exceeded",
-                               "Storage quota exceeded for this account");
-            std::string group_id = id;
-            int version_number = 1;
-            if (!parent_id.empty())
-            {
-                auto parent = tx.exec(
-                    "SELECT COALESCE(version_group_id::text, id::text) AS group_id "
-                    "FROM documents WHERE id=$1 AND owner_id=$2",
-                    pqxx::params{parent_id, owner_id});
-                if (parent.empty())
-                    throw ApiError(404, "parent_missing",
-                                   "Source document not found");
-                group_id = parent[0]["group_id"].c_str();
-                auto number = tx.exec(
-                    "SELECT COALESCE(max(version_number),0)+1 AS n "
-                    "FROM documents WHERE owner_id=$1 AND version_group_id=$2::uuid",
-                    pqxx::params{owner_id, group_id});
-                version_number = static_cast<int>(number[0]["n"].as<long long>());
-            }
-            tx.exec(
-                "INSERT INTO documents(id, owner_id, name, mime, size_bytes, sha256, "
-                "storage_key, kind, parent_id, temporary, expires_at, source_job_id, "
-                "version_group_id, version_number, version_operation, folder_id) "
-                "VALUES ($1,$2,$3,$4,$5,$6,$7,$8,NULLIF($9,'')::uuid,$10, "
-                "CASE WHEN $10 THEN now()+($11 || ' hours')::interval ELSE NULL END, "
-                "NULLIF($12,'')::uuid,$13::uuid,$14,$15,NULLIF($16,'')::uuid)",
-                pqxx::params{id, owner_id, final_name, mime,
-                             std::to_string(size), digest, key,
-                             kind == "output" ? "output" : "original",
-                             parent_id, temporary,
-                             std::to_string(ttl), source_job_id, group_id,
-                             std::to_string(version_number), version_operation, folder_id});
+            if (doc.size_bytes > remaining_quota(tx, owner_id))
+                throw ApiError(413, "quota_exceeded", "Storage quota exceeded for this account");
+            if (!required_source_id.empty() &&
+                tx.exec("SELECT id FROM documents WHERE id=$1 AND owner_id=$2 "
+                        "AND trashed_at IS NULL FOR SHARE",
+                        pqxx::params{required_source_id, owner_id}).empty())
+                throw ApiError(409, "version_unavailable", "The source version is no longer available");
+            insert_document(tx, doc, ttl);
         });
     }
     catch (const pqxx::in_doubt_error &)
     {
-        // PostgreSQL may have committed the row. Preserve its file until the
-        // commit outcome can be determined.
+        // A committed row may already reference this file.
         throw;
     }
     catch (...)
     {
-        storage_.remove_key(key);
+        storage_.remove_key(doc.storage_key);
         throw;
     }
-    return get(owner_id, id);
+    return get(owner_id, doc.id);
+}
+
+bool Documents::publish_job_outputs(const Job &job, std::vector<PreparedOutput> outputs,
+                                    const std::string &folder, bool temporary,
+                                    const Json::Value &result)
+{
+    if (outputs.empty())
+        return db_.run([&](pqxx::work &tx) { return Jobs::succeed(tx, job.id, job.lease_id, {}, result); });
+
+    const auto ttl = temporary ? settings_.get_int("temporary_output_ttl_hours", 168) : 0;
+    const auto prefix = publication_prefix(job.lease_id);
+    Json::Value keys(Json::arrayValue);
+    std::vector<std::string> ids;
+    for (auto &output : outputs)
+    {
+        auto &doc = output.document;
+        doc.id = uuid4();
+        doc.owner_id = job.owner_id;
+        doc.source_job_id = job.id;
+        doc.folder_id = folder;
+        doc.temporary = temporary;
+        doc.kind = "output";
+        doc.status = "ready";
+        doc.name = ensure_extension(sanitize_filename(doc.name.empty() ? "output" : doc.name),
+                                    doc.mime);
+        doc.storage_key = prefix + doc.id + extension_for_mime(doc.mime);
+        keys.append(doc.storage_key);
+        if (!output.thumbnail_path.empty())
+        {
+            doc.thumb_key = prefix + doc.id + "-thumb.png";
+            keys.append(doc.thumb_key);
+        }
+        ids.push_back(doc.id);
+    }
+
+    auto lock = storage_.lock_publications();
+    const auto inserted = db_.execute(
+        "INSERT INTO job_output_publications(lease_id, job_id, keys) "
+        "SELECT lease_id, id, $4::jsonb FROM jobs WHERE id=$1 AND owner_id=$2 "
+        "AND lease_id=$3 AND status='running' AND NOT cancel_requested",
+        pqxx::params{job.id, job.owner_id, job.lease_id, json_dump(keys)});
+    if (inserted == 0)
+        return false;
+
+    for (auto &output : outputs)
+    {
+        auto &doc = output.document;
+        storage_.store_publication_file(output.path, doc.storage_key, &doc.sha256, &doc.size_bytes);
+        if (!doc.thumb_key.empty())
+            storage_.store_publication_file(output.thumbnail_path, doc.thumb_key, nullptr, nullptr);
+    }
+
+    return db_.run([&](pqxx::work &tx) {
+        auto quota = remaining_quota(tx, job.owner_id);
+        auto active = tx.exec(
+            "SELECT id FROM jobs WHERE id=$1 AND owner_id=$2 AND lease_id=$3 "
+            "AND status='running' AND NOT cancel_requested FOR UPDATE",
+            pqxx::params{job.id, job.owner_id, job.lease_id});
+        if (active.empty())
+            return false;
+        check_folder(tx, job.owner_id, folder);
+        for (const auto &output : outputs)
+        {
+            if (output.document.size_bytes > quota)
+                throw ApiError(413, "quota_exceeded", "Storage quota exceeded for this account");
+            quota -= output.document.size_bytes;
+        }
+        for (const auto &output : outputs)
+            insert_document(tx, output.document, ttl);
+        if (!Jobs::succeed(tx, job.id, job.lease_id, ids, result))
+            throw std::runtime_error("locked output publication lost its lease");
+        tx.exec("DELETE FROM job_output_publications WHERE lease_id=$1",
+                pqxx::params{job.lease_id});
+        return true;
+    });
+}
+
+void Documents::reconcile_job_outputs(int limit)
+{
+    auto lock = storage_.lock_publications(true);
+    if (!lock)
+        return;
+    auto abandoned = db_.query(
+        "SELECT p.lease_id, p.keys::text AS keys FROM job_output_publications p "
+        "WHERE NOT EXISTS (SELECT 1 FROM jobs j WHERE j.id=p.job_id "
+        "AND j.lease_id=p.lease_id AND j.status='running') "
+        "ORDER BY p.created_at, p.lease_id LIMIT $1",
+        pqxx::params{std::clamp(limit, 1, 200)});
+    for (const auto &row : abandoned)
+    {
+        const auto lease = row["lease_id"];
+        try
+        {
+            const auto prefix = publication_prefix(lease);
+            const auto keys = json_parse(row["keys"]);
+            if (!keys.isArray() || keys.empty())
+                throw std::runtime_error("invalid output publication manifest");
+            for (const auto &entry : keys)
+            {
+                const auto key = entry.asString();
+                if (!key.starts_with(prefix) || key.size() <= prefix.size() ||
+                    key.find('/', prefix.size()) != std::string::npos)
+                    throw std::runtime_error("publication key is outside its attempt directory");
+            }
+            const auto referenced = db_.query(
+                "SELECT 1 FROM documents d WHERE d.storage_key IN "
+                "(SELECT jsonb_array_elements_text($1::jsonb)) LIMIT 1",
+                pqxx::params{row["keys"]});
+            if (!referenced.empty())
+                throw std::runtime_error("publication still has a visible document reference");
+            for (const auto &entry : keys)
+                storage_.remove_publication_file(entry.asString());
+            fs::remove(storage_.path_for_key(prefix.substr(0, prefix.size() - 1)));
+            db_.execute("DELETE FROM job_output_publications WHERE lease_id=$1",
+                        pqxx::params{lease});
+        }
+        catch (const std::exception &)
+        {
+            LOG_WARN << "output publication reconciliation deferred for lease " << lease;
+        }
+    }
 }
 
 Document Documents::get(const std::string &owner_id,
@@ -336,15 +455,20 @@ Document Documents::restore_version(const std::string &owner_id,
     std::string stem = dot == std::string::npos ? current.name
                                                 : current.name.substr(0, dot);
     std::string extension = dot == std::string::npos ? "" : current.name.substr(dot);
-    auto restored = create_output(owner_id, temporary,
-                                  stem + "-restored" + extension, version.mime,
-                                  current.id, current.temporary, "", "restore");
-    fs::remove_all(directory, ec);
-    update_metadata(owner_id, restored.id, std::nullopt, std::nullopt,
-                    std::nullopt, std::nullopt,
-                    "Restored from v" + std::to_string(version.version_number),
-                    version.name);
-    return get(owner_id, restored.id);
+    try
+    {
+        auto restored = insert_checked(owner_id, temporary, stem + "-restored" + extension,
+                                       version.mime, current.id, current.temporary, "output",
+                                       "restore", "Restored from v" + std::to_string(version.version_number),
+                                       version.name, version.id);
+        storage_.remove_tree(directory);
+        return restored;
+    }
+    catch (...)
+    {
+        storage_.remove_tree(directory);
+        throw;
+    }
 }
 
 Document Documents::duplicate_version(const std::string &owner_id,
@@ -627,22 +751,6 @@ void Documents::empty_trash(const std::string &owner_id, int limit)
         db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
                     pqxx::params{doc.id, owner_id});
         remove_row_and_files(doc);
-    }
-}
-
-void Documents::purge_by_source_job(const std::string &owner_id,
-                                    const std::string &job_id,
-                                    const std::string &lease_id)
-{
-    auto rows = db_.query(
-        std::string("WITH active_lease AS (SELECT id FROM jobs WHERE owner_id=$1 "
-                    "AND id=$2 AND lease_id=$3 AND status='running' FOR UPDATE) "
-                    "DELETE FROM documents WHERE owner_id=$1 "
-                    "AND source_job_id=(SELECT id FROM active_lease) RETURNING ") +
-            kColumns, pqxx::params{owner_id, job_id, lease_id});
-    for (const auto &row : rows)
-    {
-        remove_row_and_files(from_row(row));
     }
 }
 

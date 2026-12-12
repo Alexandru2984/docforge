@@ -74,6 +74,10 @@ class Jobs
     bool succeed(const std::string &id, const std::string &lease_id,
                  const std::vector<std::string> &output_ids,
                  const Json::Value &result);
+    static bool succeed(pqxx::work &tx, const std::string &id,
+                        const std::string &lease_id,
+                        const std::vector<std::string> &output_ids,
+                        const Json::Value &result);
     bool fail(const std::string &id, const std::string &lease_id,
               const std::string &code, const std::string &message, bool retryable);
     bool mark_canceled(const std::string &id, const std::string &lease_id);

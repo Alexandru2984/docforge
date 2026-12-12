@@ -50,6 +50,15 @@ struct DocumentList
     long long total{0};
 };
 
+struct PreparedOutput
+{
+    Document document;
+    std::string path;
+    std::string thumbnail_path;
+};
+
+struct Job;
+
 class Documents
 {
   public:
@@ -62,14 +71,10 @@ class Documents
                                 const std::string &parent_id = {},
                                 const std::string &kind = "original");
 
-    Document create_output(const std::string &owner_id,
-                           const std::string &temp_path,
-                           const std::string &name, const std::string &mime,
-                           const std::string &parent_id, bool temporary,
-                           const std::string &source_job_id = {},
-                           const std::string &version_operation = {},
-                           const std::string &source_job_lease = {},
-                           const std::string &folder_id = {});
+    bool publish_job_outputs(const Job &job, std::vector<PreparedOutput> outputs,
+                             const std::string &folder_id, bool temporary,
+                             const Json::Value &result);
+    void reconcile_job_outputs(int limit);
 
     Document get(const std::string &owner_id, const std::string &id) const;
     Document get_any(const std::string &id) const;
@@ -108,8 +113,6 @@ class Documents
     void restore(const std::string &owner_id, const std::string &id);
     void purge(const std::string &owner_id, const std::string &id);
     void empty_trash(const std::string &owner_id, int limit = 500);
-    void purge_by_source_job(const std::string &owner_id,
-                             const std::string &job_id, const std::string &lease_id);
     void cleanup_expired(int limit = 200);
 
     long long usage(const std::string &owner_id) const;
@@ -123,14 +126,12 @@ class Documents
                             const std::string &temp_path,
                             const std::string &name, const std::string &mime,
                             const std::string &parent_id, bool temporary,
-                            const std::string &kind, bool validate_upload,
-                            const std::string &source_job_id = {},
+                            const std::string &kind,
                             const std::string &version_operation = {},
-                            const std::string &source_job_lease = {},
-                            const std::string &folder_id = {});
+                            const std::string &version_name = {},
+                            const std::string &version_note = {},
+                            const std::string &required_source_id = {});
     void remove_row_and_files(const Document &doc);
-    std::string unique_name(const std::string &owner_id,
-                            const std::string &name) const;
 
     Db &db_;
     Storage &storage_;

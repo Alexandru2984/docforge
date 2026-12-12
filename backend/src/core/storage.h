@@ -7,6 +7,19 @@ namespace df {
 class Storage
 {
   public:
+    class PublicationLock
+    {
+      public:
+        PublicationLock(const std::string &path, bool reconcile);
+        ~PublicationLock();
+        PublicationLock(const PublicationLock &) = delete;
+        PublicationLock &operator=(const PublicationLock &) = delete;
+        explicit operator bool() const { return fd_ >= 0; }
+
+      private:
+        int fd_;
+    };
+
     Storage(std::string root, std::string temp_root);
 
     void initialize();
@@ -17,6 +30,10 @@ class Storage
     void write_bytes(const std::string &key, const std::string &data);
     void remove_key(const std::string &key);
     bool exists(const std::string &key) const;
+    PublicationLock lock_publications(bool reconcile = false) const;
+    void store_publication_file(const std::string &source, const std::string &key,
+                                std::string *digest, long long *size) const;
+    void remove_publication_file(const std::string &key) const;
 
     std::string new_key(const std::string &extension) const;
     std::string thumb_key(const std::string &document_id) const;

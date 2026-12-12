@@ -119,6 +119,7 @@ int main()
                 state.documents.cleanup_expired(100);
                 state.jobs.cleanup_expired(200);
                 state.jobs.recover_stale(state.config.job_timeout_seconds);
+                state.documents.reconcile_job_outputs(20);
                 state.db.execute(
                     "DELETE FROM sessions WHERE (revoked_at IS NOT NULL OR "
                     "expires_at < now() - interval '7 days') AND created_at < "

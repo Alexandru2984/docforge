@@ -300,12 +300,21 @@ bool Jobs::succeed(const std::string &id, const std::string &lease_id,
                    const std::vector<std::string> &output_ids,
                    const Json::Value &result)
 {
-    return db_.execute(
+    return db_.run([&](pqxx::work &tx) {
+        return succeed(tx, id, lease_id, output_ids, result);
+    });
+}
+
+bool Jobs::succeed(pqxx::work &tx, const std::string &id, const std::string &lease_id,
+                   const std::vector<std::string> &output_ids,
+                   const Json::Value &result)
+{
+    return tx.exec(
                "UPDATE jobs SET status='succeeded', progress=100, finished_at=now(), "
                "output_ids=CASE WHEN $3='' THEN '{}'::uuid[] ELSE string_to_array($3,',')::uuid[] END, "
                "result=$4::jsonb, error=NULL, error_code=NULL, lease_id=NULL "
                "WHERE id=$1 AND status='running' AND lease_id=$2::uuid AND NOT cancel_requested",
-               pqxx::params{id, lease_id, id_list(output_ids), json_dump(result)}) > 0;
+               pqxx::params{id, lease_id, id_list(output_ids), json_dump(result)}).affected_rows() > 0;
 }
 
 bool Jobs::fail(const std::string &id, const std::string &lease_id,
