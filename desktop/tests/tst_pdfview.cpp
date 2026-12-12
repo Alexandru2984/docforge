@@ -77,25 +77,32 @@ void TestPdfView::cleanup()
 void TestPdfView::rendersPage()
 {
     QVERIFY(m_pageRect.isValid());
-    // The rendered page must appear inside the expected page rectangle and
-    // contain dark text pixels, proving the Qt PDF renderer produced output.
-    QImage image = m_view->viewport()->grab().toImage();
-    QVERIFY(!image.isNull());
-    const QRect pageArea = m_pageRect.toRect().intersected(image.rect());
+    const QRect pageArea = m_pageRect.toRect();
     QVERIFY(pageArea.isValid());
 
+    // Rendering is asynchronous; wait until the page background and text are
+    // actually composited instead of relying on a fixed delay.
+    auto sample = [this, pageArea](int *light, int *dark) {
+        const QImage image = m_view->viewport()->grab().toImage();
+        const QRect area = pageArea.intersected(image.rect());
+        *light = 0;
+        *dark = 0;
+        for (int y = area.top(); y <= area.bottom(); y += 4) {
+            for (int x = area.left(); x <= area.right(); x += 4) {
+                const QColor color = image.pixelColor(x, y);
+                const int luminance =
+                    (color.red() + color.green() + color.blue()) / 3;
+                if (luminance > 220)
+                    ++*light;
+                else if (luminance < 120)
+                    ++*dark;
+            }
+        }
+        return *light > 50 && *dark > 2;
+    };
     int light = 0;
     int dark = 0;
-    for (int y = pageArea.top(); y <= pageArea.bottom(); y += 4) {
-        for (int x = pageArea.left(); x <= pageArea.right(); x += 4) {
-            const QColor color = image.pixelColor(x, y);
-            const int luminance = (color.red() + color.green() + color.blue()) / 3;
-            if (luminance > 220)
-                ++light;
-            else if (luminance < 120)
-                ++dark;
-        }
-    }
+    QTRY_VERIFY_WITH_TIMEOUT(sample(&light, &dark), 10000);
     QVERIFY2(light > 50, "No rendered page background was found");
     QVERIFY2(dark > 2, "No rendered text pixels were found");
 }
