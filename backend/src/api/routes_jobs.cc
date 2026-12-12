@@ -313,10 +313,13 @@ void register_job_routes(AppState &state)
                    {
                        auto doc = state.documents.get(
                            ctx->user.id, value.asString());
-                       docs.append(state.documents.to_json(doc, false));
+                       if (doc.trashed_at.empty())
+                           docs.append(state.documents.to_json(doc, false));
                    }
-                   catch (...)
+                   catch (const ApiError &error)
                    {
+                       if (error.status != 404)
+                           throw;
                    }
                }
                Json::Value out(Json::objectValue);
@@ -343,11 +346,14 @@ void register_job_routes(AppState &state)
                {
                    try
                    {
-                       docs.push_back(state.documents.get(
-                           ctx->user.id, value.asString()));
+                       auto doc = state.documents.get(ctx->user.id, value.asString());
+                       if (doc.trashed_at.empty())
+                           docs.push_back(std::move(doc));
                    }
-                   catch (...)
+                   catch (const ApiError &error)
                    {
+                       if (error.status != 404)
+                           throw;
                    }
                }
                if (docs.empty())

@@ -588,11 +588,28 @@ void register_auth_routes(AppState &state)
               auto name = trim(json_str(body, "name", "API token"));
               if (name.empty() || name.size() > 80)
                   throw ApiError(400, "invalid_name", "Token name is invalid");
+              const std::vector<std::string> supported = {
+                  "documents:read", "documents:write", "jobs:read", "jobs:write"};
+              auto scopes = supported;
+              if (body.isMember("scopes"))
+              {
+                  const auto &requested = body["scopes"];
+                  if (!requested.isArray() || requested.empty() ||
+                      requested.size() > supported.size())
+                      throw ApiError(400, "invalid_scopes", "Select one or more supported scopes");
+                  scopes.clear();
+                  for (const auto &scope : requested)
+                  {
+                      if (!scope.isString() ||
+                          std::find(supported.begin(), supported.end(), scope.asString()) ==
+                              supported.end() ||
+                          std::find(scopes.begin(), scopes.end(), scope.asString()) != scopes.end())
+                          throw ApiError(400, "invalid_scopes", "Token scopes must be supported and unique");
+                      scopes.push_back(scope.asString());
+                  }
+              }
               std::string prefix;
-              auto token = state.auth.create_api_token(
-                  ctx->user.id, name,
-                  {"documents:read", "documents:write", "jobs:read", "jobs:write"},
-                  &prefix);
+              auto token = state.auth.create_api_token(ctx->user.id, name, scopes, &prefix);
               state.auth.log_event(ctx->user.id, "api_token_created",
                                    client_ip(req), request_user_agent(req));
               Json::Value out(Json::objectValue);

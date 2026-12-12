@@ -106,6 +106,8 @@ void register_workflow_routes(AppState &state)
               if (!ctx)
                   return error;
               check_origin(state, req);
+              if (!state.auth.has_scope(*ctx, "documents:read"))
+                  throw ApiError(403, "insufficient_scope", "Token lacks documents:read");
               auto body = request_json(req);
               auto inputs = load_inputs(state, *ctx, body);
               auto steps = body["steps"];

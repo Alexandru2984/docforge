@@ -300,9 +300,6 @@ void register_document_routes(AppState &state)
                auto ctx = require_auth(state, req, error);
                if (!ctx)
                    return error;
-               if (!state.auth.has_scope(*ctx, "documents:read"))
-                   throw ApiError(403, "insufficient_scope",
-                                  "Token lacks documents:read");
                if (!state.auth.has_scope(
                        *ctx, req->method() == drogon::Get ? "documents:read"
                                                           : "documents:write"))
@@ -875,9 +872,9 @@ void register_document_routes(AppState &state)
                auto ctx = require_auth(state, req, error);
                if (!ctx)
                    return error;
-               if (!state.auth.has_scope(*ctx, "documents:read"))
+               if (!state.auth.has_scope(*ctx, "documents:write"))
                    throw ApiError(403, "insufficient_scope",
-                                  "Token lacks documents:read");
+                                  "Token lacks documents:write");
                if (!is_uuid(id))
                    throw ApiError(404, "folder_missing", "Folder not found");
                auto rows = state.db.query(
@@ -887,7 +884,8 @@ void register_document_routes(AppState &state)
                    throw ApiError(404, "folder_missing", "Folder not found");
                if (req->method() == drogon::Delete)
                {
-                   state.db.execute("DELETE FROM folders WHERE id=$1", pqxx::params{id});
+                   state.db.execute("DELETE FROM folders WHERE id=$1 AND owner_id=$2",
+                                    pqxx::params{id, ctx->user.id});
                    return empty_response(204);
                }
                auto body = request_json(req);
