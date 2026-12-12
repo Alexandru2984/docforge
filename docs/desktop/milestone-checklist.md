@@ -79,12 +79,13 @@ verified.
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev`: 14/14 suites pass.
-- Desktop CI for the acceptance expansion is recorded after the final push.
-  The preceding milestone was green at run 49036267794 on Qt 6.8.3.
+- Desktop CI for the acceptance expansion is green at run 49040043445 on Qt
+  6.8.3 with the helper venv and `DOCFORGE_REQUIRE_HELPERS=1`: 20/20 suites,
+  no `SKIP!` lines. Mandatory local run: 157/157 cases, 0 failed, 0 skipped.
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
-  test; acceptance commits are listed in the implementation report.
+  test, `16fb635` automated acceptance workflows.
 
 ## External blockers
 

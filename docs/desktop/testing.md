@@ -13,7 +13,8 @@ DOCFORGE_REQUIRE_HELPERS=1 ctest --test-dir build/dev --output-on-failure
 ```
 
 20 CTest executables · **157 executed test cases** · **157 passed** · **0 failed**
-· **0 skipped** in the mandatory helper-enabled run.
+· **0 skipped** in the mandatory helper-enabled run. Desktop CI run
+49040043445 passed 20/20 suites with no `SKIP!` lines.
 
 | Suite | Level | Covers |
 | --- | --- | --- |
