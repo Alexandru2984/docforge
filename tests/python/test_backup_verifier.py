@@ -20,6 +20,7 @@ class BackupVerifierTests(unittest.TestCase):
             for name, data, valid in (
                 ("storage/objects/sample.pdf", content, True),
                 ("storage/objects/sample.pdf", b"x" * len(content), False),
+                ("storage/objects/sample.pdf", content[:-1], False),
                 ("storage/objects/other.pdf", content, False),
             ):
                 with self.subTest(name=name, valid=valid):
@@ -32,3 +33,9 @@ class BackupVerifierTests(unittest.TestCase):
                         input=rows, text=True, capture_output=True, timeout=15,
                     )
                     self.assertEqual(result.returncode == 0, valid, result.stderr)
+            incomplete = subprocess.run(
+                [sys.executable, helper, path, "storage"],
+                input=rows.removesuffix("\\.\n"), text=True, capture_output=True, timeout=15,
+            )
+            self.assertNotEqual(incomplete.returncode, 0)
+            self.assertIn("no complete documents COPY section", incomplete.stderr)

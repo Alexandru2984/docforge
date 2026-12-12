@@ -86,6 +86,30 @@ class ConversionHelperTests(unittest.TestCase):
                 self.assertIn("ștefan țurcanu", xml)
                 self.assertNotIn("w:drawing", xml)
 
+    def test_scanned_page_reconstructs_editable_docx_text(self):
+        from PIL import Image, ImageDraw, ImageFont
+        from xml.etree import ElementTree
+
+        if not (shutil_which("soffice") and shutil_which("ocrmypdf")):
+            self.skipTest("LibreOffice and OCRmyPDF are required")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "scan.pdf"
+            output = Path(directory) / "editable.docx"
+            image = Image.new("RGB", (1100, 360), "white")
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 55)
+            ImageDraw.Draw(image).text((60, 120), "Editable scanned contract", fill="black", font=font)
+            image.save(source, resolution=150)
+            scan_layer = subprocess.check_output(["pdftotext", source, "-"], text=True, timeout=15)
+            self.assertFalse(scan_layer.strip())
+            result = run_helper("pdf_to_docx.py", {"input": str(source), "output": str(output), "mode": "ocr"})
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with zipfile.ZipFile(output) as archive:
+                root = ElementTree.fromstring(archive.read("word/document.xml"))
+                ns = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+                text = " ".join(node.text or "" for node in root.findall(".//w:t", ns))
+                self.assertIn("Editable scanned contract", text)
+                self.assertFalse(root.findall(".//w:drawing", ns))
+
     def test_pdfa_conversion_and_independent_validation(self):
         require_validator = "DOCFORGE_VERAPDF" in os.environ
         if not shutil_which("gs"):

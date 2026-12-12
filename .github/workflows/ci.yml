@@ -17,7 +17,9 @@ jobs:
     name: Backend build and tests
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -26,10 +28,12 @@ jobs:
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev libgtest-dev \
             python3-pikepdf python3-reportlab python3-pil qpdf poppler-utils \
-            ghostscript libreoffice-writer
+            ghostscript libreoffice-writer libreoffice-calc libreoffice-impress \
+            ocrmypdf tesseract-ocr-ron img2pdf
       - name: Build pinned libpqxx
         run: |
           git clone --depth 1 --branch 7.10.0 https://github.com/jtv/libpqxx.git /tmp/libpqxx
+          test "$(git -C /tmp/libpqxx rev-parse HEAD)" = d280c6c9a6d063638b5bb0d2450bc15ed641c27c
           cmake -S /tmp/libpqxx -B /tmp/libpqxx/build -G Ninja             -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TEST=ON             -DCMAKE_INSTALL_PREFIX=/usr/local
           cmake --build /tmp/libpqxx/build -j2
           sudo cmake --install /tmp/libpqxx/build
@@ -37,6 +41,7 @@ jobs:
       - name: Build pinned Drogon
         run: |
           git clone --depth 1 --branch v1.9.11 --recurse-submodules --shallow-submodules https://github.com/drogonframework/drogon.git /tmp/drogon
+          test "$(git -C /tmp/drogon rev-parse HEAD)" = a22956b82b6b221ceeff83913c3014ce0d048555
           cmake -S /tmp/drogon -B /tmp/drogon/build -G Ninja             -DCMAKE_BUILD_TYPE=Release             -DBUILD_POSTGRESQL=ON -DBUILD_MYSQL=OFF -DBUILD_SQLITE=OFF             -DBUILD_REDIS=OFF -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF             -DBUILD_CTL=OFF
           cmake --build /tmp/drogon/build -j2
           sudo cmake --install /tmp/drogon/build
@@ -87,6 +92,18 @@ jobs:
         run: |
           python3 -m compileall -q tools tests/python
           python3 -m unittest discover -s tests/python -v
+      - name: Inventory native, Python and Java runtime dependencies
+        run: |
+          python3 scripts/runtime-sbom.py --verapdf "$DOCFORGE_VERAPDF" \
+            --drogon-revision "$(git -C /tmp/drogon rev-parse HEAD)" \
+            --libpqxx-revision "$(git -C /tmp/libpqxx rev-parse HEAD)" > sbom-runtime.cdx.json
+          ldd build/docforge-api build/docforge-worker > native-linkage.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: runtime-inventory
+          path: |
+            sbom-runtime.cdx.json
+            native-linkage.txt
       - name: Backup script syntax
         run: bash -n scripts/backup.sh
 
@@ -97,8 +114,10 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -119,7 +138,7 @@ jobs:
         run: npx --yes --package @lhci/cli@0.15.1 lhci autorun --config=lighthouserc.cjs
       - name: Upload Lighthouse reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: lighthouse-public-pages
           path: frontend/lighthouse-reports
@@ -128,7 +147,7 @@ jobs:
       - name: Generate frontend SBOM
         run: npm sbom --sbom-format=spdx > sbom-frontend.spdx.json
       - name: Upload SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: docforge-sbom
           path: frontend/sbom-frontend.spdx.json
@@ -150,7 +169,9 @@ jobs:
           --health-timeout 5s
           --health-retries 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Install dependencies
         run: |
           sudo apt-get update
@@ -158,11 +179,12 @@ jobs:
             build-essential cmake ninja-build pkg-config \
             libjsoncpp-dev uuid-dev zlib1g-dev libbrotli-dev libc-ares-dev \
             libpqxx-dev libpq-dev libargon2-dev libssl-dev libmagic-dev \
-            postgresql-client python3-pikepdf python3-reportlab python3-pil \
+            postgresql-client libgtest-dev python3-pikepdf python3-reportlab python3-pil \
             img2pdf qpdf poppler-utils ghostscript nginx
       - name: Build pinned libpqxx
         run: |
           git clone --depth 1 --branch 7.10.0 https://github.com/jtv/libpqxx.git /tmp/libpqxx
+          test "$(git -C /tmp/libpqxx rev-parse HEAD)" = d280c6c9a6d063638b5bb0d2450bc15ed641c27c
           cmake -S /tmp/libpqxx -B /tmp/libpqxx/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DSKIP_BUILD_TEST=ON \
             -DCMAKE_INSTALL_PREFIX=/usr/local
@@ -172,6 +194,7 @@ jobs:
       - name: Build pinned Drogon
         run: |
           git clone --depth 1 --branch v1.9.11 --recurse-submodules --shallow-submodules https://github.com/drogonframework/drogon.git /tmp/drogon
+          test "$(git -C /tmp/drogon rev-parse HEAD)" = a22956b82b6b221ceeff83913c3014ce0d048555
           cmake -S /tmp/drogon -B /tmp/drogon/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_POSTGRESQL=ON -DBUILD_MYSQL=OFF -DBUILD_SQLITE=OFF \
@@ -204,7 +227,17 @@ jobs:
       - name: Test PostgreSQL job transitions
         env:
           DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
-        run: ctest --test-dir build --output-on-failure --timeout 45
+        run: ctest --test-dir build --no-tests=error --output-on-failure --timeout 45
+      - name: Instrument PostgreSQL lifecycle and storage publication
+        env:
+          DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
+        run: |
+          cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
+          cmake --build build-sanitized -j2 --target docforge-db-tests
+          UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitized -R '^job-lifecycle$' \
+            --no-tests=error --output-on-failure --timeout 60
       - name: Start API and worker
         env:
           DOCFORGE_ENV: development
@@ -234,7 +267,7 @@ jobs:
           done
           cat /tmp/docforge-api.log
           exit 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -279,7 +312,7 @@ jobs:
           done
       - name: Upload failure artifacts
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-artifacts
           path: |
@@ -296,7 +329,9 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/dependency-review-action@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
           fail-on-severity: high

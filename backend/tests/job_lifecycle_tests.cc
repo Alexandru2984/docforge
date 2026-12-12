@@ -257,7 +257,9 @@ TEST_F(OutputPublication, CancellationAfterFilesAreStagedPreventsVisibility)
     }
     EXPECT_EQ(keys.size(), 1);
     if (!keys.empty())
+    {
         EXPECT_TRUE(storage.exists(keys.front()));
+    }
     EXPECT_EQ(documents.count(owner), 0);
     EXPECT_TRUE(jobs.cancel(owner, job.id, nullptr));
     owner_lock.commit();
@@ -319,9 +321,41 @@ TEST(DatabasePool, ReplacesRepeatedlyInterruptedSingleConnection)
                                       pqxx::params{pid}).as_bool("stopped"));
         // The disconnect may already be visible when libpq checks the socket.
         if (!pool.healthy())
+        {
             EXPECT_TRUE(pool.healthy());
+        }
         EXPECT_NE(pool.query_one("SELECT pg_backend_pid() AS pid").as_i64("pid"), pid);
     }
+}
+
+TEST_F(OutputPublication, ConcurrentVersionRestoresCreateIndependentRevisions)
+{
+    db.execute("UPDATE users SET storage_quota_bytes=1024 WHERE id=$1", pqxx::params{owner});
+    const auto source = documents.create_from_upload(
+        owner, output("fixture", "%PDF-1.4\n% synthetic fixture bytes\n").path,
+        "revision.pdf", false);
+    std::barrier start(2);
+    auto restore = [&] {
+        start.arrive_and_wait();
+        return documents.restore_version(owner, source.id, source.id);
+    };
+    auto first = std::async(std::launch::async, restore);
+    auto second = std::async(std::launch::async, restore);
+    const auto a = first.get();
+    const auto b = second.get();
+    EXPECT_NE(a.id, b.id);
+    EXPECT_NE(a.name, b.name);
+    EXPECT_EQ(a.sha256, source.sha256);
+    EXPECT_EQ(b.sha256, source.sha256);
+    EXPECT_EQ(a.version_name, "Restored from v1");
+    EXPECT_EQ(b.version_name, "Restored from v1");
+    const auto lineage = documents.lineage(owner, source.id);
+    ASSERT_EQ(lineage.size(), 3);
+    EXPECT_EQ(lineage[0].id, source.id);
+    EXPECT_EQ(lineage[0].version_number, 1);
+    EXPECT_EQ(lineage[1].version_number, 2);
+    EXPECT_EQ(lineage[2].version_number, 3);
+    EXPECT_EQ(documents.usage(owner), 3 * source.size_bytes);
 }
 
 }  // namespace

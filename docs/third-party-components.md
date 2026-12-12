@@ -65,17 +65,21 @@ deployment, these obligations still deserve legal review.
 
 ## SBOM
 
-CI publishes an SPDX SBOM for the frontend. A full native and Python SBOM
-is still pending. The npm lockfile and the system
-package list are the authoritative version records for deployments. If an SBOM is
-required, generate CycloneDX output from `frontend/package-lock.json` and the
-distribution package database in an isolated build environment.
+CI publishes an SPDX SBOM for the frontend and a CycloneDX inventory for
+selected Ubuntu runtime packages, C++ source revisions, Python packages,
+Java and veraPDF. The runtime artifact includes native ELF linkage. The npm
+lockfile and installed package versions identify the applicable dependencies.
+The inventory describes the runner environment. Use the same script with
+verified source revisions when recording a deployed build. Transitive Java
+artifacts and build attestations remain open.
 
 ## Dependency policy
 
 - Pin frontend versions with `package-lock.json`.
 - Use distribution packages for system tools and record installed versions.
 - Run `npm audit` and GitHub dependency review on changes.
+- Pin CI actions to commits from the upstream repositories and verify the
+  checked-out Drogon and libpqxx release commits.
 - Re-check licences before adding a new binary dependency, especially GPL/AGPL
   tools or anything whose licence restricts commercial/network use.
 
