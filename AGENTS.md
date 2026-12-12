@@ -1,0 +1,145 @@
+# DocForge Desktop — Development Rules
+
+These instructions apply to the entire repository when working on DocForge
+Desktop. They do not replace repository documentation under `docs/desktop/`.
+
+## Scope
+
+DocForge Desktop is a native, local-first, cross-platform document processing
+application written in C++23 with Qt 6 Widgets. It is built from the same
+repository as the stable DocForge Web 2.0.0 application but is an independent
+product with an independent version line and an independent build entry point
+under `desktop/`.
+
+Supported target platforms: Linux x86-64 (current development and verification
+platform), Windows x86-64 and macOS (ARM64, x86-64 where practical). Do not
+claim runtime support for a platform that has not actually been built and
+tested there.
+
+## Non-negotiable architecture
+
+- The desktop application must build and run without Drogon, PostgreSQL, a
+  local HTTP server, a browser shell, Electron, Tauri, CEF or a bundled web UI.
+- `desktop/` is an independent CMake project. The web backend must not be
+  required to configure, build, test or run the desktop application.
+- Local mode is the default and highest priority: no account, no network, no
+  telemetry, no automatic uploads.
+- Remote/connected mode is optional, explicit and never an automatic fallback.
+  A failed local operation must never silently upload a document.
+- The existing web application is a verified reference implementation. Reuse
+  its algorithms, helpers and fixtures; do not fork or refactor its backend to
+  serve the desktop product.
+
+## Engineering principle
+
+Always prefer the simplest reliable and maintainable implementation that
+satisfies the actual requirements. Do not introduce additional scripts,
+frameworks, services, abstractions, configuration layers or architectural
+complexity without a demonstrated need.
+
+## Code standards
+
+- C++23, Qt 6 Widgets, CMake (target-based), Ninja.
+- RAII and clear ownership. Prefer standard/Qt containers and smart pointers.
+- Expensive document work never runs on the GUI thread.
+- External tools run through `QProcess` with argument arrays, bounded output,
+  explicit working directories, timeouts and cancellation. Never use shell
+  interpolation with document-derived data.
+- Keep platform-specific code isolated behind small, explicit boundaries.
+- Use Qt translation APIs (`tr()`) for every user-visible string.
+- Never embed secrets, credentials, production endpoints or personal data.
+
+## Filesystem and data safety
+
+- Never overwrite a source document. Destructive transformations default to a
+  new output file.
+- Stage outputs on the same filesystem as the destination, validate them, then
+  publish atomically. Never mark a job successful before validation.
+- Use a task-owned temporary directory and remove only artifacts created by
+  that task.
+- Use `QStandardPaths` for application data. Do not hardcode Linux paths.
+- Respect Unicode filenames, spaces, read-only inputs, missing files and
+  insufficient disk space. Report constraints instead of deleting unrelated
+  files.
+
+## Processing correctness
+
+- Preserve the verified corrections from DocForge Web: rotated pages, CropBox
+  offsets, non-zero origins, overlay geometry, inherited form properties,
+  cancellation, output publication and Unicode handling.
+- Do not claim success from a zero exit code alone. Validate representative
+  output with an independent reader (`qpdf --check`, Poppler, Qt PDF).
+- Do not fabricate progress percentages. Use indeterminate progress when the
+  operation cannot report meaningful progress.
+
+## Testing
+
+- Add automated tests for new behavior with Qt Test and/or GoogleTest.
+- Use synthetic fixtures. Never commit confidential documents.
+- Test the actual Qt application on the graphical development machine; offscreen
+  tests complement but do not replace real startup verification.
+- Do not mark functionality verified unless it was actually executed.
+
+## Dependencies and licensing
+
+- Prefer installed system dependencies and project-scoped environments.
+- Do not install global toolchains or perform system upgrades.
+- Optional dependencies (OCR, Office conversion, PDF/A validators) must not
+  prevent startup or disable unrelated features.
+- Document linked, dynamically loaded, executed and redistributed components.
+- Do not add a project license. Record unresolved distribution decisions.
+- Do not publish public release artifacts before licensing is resolved.
+
+## Git
+
+- Work exclusively on the `desktop` branch. Never push, merge or force-push to
+  `main`. Do not rewrite history or modify web release tags.
+- Commit and push only to `desktop`.
+- Short, direct English commit messages. Zero LLM/AI attribution: no
+  `Co-authored-by`, generated-by trailers, agent names or AI metadata.
+- Never commit build artifacts, caches, credentials, user databases, real
+  documents, screenshots of private data or temporary processing output.
+- Repository documentation and commit messages are English.
+
+## Localization
+
+The application supports English and Romanian. Keep `translations/` catalogs
+current and verify Romanian diacritics. Do not translate source identifiers.
+
+## Documentation and resumption
+
+Update `docs/desktop/milestone-checklist.md` after each coherent milestone and
+`docs/desktop/implementation-report.md` with verified facts. The checklist must
+state the current milestone, completed and verified functionality, known
+defects, external blockers, build/CI status and the next recommended action so
+an interrupted session can resume without repeating work. Never mark untested
+work as verified.
+
+## Environment boundaries
+
+Stay inside the repository and task-owned application data. Do not inspect or
+modify personal files, other projects, global Git/OpenCode/agent configuration,
+GNOME/Wayland settings, system services or kernel parameters. Do not reboot,
+suspend, kill unrelated processes or perform autonomous filesystem cleanup.
+
+## Desktop interaction restrictions
+
+These rules are permanent and override any convenience workflow:
+
+- Never take control of the user's desktop session. Do not request or use
+  remote-desktop, screen-sharing, input-control or portal permissions.
+- Do not simulate global keyboard or mouse input and do not use desktop
+  automation tools against the user's live session.
+- Do not capture the entire screen. Window captures are allowed only for
+  DocForge Desktop windows started for inspection, and must stay local.
+- Do not interact with GNOME Settings, networking, Wi-Fi, Bluetooth, airplane
+  mode or any other system control, and do not open unrelated applications.
+- Do not install desktop automation utilities or change system permissions.
+- Verification uses Qt Test, QTest widget interaction, application-scoped test
+  harnesses, offscreen rendering (`QT_QPA_PLATFORM=offscreen`) or an isolated
+  virtual display owned by the task.
+- A DocForge Desktop instance may be launched for visual inspection, but the
+  user performs any manual interaction. When inspection is done, close every
+  instance started by the task and leave at most one preview running only if
+  the user asked for it. Record the process IDs of launched instances.
+- Never upload screenshots or document content anywhere.

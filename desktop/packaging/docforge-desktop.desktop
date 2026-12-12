@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=DocForge Desktop
+GenericName=Document Processor
+Comment=Native local-first PDF viewer and document processing
+Exec=docforge-desktop %F
+Icon=docforge-desktop
+Terminal=false
+Categories=Office;Graphics;
+MimeType=application/pdf;
+Keywords=pdf;document;ocr;merge;split;
+StartupNotify=true
+StartupWMClass=docforge-desktop

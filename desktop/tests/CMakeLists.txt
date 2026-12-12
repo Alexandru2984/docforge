@@ -1,0 +1,39 @@
+find_package(Qt6 REQUIRED COMPONENTS Test)
+
+set(DOCFORGE_FIXTURE_DIR "${CMAKE_CURRENT_BINARY_DIR}/fixtures")
+set(DOCFORGE_FIXTURE_STAMP "${DOCFORGE_FIXTURE_DIR}/.generated")
+
+add_custom_command(
+    OUTPUT "${DOCFORGE_FIXTURE_STAMP}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${DOCFORGE_FIXTURE_DIR}"
+    COMMAND python3 "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/generate.py"
+            "${DOCFORGE_FIXTURE_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E touch "${DOCFORGE_FIXTURE_STAMP}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/generate.py"
+    COMMENT "Generating synthetic PDF fixtures"
+    VERBATIM)
+add_custom_target(docforge_fixtures DEPENDS "${DOCFORGE_FIXTURE_STAMP}")
+
+function(docforge_add_test name)
+    add_executable(${name} ${name}.cpp)
+    target_link_libraries(${name} PRIVATE docforge_desktop_lib Qt6::Test)
+    target_compile_definitions(${name} PRIVATE
+        DOCFORGE_FIXTURE_DIR="${DOCFORGE_FIXTURE_DIR}"
+        DOCFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+    add_dependencies(${name} docforge_fixtures)
+    add_test(NAME ${name} COMMAND ${name})
+    set_tests_properties(${name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/config;DOCFORGE_DESKTOP_HOME=${CMAKE_CURRENT_BINARY_DIR}/home"
+        TIMEOUT 300)
+endfunction()
+
+docforge_add_test(tst_pageselection)
+docforge_add_test(tst_pageplan)
+docforge_add_test(tst_viewlayout)
+docforge_add_test(tst_storage)
+docforge_add_test(tst_capabilities)
+docforge_add_test(tst_processrunner)
+docforge_add_test(tst_processing)
+docforge_add_test(tst_pdfview)
+docforge_add_test(tst_pdftab)
+docforge_add_test(tst_mainwindow)

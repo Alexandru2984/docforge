@@ -1,0 +1,136 @@
+#include "core/Settings.h"
+
+#include <QSettings>
+
+namespace df {
+namespace {
+
+QSettings store()
+{
+    return QSettings();
+}
+
+}  // namespace
+
+QString themeModeToString(ThemeMode mode)
+{
+    switch (mode) {
+    case ThemeMode::Light:
+        return QStringLiteral("light");
+    case ThemeMode::Dark:
+        return QStringLiteral("dark");
+    case ThemeMode::System:
+    default:
+        return QStringLiteral("system");
+    }
+}
+
+ThemeMode themeModeFromString(const QString &value)
+{
+    if (value == QLatin1String("light"))
+        return ThemeMode::Light;
+    if (value == QLatin1String("dark"))
+        return ThemeMode::Dark;
+    return ThemeMode::System;
+}
+
+ThemeMode Settings::theme()
+{
+    return themeModeFromString(store().value(QStringLiteral("appearance/theme")).toString());
+}
+
+void Settings::setTheme(ThemeMode mode)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("appearance/theme"), themeModeToString(mode));
+}
+
+QString Settings::themeKey()
+{
+    return themeModeToString(theme());
+}
+
+QString Settings::language()
+{
+    return store().value(QStringLiteral("appearance/language"), QStringLiteral("system")).toString();
+}
+
+void Settings::setLanguage(const QString &language)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("appearance/language"), language);
+}
+
+QString Settings::lastDirectory()
+{
+    return store().value(QStringLiteral("files/lastDirectory")).toString();
+}
+
+void Settings::setLastDirectory(const QString &directory)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("files/lastDirectory"), directory);
+}
+
+QByteArray Settings::windowGeometry()
+{
+    return store().value(QStringLiteral("window/geometry")).toByteArray();
+}
+
+void Settings::setWindowGeometry(const QByteArray &geometry)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/geometry"), geometry);
+}
+
+QByteArray Settings::windowState()
+{
+    return store().value(QStringLiteral("window/state")).toByteArray();
+}
+
+void Settings::setWindowState(const QByteArray &state)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/state"), state);
+}
+
+bool Settings::showThumbnails()
+{
+    return store().value(QStringLiteral("window/thumbnails"), true).toBool();
+}
+
+void Settings::setShowThumbnails(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/thumbnails"), value);
+}
+
+bool Settings::showOutline()
+{
+    return store().value(QStringLiteral("window/outline"), true).toBool();
+}
+
+void Settings::setShowOutline(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("window/outline"), value);
+}
+
+int Settings::processingConcurrency()
+{
+    return store().value(QStringLiteral("processing/concurrency"), 2).toInt();
+}
+
+void Settings::setProcessingConcurrency(int value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("processing/concurrency"), value);
+}
+
+void Settings::sync()
+{
+    QSettings settings;
+    settings.sync();
+}
+
+}  // namespace df
