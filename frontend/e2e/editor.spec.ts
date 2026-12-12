@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -130,5 +131,105 @@ test.describe('DocForge editor', () => {
     await request.delete(`/api/v1/documents/${docId}/permanent`, {
       headers: { 'X-CSRF-Token': csrf },
     });
+  });
+
+  test('preserves highlight geometry across zoom and viewport changes', async ({ page, baseURL }) => {
+    test.skip(!baseURL || new URL(baseURL).hostname !== '127.0.0.1', 'Uses an isolated PDF fixture');
+    const request = page.context().request;
+    await login(page);
+    const session = await (await request.get('/api/v1/auth/me')).json();
+    const headers = { 'X-CSRF-Token': session.csrf_token };
+    const input = execFileSync('/usr/bin/python3', ['-c', `
+import io, sys, pikepdf
+with pikepdf.Pdf.new() as pdf:
+    first = pdf.add_blank_page(page_size=(360, 250))
+    first.MediaBox = pikepdf.Array([10, 20, 370, 270])
+    first.CropBox = pikepdf.Array([40, 35, 310, 205])
+    first.Rotate = 90
+    pdf.add_blank_page(page_size=(180, 310))
+    data = io.BytesIO()
+    pdf.save(data)
+    sys.stdout.buffer.write(data.getvalue())
+`]);
+    const upload = await request.post('/api/v1/documents', {
+      headers,
+      multipart: { file: { name: 'editor-geometry.pdf', mimeType: 'application/pdf', buffer: input } },
+    });
+    expect(upload.status()).toBe(201);
+    const docId = (await upload.json()).documents[0].id;
+    await waitUntilReady(request, docId);
+    await page.goto(`/app/documents/${docId}/edit`);
+    const canvas = page.getByRole('application');
+    const ratio = async () => {
+      const box = await canvas.boundingBox();
+      return box ? box.width / box.height : 0;
+    };
+    const bounds = async () => {
+      const sheet = await canvas.boundingBox();
+      const mark = await page.locator('[data-object-id]').boundingBox();
+      if (!sheet || !mark) return [];
+      return [
+        (mark.x - sheet.x) / sheet.width, (mark.y - sheet.y) / sheet.height,
+        mark.width / sheet.width, mark.height / sheet.height,
+      ];
+    };
+    const highlight = async (x: number, y: number) => {
+      await page.getByRole('button', { name: /^Highlight$|Evidențiere/ }).click();
+      await canvas.scrollIntoViewIfNeeded();
+      const box = await canvas.boundingBox();
+      expect(box).toBeTruthy();
+      const left = box!.x + x * box!.width;
+      const top = box!.y + y * box!.height;
+      await page.mouse.move(left, top);
+      await page.mouse.down();
+      await page.mouse.move(left + box!.width * 0.18, top + box!.height * 0.14, { steps: 4 });
+      await page.mouse.up();
+      await expect(page.locator('[data-object-id]')).toHaveCount(1);
+      const expected = [x, y, 0.18, 0.14];
+      await expect.poll(async () => (await bounds()).map((value) => Math.round(value * 100)))
+        .toEqual(expected.map((value) => Math.round(value * 100)));
+      return expected;
+    };
+    await expect.poll(ratio).toBeCloseTo(170 / 270, 2);
+    await page.getByRole('button', { name: /Zoom out|Micșorează/ }).click();
+    await highlight(0.2, 0.15);
+    await page.getByRole('button', { name: /Zoom in|Mărește/ }).click();
+    await expect.poll(async () => (await bounds()).map((value) => Math.round(value * 100)))
+      .toEqual([20, 15, 18, 14]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('button', { name: /Fit width|Potrivește lățimea/ }).click();
+    await expect.poll(async () => (await bounds()).map((value) => Math.round(value * 100)))
+      .toEqual([20, 15, 18, 14]);
+    await page.setViewportSize({ width: 1440, height: 960 });
+    await page.getByRole('button', { name: 'Page 2', exact: true }).click();
+    await expect.poll(ratio).toBeCloseTo(180 / 310, 2);
+    await page.getByRole('button', { name: /Zoom out|Micșorează/ }).click();
+    await highlight(0.53, 0.23);
+    await page.getByRole('button', { name: /Export PDF|Exportă PDF/i }).click();
+    await page.waitForURL(/\/app\/jobs\/[0-9a-f-]+/);
+    const job = `/api/v1/jobs/${page.url().split('/').pop()}`;
+    await expect.poll(async () => (await (await request.get(job)).json()).job.status)
+      .toBe('succeeded');
+    const download = await request.get(job + '/download');
+    expect(download.status()).toBe(200);
+    execFileSync('/usr/bin/python3', ['-c', `
+from pathlib import Path
+import subprocess, sys, tempfile
+from PIL import Image
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    exported = root / 'output.pdf'
+    exported.write_bytes(sys.stdin.buffer.read())
+    subprocess.run(['pdftoppm', '-r', '72', '-png', '-cropbox', str(exported), str(root / 'page')],
+                   check=True, capture_output=True, timeout=15)
+    for number, (width, height, x, y) in enumerate(((170, 270, .2, .15), (180, 310, .53, .23)), 1):
+        with Image.open(root / f'page-{number}.png') as page:
+            assert page.size == (width, height), page.size
+            rgb = page.getpixel((int(width * (x + .09)), int(height * (y + .07))))
+            assert rgb[0] > 245 and rgb[2] < 235, rgb
+            assert page.getpixel((int(width * (x - .04)), int(height * (y + .07)))) == (255, 255, 255)
+            assert page.getpixel((int(width * (x + .22)), int(height * (y + .07)))) == (255, 255, 255)
+`], { input: await download.body() });
+    expect((await (await request.get(`/api/v1/documents/${docId}/file`)).body()).equals(input)).toBe(true);
   });
 });
