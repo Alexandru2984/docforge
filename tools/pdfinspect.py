@@ -24,7 +24,7 @@ def resource_scopes(pdf):
         yield resources
         if depth >= 8:
             return
-        for item in (resources.get("/XObject") or {}).values():
+        for _, item in (resources.get("/XObject") or {}).items():
             if str(item.get("/Subtype")) != "/Form":
                 continue
             if item.is_indirect:
@@ -306,7 +306,7 @@ def main():
                     fonts = resources.get("/Font")
                     if fonts is None:
                         continue
-                    for font in fonts.values():
+                    for _, font in fonts.items():
                         base = str(font.get("/BaseFont", "unknown"))
                         if base in seen_fonts:
                             continue
@@ -392,7 +392,7 @@ def main():
                     resources = page.obj.get("/Resources")
                     states = resources.get("/ExtGState") if resources is not None else None
                     if states is not None:
-                        for state in states.values():
+                        for _, state in states.items():
                             try:
                                 if float(state.get("/ca", 1)) < 1 or float(state.get("/CA", 1)) < 1:
                                     result["transparency"] = True
