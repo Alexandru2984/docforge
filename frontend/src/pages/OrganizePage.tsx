@@ -547,11 +547,11 @@ export function OrganizePage() {
             <span className="mx-1 text-xs text-muted">
               {selectedItems.length} / {plan.length}
             </span>
-            <Button variant="ghost" size="sm" onClick={() => moveSelected(-1)} disabled={selected.size === 0}>
+            <Button variant="ghost" size="sm" aria-label={t('organize.moveSelectedLeft')} onClick={() => moveSelected(-1)} disabled={selected.size === 0}>
               <ChevronLeft className="size-3.5" />
               {t('organize.moveSelected')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => moveSelected(1)} disabled={selected.size === 0}>
+            <Button variant="ghost" size="sm" aria-label={t('organize.moveSelectedRight')} onClick={() => moveSelected(1)} disabled={selected.size === 0}>
               <ChevronRight className="size-3.5" />
             </Button>
             <Button variant="ghost" size="sm" onClick={duplicateSelected}>

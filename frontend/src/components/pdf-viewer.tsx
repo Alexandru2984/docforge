@@ -85,6 +85,7 @@ function PdfPageView({
   onVisible?: (page: number) => void;
   onNavigate?: (page: number) => void;
 }) {
+  const { t } = useI18n();
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
@@ -254,7 +255,8 @@ function PdfPageView({
         width: size.width ? `${size.width}px` : '100%',
         minHeight: `${placeholderHeight}px`,
       }}
-      aria-label={`Page ${pageNumber}`}
+      role="group"
+      aria-label={t('viewer.pageNumber', { page: pageNumber })}
       data-page={pageNumber}
     >
       <canvas ref={canvasRef} className="block" aria-hidden="true" />

@@ -18,6 +18,8 @@ release process.
   appearances for each radio widget.
 - Allow direct repair of failed PDF analyses after a signature warning, and
   validate the completed repair before making it available.
+- Label viewer pages and navigation controls for assistive technology, and
+  support keyboard focus in editor and comparison scroll areas.
 - Expand isolated PostgreSQL, authorization, document-output and supply-chain checks.
 
 ## 1.7.0 — Stabilization

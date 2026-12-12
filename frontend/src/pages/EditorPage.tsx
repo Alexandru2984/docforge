@@ -1640,6 +1640,9 @@ export function EditorPage() {
 
           <div
             ref={scrollRef}
+            role="region"
+            aria-label={t('editor.pagePreview')}
+            tabIndex={0}
             className="flex max-h-[calc(100dvh-16rem)] min-h-[500px] items-start justify-center overflow-auto rounded-xl border border-line bg-surface-2/50 p-4"
           >
             <div

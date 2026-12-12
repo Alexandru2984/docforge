@@ -121,6 +121,9 @@ function ComparePane({
       </div>
       <div
         ref={scrollRef}
+        role="region"
+        aria-label={doc.name}
+        tabIndex={0}
         onScroll={(event) => {
           const node = event.currentTarget;
           const max = node.scrollHeight - node.clientHeight;
@@ -369,6 +372,7 @@ export function ComparePage() {
           <Button
             variant="outline"
             size="sm"
+            aria-label={t('viewer.previousPage')}
             disabled={page <= 1}
             onClick={() => setPage((value) => Math.max(1, value - 1))}
           >
@@ -378,6 +382,7 @@ export function ComparePage() {
           <Button
             variant="outline"
             size="sm"
+            aria-label={t('viewer.nextPage')}
             disabled={page >= Math.min(docs[0].page_count, docs[1].page_count)}
             onClick={() => setPage((value) => value + 1)}
           >

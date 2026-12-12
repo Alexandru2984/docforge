@@ -89,8 +89,14 @@ release gates for stable 2.0.
 - Lighthouse thresholds and the public matrix remain unchanged. Baseline
   values are in the independent review. This candidate's run, and its browser
   coverage and measurements, are recorded under Release verification.
-  Repeated editor canvas memory and wider manual accessibility measurements
-  remain open.
+  Six isolated Chromium library-to-viewer-to-editor cycles disconnected
+  all tracked document canvases and left no tracked live object URLs after
+  returning to the library. Post-GC renderer JS heap was 11.9 MiB on the first
+  return and 13.0 MiB on the last. This small sample does not measure renderer
+  RSS, GPU memory or long-session behavior. Axe found invalid page labels,
+  unnamed navigation controls and unfocusable scrolling regions. The
+  workspace regression covers viewer, editor, organizer, annotations, forms
+  and comparison, plus keyboard activation of the next-page control.
 - Authenticated production smoke requires a dedicated synthetic account
   created through the application's invitation workflow. No such account
   was available during the observed baseline. Existing credentials and user
