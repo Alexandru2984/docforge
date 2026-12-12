@@ -1,9 +1,14 @@
+from contextlib import redirect_stdout
+import importlib.util
+import io
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -159,6 +164,74 @@ class ConversionHelperTests(unittest.TestCase):
                 self.assertIn('t="inlineStr"', sheet)
                 self.assertIn(">=SUM(A1:A2)<", sheet)
                 self.assertNotIn("<f>", sheet)
+
+    def test_pdfa_timeout_and_failed_validation_never_claim_conformance(self):
+        if not shutil_which("gs"):
+            self.skipTest("Ghostscript is not installed")
+        spec = importlib.util.spec_from_file_location("pdfa_helper", Path(TOOLS) / "pdfa.py")
+        helper = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(helper)
+        actual_run = helper.run
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.pdf"
+            self._pdf(str(source))
+            for status in ("timed_out", "failed"):
+                with self.subTest(status=status):
+                    output = Path(directory) / f"{status}.pdf"
+                    report = Path(directory) / f"{status}.txt"
+                    request = {"input": str(source), "output": str(output), "report": str(report)}
+
+                    def run(argv, timeout):
+                        if argv[0] == "gs":
+                            return actual_run(argv, timeout=timeout)
+                        if status == "timed_out":
+                            raise subprocess.TimeoutExpired(argv, timeout)
+                        return subprocess.CompletedProcess(argv, 1, "FAIL synthetic conformance rule\n", "")
+
+                    captured = io.StringIO()
+                    with (patch.object(helper, "validator_version", return_value="veraPDF test"),
+                          patch.object(helper, "run", side_effect=run),
+                          patch("sys.stdin", io.StringIO(json.dumps(request))),
+                          redirect_stdout(captured)):
+                        self.assertEqual(helper.main(), 0)
+                    result = json.loads(captured.getvalue())
+                    self.assertEqual(result["conversion"], "succeeded")
+                    self.assertEqual(result["validation"], status)
+                    self.assertNotIn("validated_profile", result)
+                    self.assertTrue(output.is_file())
+                    expected = "No conformance result" if status == "timed_out" else "FAIL synthetic"
+                    self.assertIn(expected, report.read_text(encoding="utf-8"))
+
+    def test_pdfa_rejects_encrypted_input_and_verapdf_rejects_false_metadata(self):
+        import pikepdf
+
+        if not shutil_which("gs"):
+            self.skipTest("Ghostscript is not installed")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source.pdf"
+            encrypted = Path(directory) / "encrypted.pdf"
+            declared = Path(directory) / "declared.pdf"
+            output = Path(directory) / "output.pdf"
+            self._pdf(str(source))
+            with pikepdf.open(source) as pdf:
+                pdf.save(encrypted, encryption=pikepdf.Encryption(owner="fixture-owner", user="fixture-user"))
+                with pdf.open_metadata(set_pikepdf_as_editor=False) as metadata:
+                    metadata["pdfaid:part"] = "2"
+                    metadata["pdfaid:conformance"] = "B"
+                pdf.save(declared)
+            result = run_helper("pdfa.py", {"input": str(encrypted), "output": str(output)})
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(json.loads(result.stdout)["error"], "pdfa_failed")
+            validator = Path(os.getenv("DOCFORGE_VERAPDF", "/opt/docforge/verapdf/verapdf"))
+            if not validator.is_file():
+                self.assertNotIn("DOCFORGE_VERAPDF", os.environ)
+                self.skipTest("veraPDF is not installed")
+            result = subprocess.run(
+                [validator, "-f", "2b", "--format", "text", declared],
+                text=True, capture_output=True, timeout=40,
+            )
+            self.assertRegex(result.stdout, r"(?m)^FAIL ")
+            self.assertNotRegex(result.stdout, r"(?m)^PASS ")
 
 
 def shutil_which(name):

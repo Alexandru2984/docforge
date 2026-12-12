@@ -9,6 +9,8 @@ import os
 import subprocess
 import sys
 
+import pikepdf
+
 VERAPDF = os.environ.get("DOCFORGE_VERAPDF", "/opt/docforge/verapdf/verapdf")
 
 
@@ -43,9 +45,16 @@ def main():
     profile = str(payload.get("profile", "2b"))
     if profile not in ("2b", "1b", "3b"):
         raise ValueError("unsupported PDF/A profile")
+    try:
+        with pikepdf.open(source) as pdf:
+            if pdf.is_encrypted:
+                raise ValueError("Decrypt the PDF before converting it to PDF/A")
+            source_pages = len(pdf.pages)
+    except pikepdf.PasswordError as exc:
+        raise ValueError("Decrypt the PDF before converting it to PDF/A") from exc
 
     gs_args = [
-        "gs", "-q", "-dNOPAUSE", "-dBATCH", f"-dPDFA={profile[0]}",
+        "gs", "-q", "-dNOPAUSE", "-dBATCH", "-dPDFSTOPONERROR", f"-dPDFA={profile[0]}",
         "-dPDFACompatibilityPolicy=1", "-sDEVICE=pdfwrite",
         "-sColorConversionStrategy=UseDeviceIndependentColor",
         "-sProcessColorModel=DeviceRGB", f"-sOutputFile={output}", source,
@@ -56,6 +65,9 @@ def main():
             "Ghostscript conversion failed: "
             + (result.stderr or result.stdout or "unknown error")[:300]
         )
+    with pikepdf.open(output) as converted:
+        if source_pages == 0 or len(converted.pages) != source_pages or converted.is_encrypted:
+            raise ValueError("Ghostscript did not produce the expected unencrypted pages")
 
     outcome = {
         "ok": True,

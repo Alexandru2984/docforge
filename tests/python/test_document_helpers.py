@@ -73,6 +73,43 @@ class TextDiffTests(unittest.TestCase):
 
 
 class PdfHelperTests(unittest.TestCase):
+    def test_overlay_tracks_visible_coordinates_on_mixed_page_boxes(self):
+        from PIL import Image
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, flattened, output = [
+                os.path.join(directory, name + ".pdf") for name in ("source", "flattened", "output")
+            ]
+            with pikepdf.Pdf.new() as pdf:
+                first = pdf.add_blank_page(page_size=(360, 250))
+                first.MediaBox = pikepdf.Array([10, 20, 370, 270])
+                first.CropBox = pikepdf.Array([40, 35, 310, 205])
+                first.Rotate = 90
+                pdf.add_blank_page(page_size=(180, 310))
+                pdf.save(source)
+            subprocess.run(["qpdf", "--flatten-rotation", source, "--", flattened],
+                           capture_output=True, check=True, timeout=30)
+            result = run_helper("overlay.py", {
+                "input": flattened, "output": output,
+                "all": [{"type": "rect", "x": 0.1, "y": 0.2, "w": 0.2, "h": 0.15,
+                         "color": "#ff0000", "fill": "#ff0000"}],
+            })
+            self.assertEqual(result.returncode, 0, result.stdout)
+            prefix = os.path.join(directory, "rendered")
+            subprocess.run(["pdftoppm", "-r", "72", "-cropbox", "-png", output, prefix],
+                           capture_output=True, check=True, timeout=30)
+            for page, size in enumerate(((170, 270), (180, 310)), 1):
+                with self.subTest(page=page), Image.open(f"{prefix}-{page}.png") as image:
+                    self.assertEqual(image.size, size)
+                    self.assertEqual(image.getpixel((int(size[0] * 0.2), int(size[1] * 0.25))), (255, 0, 0))
+                    self.assertEqual(image.getpixel((int(size[0] * 0.8), int(size[1] * 0.75))), (255, 255, 255))
+            with pikepdf.open(output) as pdf, pikepdf.open(flattened) as reference:
+                self.assertEqual(list(pdf.pages[0].MediaBox), list(reference.pages[0].MediaBox))
+                self.assertEqual(list(pdf.pages[0].CropBox), list(reference.pages[0].CropBox))
+            with pikepdf.open(source) as original:
+                self.assertEqual(int(original.pages[0].Rotate), 90)
+
     def test_strip_removes_metadata_and_keeps_attachments(self):
         import pikepdf
 
