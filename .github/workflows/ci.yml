@@ -227,7 +227,9 @@ jobs:
       - name: Test PostgreSQL job transitions
         env:
           DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
-        run: ctest --test-dir build --no-tests=error --output-on-failure --timeout 45
+        run: |
+          python3 tests/postgres-publication-faults.py -- \
+            ctest --test-dir build --no-tests=error --output-on-failure --timeout 45
       - name: Instrument PostgreSQL lifecycle and storage publication
         env:
           DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
@@ -236,8 +238,9 @@ jobs:
             '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
             '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
           cmake --build build-sanitized -j2 --target docforge-db-tests
-          UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-sanitized -R '^job-lifecycle$' \
-            --no-tests=error --output-on-failure --timeout 60
+          UBSAN_OPTIONS=halt_on_error=1 python3 tests/postgres-publication-faults.py -- \
+            ctest --test-dir build-sanitized -R '^job-lifecycle$' \
+              --no-tests=error --output-on-failure --timeout 60
       - name: Start API and worker
         env:
           DOCFORGE_ENV: development

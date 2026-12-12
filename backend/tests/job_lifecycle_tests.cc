@@ -107,7 +107,95 @@ class OutputPublication : public testing::Test
                    pqxx::params{job.id});
         jobs.recover_stale(30);
     }
+
+    std::string fault_dsn(const std::string &name)
+    {
+        return std::string(std::getenv("DOCFORGE_TEST_DATABASE")) + " host=" +
+               std::getenv("DOCFORGE_TEST_FAULT_SOCKET") +
+               " hostaddr='' port=5432 sslmode=disable gssencmode=disable "
+               "connect_timeout=3 application_name=" + name;
+    }
 };
+
+TEST_F(OutputPublication, RetainsCommittedDocumentsWhenAcknowledgmentIsLost)
+{
+    if (!std::getenv("DOCFORGE_TEST_FAULT_SOCKET"))
+        GTEST_SKIP() << "requires the PostgreSQL connection fault fixture";
+    const auto job = claim();
+    Db disconnected(fault_dsn("df-lost-ack"), 1, "docforge-ack-test");
+    Documents publisher(disconnected, storage, settings);
+    auto first = output("first.txt", "first");
+    first.thumbnail_path = output("thumb.png", "thumbnail bytes").path;
+    EXPECT_THROW(publisher.publish_job_outputs(job, {first, output("second.txt", "second")},
+                                               {}, false, {}), pqxx::in_doubt_error);
+
+    const auto completed = jobs.get(owner, job.id);
+    ASSERT_EQ(completed.status, "succeeded");
+    const auto ids = json_parse(completed.output_ids_json);
+    ASSERT_EQ(ids.size(), 2);
+    EXPECT_EQ(documents.count(owner), 2);
+    EXPECT_EQ(documents.usage(owner), 11);
+    EXPECT_FALSE(jobs.fail(job.id, job.lease_id, "connection_lost", {}, true));
+    EXPECT_FALSE(documents.publish_job_outputs(job, {output("retry.txt", "retry")}, {}, false, {}));
+    EXPECT_TRUE(planned_keys(job).empty());
+
+    documents.reconcile_job_outputs(20);
+    for (const auto &id : ids)
+    {
+        const auto doc = documents.get(owner, id.asString());
+        EXPECT_TRUE(storage.exists(doc.storage_key));
+    }
+    const auto published = documents.get(owner, ids[0].asString());
+    EXPECT_EQ(published.sha256, sha256_hex("first"));
+    EXPECT_TRUE(storage.exists(published.thumb_key));
+    EXPECT_EQ(jobs.get(owner, job.id).status, "succeeded");
+    EXPECT_EQ(documents.usage(owner), 11);
+}
+
+TEST_F(OutputPublication, DefersReconciliationUntilDatabaseConfirmsAbortedAttempt)
+{
+    if (!std::getenv("DOCFORGE_TEST_FAULT_SOCKET"))
+        GTEST_SKIP() << "requires the PostgreSQL connection fault fixture";
+    const auto job = claim();
+    Db disconnected(fault_dsn("df-before-commit"), 1, "docforge-commit-test");
+    Documents publisher(disconnected, storage, settings);
+    EXPECT_THROW(publisher.publish_job_outputs(job, {output("first.txt", "first"),
+                                                     output("second.txt", "second")},
+                                               {}, false, {}), pqxx::failure);
+    const auto abandoned = planned_keys(job);
+    ASSERT_EQ(abandoned.size(), 2);
+    EXPECT_EQ(documents.count(owner), 0);
+    EXPECT_EQ(documents.usage(owner), 0);
+    EXPECT_EQ(jobs.get(owner, job.id).status, "running");
+    EXPECT_TRUE(storage.exists(abandoned[0]));
+    EXPECT_TRUE(storage.exists(abandoned[1]));
+    expire(job);
+    auto retry = jobs.claim("publication-retry");
+    ASSERT_TRUE(retry);
+    ASSERT_EQ(retry->id, job.id);
+    ASSERT_NE(retry->lease_id, job.lease_id);
+
+    Db unavailable(fault_dsn("df-reconcile-offline"), 1, "docforge-outage-test");
+    Documents reconciler(unavailable, storage, settings);
+    EXPECT_THROW(reconciler.reconcile_job_outputs(20), pqxx::broken_connection);
+    EXPECT_TRUE(storage.exists(abandoned[0]));
+    EXPECT_TRUE(storage.exists(abandoned[1]));
+    EXPECT_EQ(planned_keys(job), abandoned);
+    EXPECT_FALSE(documents.publish_job_outputs(job, {output("stale.txt", "stale")}, {}, false, {}));
+    ASSERT_TRUE(documents.publish_job_outputs(*retry, {output("retry.txt", "retry")},
+                                              {}, false, {}));
+    documents.reconcile_job_outputs(20);
+    EXPECT_FALSE(storage.exists(abandoned[0]));
+    EXPECT_FALSE(storage.exists(abandoned[1]));
+    EXPECT_TRUE(planned_keys(job).empty());
+    EXPECT_EQ(documents.count(owner), 1);
+    EXPECT_EQ(documents.usage(owner), 5);
+    const auto completed = jobs.get(owner, job.id);
+    ASSERT_EQ(completed.status, "succeeded");
+    const auto ids = json_parse(completed.output_ids_json);
+    ASSERT_EQ(ids.size(), 1);
+    EXPECT_TRUE(storage.exists(documents.get(owner, ids[0].asString()).storage_key));
+}
 
 TEST_F(OutputPublication, CommitsEveryFileAndPartialBatchSummaryTogether)
 {
