@@ -117,7 +117,7 @@ written to job params or logs.
 | `extract_attachments` | none |
 | `compare` | none; result contains text diff and metadata |
 | `editor_export` | `overlay.pages`, `name` |
-| `fill_forms` | `values` object, keyed by the full hierarchical field name |
+| `fill_forms` | `values` object, keyed by the full hierarchical field name. Multi-select choice fields accept an array of export values. |
 | `flatten_forms` | none; renders appearances and removes form widgets |
 | `pdf_to_docx` | `mode` (`text`/`layout`/`ocr`), `pages` |
 | `extract_tables` | `pages`, `format` (`csv`/`xlsx`), `min_rows`, `min_columns` |

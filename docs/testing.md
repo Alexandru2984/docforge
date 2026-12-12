@@ -9,6 +9,14 @@ The PostgreSQL suite uses a migrated test database and interrupts only its own
 synthetic connection. The authorization test creates two invited test users and
 requires a loopback deployment with a synthetic administrator.
 
+The hosted lifecycle suite runs through `tests/postgres-publication-faults.py`.
+This test-only Unix socket fixture observes PostgreSQL's commit completion
+before dropping the reply, stops another attempt before it sends its commit,
+and interrupts a separate reconciliation connection. Run it locally with a
+private PostgreSQL socket and the isolated test DSN. The browser suite uses
+instrumented API and worker builds, alongside the dedicated C++ leak and
+concurrency checks.
+
 ## Historical results (2026-12-11)
 
 Environment: production-like Linux VPS, GCC 15.2, Drogon 1.9.11, PostgreSQL 18,

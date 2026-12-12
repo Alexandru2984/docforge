@@ -67,11 +67,13 @@ deployment, these obligations still deserve legal review.
 
 CI publishes an SPDX SBOM for the frontend and a CycloneDX inventory for
 selected Ubuntu runtime packages, C++ source revisions, Python packages,
-Java and veraPDF. The runtime artifact includes native ELF linkage. The npm
+Java and veraPDF. The runtime artifact includes native ELF linkage and
+SHA-256 hashes and Maven coordinates from the installed validator JARs. The npm
 lockfile and installed package versions identify the applicable dependencies.
 The inventory describes the runner environment. Use the same script with
-verified source revisions when recording a deployed build. Transitive Java
-artifacts and build attestations remain open.
+verified source revisions when recording a deployed build. Java libraries
+without embedded Maven metadata and full build attestations remain outside
+the current inventory.
 
 ## Dependency policy
 
@@ -119,6 +121,16 @@ DocForge invokes the OCRmyPDF command-line program. The separately distributed
 example watcher described in its
 [upstream advisory](https://github.com/ocrmypdf/OCRmyPDF/security/advisories/GHSA-jr24-5gpp-fwx7)
 is outside the DocForge execution path.
+
+The installed veraPDF 1.30.4 bundle contains Jackson Core and Databind
+2.22.3. Core matches the fix for the parser advisory reviewed in this cycle.
+Databind remains in the upstream class-name polymorphism advisory's affected
+range. DocForge's invocation accepts a PDF and requests a text verdict. The
+installed validator has no Spring classes and its own classes contain no
+calls that enable Jackson default typing or class-name type annotations.
+The reviewed DocForge validation path did not expose the advisory's
+preconditions. [Core advisory](https://github.com/FasterXML/jackson-core/security/advisories/GHSA-7hhh-6rmp-j9qf),
+[Databind advisory](https://github.com/FasterXML/jackson-databind/security/advisories/GHSA-m8xf-2cr7-77ph).
 
 ## Validation
 

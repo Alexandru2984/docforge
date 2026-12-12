@@ -4,6 +4,19 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 2.0.0 — Stable document workspace
+
+- Verify job publication when a database acknowledgment is lost and preserve
+  unfinished files while reconciliation lacks database evidence.
+- Apply administrative settings atomically, protect the last active
+  administrator and enforce trash state before permanent deletion.
+- Remove active and trashed files on confirmed account deletion.
+- Fill inherited PDF choice fields with multiple selections and preserve
+  their visible state when flattening.
+- Inspect fonts and images inside nested PDF form resources.
+- Expand database fault, browser, document-fidelity and sanitizer coverage.
+  Record the validator's bundled Java components in the runtime SBOM.
+
 ## 1.7.1 — Publication and authorization corrections
 
 - Publish job outputs, their quota usage and the final job status together.
