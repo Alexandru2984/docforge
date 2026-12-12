@@ -61,6 +61,7 @@ private:
     QCheckBox *m_wrap{nullptr};
     QCheckBox *m_autoHeight{nullptr};
     QLabel *m_overflow{nullptr};
+    QPushButton *m_fitText{nullptr};
     QSpinBox *m_x{nullptr};
     QSpinBox *m_y{nullptr};
     QSpinBox *m_width{nullptr};

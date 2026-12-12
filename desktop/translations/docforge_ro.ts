@@ -918,6 +918,10 @@
         <translation>Editor</translation>
     </message>
     <message>
+        <source>Organizer</source>
+        <translation>Organizator</translation>
+    </message>
+    <message>
         <source>%1 (missing)</source>
         <translation>%1 (lipsește)</translation>
     </message>
@@ -1046,6 +1050,14 @@
     <message>
         <source>Grow height with the text</source>
         <translation>Crește înălțimea odată cu textul</translation>
+    </message>
+    <message>
+        <source>Fit text</source>
+        <translation>Potrivește textul</translation>
+    </message>
+    <message>
+        <source>Shrink the font until the text fits the box</source>
+        <translation>Micșorează fontul până când textul încape în casetă</translation>
     </message>
     <message>
         <source>Geometry</source>
@@ -1867,6 +1879,30 @@ Salvați o schiță locală înainte de închidere?</translation>
         <translation>Schița a fost salvată local.</translation>
     </message>
     <message>
+        <source>Reconstruct as flowing document</source>
+        <translation>Reconstruiește ca document curgător</translation>
+    </message>
+    <message>
+        <source>This extracts the visible text and creates an editable flowing document. Original fonts, columns, images and exact layout are not preserved. The source PDF is not modified.
+
+Continue?</source>
+        <translation>Aceasta extrage textul vizibil și creează un document editabil cu text curgător. Fonturile, coloanele, imaginile și aspectul exact original nu sunt păstrate. PDF-ul sursă nu este modificat.
+
+Continuați?</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Pagina %1</translation>
+    </message>
+    <message>
+        <source>No extractable text was found.</source>
+        <translation>Nu s-a găsit text care poate fi extras.</translation>
+    </message>
+    <message>
+        <source>Workspace layout reset.</source>
+        <translation>Aspectul spațiului de lucru a fost resetat.</translation>
+    </message>
+    <message>
         <source>Nothing to export</source>
         <translation>Nimic de exportat</translation>
     </message>
@@ -2097,6 +2133,22 @@ Salvați o schiță locală înainte de închidere?</translation>
     <message>
         <source>&amp;Linearize PDF…</source>
         <translation>&amp;Linearizează PDF…</translation>
+    </message>
+    <message>
+        <source>Reconstruct as &amp;flowing document…</source>
+        <translation>Reconstruiește ca &amp;document curgător…</translation>
+    </message>
+    <message>
+        <source>Create an approximate flowing-text document from the current PDF</source>
+        <translation>Creează un document aproximativ cu text curgător din PDF-ul curent</translation>
+    </message>
+    <message>
+        <source>Reset &amp;workspace layout</source>
+        <translation>Resetează aspectul &amp;spațiului de lucru</translation>
+    </message>
+    <message>
+        <source>Reset only DocForge panel and window layout preferences</source>
+        <translation>Resetează doar preferințele DocForge pentru panouri și fereastră</translation>
     </message>
     <message>
         <source>Add &amp;annotation…</source>
@@ -2661,6 +2713,14 @@ Salvați o schiță locală înainte de închidere?</translation>
         <translation>Inversează ordinea paginilor</translation>
     </message>
     <message>
+        <source>Save draft</source>
+        <translation>Salvează schița</translation>
+    </message>
+    <message>
+        <source>Save an organizer draft</source>
+        <translation>Salvează o schiță de organizator</translation>
+    </message>
+    <message>
         <source>Select all</source>
         <translation>Selectează tot</translation>
     </message>
@@ -2687,6 +2747,50 @@ Salvați o schiță locală înainte de închidere?</translation>
     <message>
         <source>Preview failed</source>
         <translation>Previzualizarea a eșuat</translation>
+    </message>
+    <message>
+        <source>The organizer draft is damaged.</source>
+        <translation>Schița organizatorului este deteriorată.</translation>
+    </message>
+    <message>
+        <source>The organizer draft has no pages.</source>
+        <translation>Schița organizatorului nu are pagini.</translation>
+    </message>
+    <message>
+        <source>A source document is missing: %1</source>
+        <translation>Lipsește un document sursă: %1</translation>
+    </message>
+    <message>
+        <source>Drafts</source>
+        <translation>Schițe</translation>
+    </message>
+    <message>
+        <source>Local history is unavailable.</source>
+        <translation>Istoricul local nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Save organizer draft</source>
+        <translation>Salvează schița organizatorului</translation>
+    </message>
+    <message>
+        <source>Draft name:</source>
+        <translation>Numele schiței:</translation>
+    </message>
+    <message>
+        <source>Page plan %1</source>
+        <translation>Plan de pagini %1</translation>
+    </message>
+    <message>
+        <source>Cannot save draft</source>
+        <translation>Nu se poate salva schița</translation>
+    </message>
+    <message>
+        <source>The drafts folder is unavailable.</source>
+        <translation>Folderul schițelor nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Organizer draft saved locally.</source>
+        <translation>Schița organizatorului a fost salvată local.</translation>
     </message>
     <message>
         <source>Add PDF documents</source>

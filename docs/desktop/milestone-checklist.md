@@ -33,12 +33,14 @@ verified.
       four-side crop, undo/redo, preview and export.
 - [x] SQLite v2 library: references, managed copies, favorites, tags,
       collections, search/filter/sort, missing detection, import/reference/removal.
-- [x] Editor drafts: debounced autosave, recovery prompt, source-change warning,
-      rename, duplicate and delete. Drafts are not auto-discarded.
+- [x] Editor and organizer drafts: debounced editor autosave, recovery prompt,
+      source-change warning, rename, duplicate, delete and organizer plan
+      save/load. Drafts are not auto-discarded.
 - [x] Native annotations: square, text note, highlight, underline and line;
       append-only creation; existing annotations and form widgets preserved.
 - [x] New flowing-document mode with rich text, images, tables, page size,
-      orientation, margins, automatic pagination and PDF export.
+      orientation, margins, automatic pagination and PDF export; explicit
+      approximate PDF-to-flowing reconstruction with a fidelity warning.
 - [x] English and Romanian catalogs complete (741 messages, 0 unfinished).
 - [x] 14 CTest suites pass locally.
 - [x] Helper runtime created in `desktop/.venv` with pikepdf 10.18.4 and
@@ -56,14 +58,13 @@ verified.
 - Existing annotations are preserved but not directly editable; appearances are
   not regenerated. FreeText/Ink annotation creation is not exposed in the UI
   (the helper supports Ink).
-- Organizer drafts are not persisted; organizer work is exported before closing.
-- Overlay text has no collision detection or explicit "fit text" action; the
-  fixed-height overflow warning is implemented.
-- Flowing mode creates new documents. Reconstructing an arbitrary opened PDF
-  into flowing text is not implemented.
+- Overlay text has no collision detection; an explicit "Fit text" action and
+  fixed-height overflow warning are implemented.
+- Flowing reconstruction is approximate and loses original fonts, columns,
+  images and exact layout; it is an explicit, warned operation.
 - No page numbers/headers/footers in the new-document mode.
-- Workspace panel visibility is saved through the window state, but there is no
-  named workspace or explicit reset action.
+- Workspace panel visibility is saved through the window state; a layout reset
+  action exists, but named workspaces do not.
 - Windows and macOS builds have not been executed.
 - Library import copy does not deduplicate identical files.
 - No measured performance benchmarks were recorded; caches remain bounded.
@@ -85,7 +86,7 @@ verified.
 ## Next recommended action
 
 1. Run the updated Desktop CI and correct environment differences.
-2. Complete organizer drafts and direct existing-annotation editing.
+2. Complete direct existing-annotation editing and richer reconstruction.
 3. Add an explicit PDF-to-flowing-text reconstruction mode with fidelity
    warnings.
 4. Decide licensing before packaging or distribution.

@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QThread>
 #include <QComboBox>
+#include <QDateTime>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
@@ -15,9 +16,13 @@
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIcon>
+#include <QInputDialog>
+#include <QLineEdit>
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QSaveFile>
+#include <QUuid>
 #include <QPainter>
 #include <QPdfDocument>
 #include <QPdfDocumentRenderOptions>
@@ -32,6 +37,7 @@
 #include <cmath>
 
 #include "core/AppPaths.h"
+#include "core/Database.h"
 #include "app/Icons.h"
 #include "app/Theme.h"
 #include "core/Settings.h"
@@ -109,11 +115,14 @@ OrganizerPage OrganizerPage::fromJson(const QJsonObject &object)
     return pageFromJson(object);
 }
 
-PageOrganizerDialog::PageOrganizerDialog(JobManager *jobs,
+PageOrganizerDialog::PageOrganizerDialog(JobManager *jobs, Database *database,
                                          const QStringList &sources,
                                          const QString &defaultOutputDir,
                                          QWidget *parent)
-    : QDialog(parent), m_jobs(jobs), m_defaultOutputDir(defaultOutputDir)
+    : QDialog(parent),
+      m_jobs(jobs),
+      m_database(database),
+      m_defaultOutputDir(defaultOutputDir)
 {
     setWindowTitle(tr("Page organizer"));
     setModal(false);
@@ -187,6 +196,8 @@ void PageOrganizerDialog::buildUi()
     makeButton(QStringLiteral("redo"), QString(), tr("Redo"), [this] { redo(); });
     makeButton(QStringLiteral("reverse"), tr("Reverse"), tr("Reverse page order"),
                [this] { reversePages(); });
+    makeButton(QStringLiteral("save"), tr("Save draft"), tr("Save an organizer draft"),
+               [this] { saveDraft(); });
     toolbar->addStretch();
     makeButton(QStringLiteral("split"), tr("Select all"), tr("Select all pages"),
                [this] { m_list->selectAll(); });
@@ -262,7 +273,7 @@ void PageOrganizerDialog::buildUi()
     }
 }
 
-bool PageOrganizerDialog::loadSource(const QString &path)
+bool PageOrganizerDialog::loadSource(const QString &path, bool addPages)
 {
     const QString absolute = QFileInfo(path).absoluteFilePath();
     if (m_documents.contains(absolute))
@@ -284,13 +295,97 @@ bool PageOrganizerDialog::loadSource(const QString &path)
     }
     m_documents.insert(absolute, document);
     m_pageCounts.insert(absolute, document->pageCount());
-    for (int page = 0; page < document->pageCount(); ++page) {
-        OrganizerPage entry;
-        entry.source = absolute;
-        entry.page = page;
-        m_pages.append(entry);
+    if (addPages) {
+        for (int page = 0; page < document->pageCount(); ++page) {
+            OrganizerPage entry;
+            entry.source = absolute;
+            entry.page = page;
+            m_pages.append(entry);
+        }
     }
     return true;
+}
+
+bool PageOrganizerDialog::loadPlanFile(const QString &path, QString *error)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        if (error)
+            *error = file.errorString();
+        return false;
+    }
+    const QJsonDocument document = QJsonDocument::fromJson(file.readAll());
+    if (!document.isObject()) {
+        if (error)
+            *error = tr("The organizer draft is damaged.");
+        return false;
+    }
+    const QJsonArray pages = document.object().value(QStringLiteral("pages")).toArray();
+    if (pages.isEmpty()) {
+        if (error)
+            *error = tr("The organizer draft has no pages.");
+        return false;
+    }
+    m_pages.clear();
+    for (const QJsonValue &value : pages)
+        m_pages.append(OrganizerPage::fromJson(value.toObject()));
+    QSet<QString> seen;
+    for (const OrganizerPage &page : m_pages) {
+        if (!page.blank && !page.source.isEmpty() && !seen.contains(page.source)) {
+            seen.insert(page.source);
+            if (!loadSource(page.source, false)) {
+                if (error)
+                    *error = tr("A source document is missing: %1").arg(page.source);
+                return false;
+            }
+        }
+    }
+    rebuild();
+    return true;
+}
+
+void PageOrganizerDialog::saveDraft()
+{
+    if (!m_database) {
+        QMessageBox::information(this, tr("Drafts"),
+                                 tr("Local history is unavailable."));
+        return;
+    }
+    if (m_pages.isEmpty())
+        return;
+    bool accepted = false;
+    const QString name = QInputDialog::getText(
+        this, tr("Save organizer draft"), tr("Draft name:"), QLineEdit::Normal,
+        tr("Page plan %1").arg(QDateTime::currentDateTime().toString(
+            QStringLiteral("yyyy-MM-dd HH:mm"))),
+        &accepted);
+    if (!accepted || name.trimmed().isEmpty())
+        return;
+    QJsonObject plan;
+    QStringList sources;
+    buildPlan(&plan, &sources);
+    const QString directory = AppPaths::draftsDir();
+    if (!QDir().mkpath(directory)) {
+        QMessageBox::warning(this, tr("Cannot save draft"),
+                             tr("The drafts folder is unavailable."));
+        return;
+    }
+    const QString path = QDir(directory).filePath(
+        QStringLiteral("organizer-%1.json")
+            .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QSaveFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        QMessageBox::warning(this, tr("Cannot save draft"), file.errorString());
+        return;
+    }
+    file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
+    if (!file.commit()) {
+        QMessageBox::warning(this, tr("Cannot save draft"), file.errorString());
+        return;
+    }
+    m_database->saveDraft(QStringLiteral("organizer"), QStringLiteral(""),
+                          name.trimmed(), path, 0, 0);
+    m_summary->setText(tr("Organizer draft saved locally."));
 }
 
 void PageOrganizerDialog::addSources()

@@ -127,6 +127,14 @@ void Settings::setProcessingConcurrency(int value)
     settings.setValue(QStringLiteral("processing/concurrency"), value);
 }
 
+void Settings::resetWorkspace()
+{
+    QSettings settings;
+    settings.remove(QStringLiteral("window"));
+    settings.remove(QStringLiteral("files/lastDirectory"));
+    settings.sync();
+}
+
 void Settings::sync()
 {
     QSettings settings;

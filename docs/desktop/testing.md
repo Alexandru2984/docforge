@@ -73,8 +73,8 @@ Manual checklist:
 3. Use layers to lock/hide and reorder objects; undo/redo.
 4. Export an edited PDF and compare it with the preview.
 5. Enable Edit text and replace a supported run; export and verify extraction.
-6. Open the organizer, add multiple sources, reorder, crop, insert a blank page
-   and export.
+6. Open the organizer, add multiple sources, reorder, crop, insert a blank page,
+   save a draft and export.
 7. Add a native annotation and inspect it in an external PDF reader.
 8. Import a library copy, add tags/collection and remove the reference without
    deleting the original.

@@ -97,6 +97,8 @@ private:
     void openPageOrganizer();
     void openNewDocument();
     void openAnnotationDialog();
+    void reconstructFlowingDocument();
+    void resetWorkspace();
     void openDraftsDialog();
     void recoverDraft(qint64 id);
     void scheduleEditorDraft(PdfTab *tab);
@@ -211,6 +213,8 @@ private:
     QAction *m_draftsAction{nullptr};
     QAction *m_newDocumentAction{nullptr};
     QAction *m_annotateAction{nullptr};
+    QAction *m_reconstructAction{nullptr};
+    QAction *m_resetWorkspaceAction{nullptr};
     QAction *m_nativeTextAction{nullptr};
     QAction *m_undoAction{nullptr};
     QAction *m_redoAction{nullptr};

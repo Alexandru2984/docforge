@@ -90,10 +90,12 @@ void DraftsDialog::reload()
         auto *name = new QTableWidgetItem(draft.name);
         name->setData(Qt::UserRole, draft.id);
         m_table->setItem(row, 0, name);
-        m_table->setItem(row, 1, new QTableWidgetItem(
-                                     draft.kind == QLatin1String("editor")
-                                         ? tr("Editor")
-                                         : draft.kind));
+        QString kind = draft.kind;
+        if (draft.kind == QLatin1String("editor"))
+            kind = tr("Editor");
+        else if (draft.kind == QLatin1String("organizer"))
+            kind = tr("Organizer");
+        m_table->setItem(row, 1, new QTableWidgetItem(kind));
         auto *source = new QTableWidgetItem(draft.sourcePath);
         if (!draft.sourcePath.isEmpty() &&
             !QFileInfo::exists(draft.sourcePath)) {

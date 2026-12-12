@@ -34,6 +34,7 @@ public:
     static int processingConcurrency();
     static void setProcessingConcurrency(int value);
 
+    static void resetWorkspace();
     static void sync();
 };
 

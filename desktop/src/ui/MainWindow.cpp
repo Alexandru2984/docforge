@@ -464,6 +464,14 @@ void MainWindow::createActions()
     connect(m_annotateAction, &QAction::triggered, this,
             &MainWindow::openAnnotationDialog);
 
+    m_reconstructAction = new QAction(this);
+    connect(m_reconstructAction, &QAction::triggered, this,
+            &MainWindow::reconstructFlowingDocument);
+
+    m_resetWorkspaceAction = new QAction(this);
+    connect(m_resetWorkspaceAction, &QAction::triggered, this,
+            &MainWindow::resetWorkspace);
+
     m_duplicatePageObjectAction = new QAction(this);
     connect(m_duplicatePageObjectAction, &QAction::triggered, this, [this] {
         PdfTab *tab = currentTab();
@@ -585,6 +593,8 @@ void MainWindow::createActions()
         {m_organizerAction, "OrganizerAction"},
         {m_newDocumentAction, "NewDocumentAction"},
         {m_annotateAction, "AnnotateAction"},
+        {m_reconstructAction, "ReconstructAction"},
+        {m_resetWorkspaceAction, "ResetWorkspaceAction"},
         {m_selectToolAction, "SelectToolAction"},
     };
     for (const auto &[action, name] : namedActions)
@@ -615,6 +625,7 @@ void MainWindow::createMenus()
     m_editMenu->addAction(m_insertImageAction);
     m_editMenu->addAction(m_duplicatePageObjectAction);
     m_editMenu->addAction(m_exportEditedAction);
+    m_editMenu->addAction(m_reconstructAction);
     m_editMenu->addSeparator();
     m_editMenu->addAction(m_copyAction);
     m_editMenu->addSeparator();
@@ -899,6 +910,7 @@ void MainWindow::createToolBars()
     QMenu *reviewMenu = addCommandMenu(tr("Review"));
     reviewMenu->addAction(m_annotateAction);
     reviewMenu->addAction(m_nativeTextAction);
+    reviewMenu->addAction(m_reconstructAction);
     reviewMenu->addAction(m_highlightToolAction);
     reviewMenu->addAction(m_stampToolAction);
     reviewMenu->addAction(m_propertiesAction);
@@ -1923,6 +1935,22 @@ void MainWindow::recoverDraft(qint64 id)
     const DraftRecord record = database->draftById(id);
     if (record.id == 0)
         return;
+    if (record.kind == QLatin1String("organizer")) {
+        auto *dialog = new PageOrganizerDialog(
+            m_jobs, database, {}, Settings::lastDirectory(), this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        connect(dialog, &PageOrganizerDialog::openOutputRequested, this,
+                [this](const QString &path) { openPaths({path}); });
+        QString error;
+        if (!dialog->loadPlanFile(record.draftPath, &error)) {
+            QMessageBox::warning(this, tr("Cannot recover draft"), error);
+            dialog->deleteLater();
+            return;
+        }
+        dialog->show();
+        dialog->raise();
+        return;
+    }
     if (record.sourcePath.isEmpty() || !QFileInfo::exists(record.sourcePath)) {
         QMessageBox::warning(
             this, tr("Source is missing"),
@@ -1997,6 +2025,70 @@ void MainWindow::saveEditorDraft(PdfTab *tab)
     statusBar()->showMessage(tr("Draft saved locally."), 4000);
 }
 
+void MainWindow::reconstructFlowingDocument()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    const auto answer = QMessageBox::warning(
+        this, tr("Reconstruct as flowing document"),
+        tr("This extracts the visible text and creates an editable flowing "
+           "document. Original fonts, columns, images and exact layout are not "
+           "preserved. The source PDF is not modified.\n\nContinue?"),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (answer != QMessageBox::Yes)
+        return;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    QString html;
+    for (int page = 0; page < tab->pageCount(); ++page) {
+        const QString text = tab->document()->getAllText(page).text();
+        html += QStringLiteral("<p style=\"font-weight:600\">%1</p>")
+                    .arg(tr("Page %1").arg(page + 1));
+        const QStringList paragraphs =
+            text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString &paragraph : paragraphs) {
+            html += QStringLiteral("<p>%1</p>")
+                        .arg(paragraph.toHtmlEscaped());
+        }
+        if (page + 1 < tab->pageCount())
+            html += QStringLiteral("<hr/>");
+    }
+    QApplication::restoreOverrideCursor();
+    if (html.isEmpty()) {
+        QMessageBox::information(this, tr("Reconstruct as flowing document"),
+                                 tr("No extractable text was found."));
+        return;
+    }
+    NewDocumentDialog dialog(this);
+    dialog.setHtml(html);
+    connect(&dialog, &NewDocumentDialog::documentExported, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::resetWorkspace()
+{
+    Settings::resetWorkspace();
+    Settings::setShowThumbnails(true);
+    Settings::setShowOutline(false);
+    m_outlineDock->hide();
+    m_inspectorDock->hide();
+    m_layersDock->hide();
+    {
+        const QSignalBlocker blocker(m_thumbnailsAction);
+        m_thumbnailsAction->setChecked(true);
+    }
+    {
+        const QSignalBlocker blocker(m_outlineAction);
+        m_outlineAction->setChecked(false);
+    }
+    if (PdfTab *tab = currentTab())
+        tab->setThumbnailsVisible(true);
+    showNormal();
+    resize(1200, 800);
+    statusBar()->showMessage(tr("Workspace layout reset."), 8000);
+}
+
 void MainWindow::openAnnotationDialog()
 {
     PdfTab *tab = requirePdfTab();
@@ -2030,7 +2122,8 @@ void MainWindow::openPageOrganizer()
     const QString defaultDir = sources.isEmpty()
                                    ? Settings::lastDirectory()
                                    : QFileInfo(sources.front()).absolutePath();
-    auto *dialog = new PageOrganizerDialog(m_jobs, sources, defaultDir, this);
+    auto *dialog = new PageOrganizerDialog(m_jobs, m_application.database(),
+                                            sources, defaultDir, this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &PageOrganizerDialog::openOutputRequested, this,
             [this](const QString &path) { openPaths({path}); });
@@ -2132,6 +2225,8 @@ void MainWindow::applyIcons()
     set(m_draftsAction, QStringLiteral("draft"));
     set(m_newDocumentAction, QStringLiteral("new-doc"));
     set(m_annotateAction, QStringLiteral("annotation"));
+    set(m_reconstructAction, QStringLiteral("new-doc"));
+    set(m_resetWorkspaceAction, QStringLiteral("organizer"));
     set(m_findAction, QStringLiteral("search"));
     if (m_tabs) {
         for (int index = 0; index < m_tabs->count(); ++index) {
@@ -2213,6 +2308,12 @@ void MainWindow::retranslateUi()
     m_stripMetadataAction->setText(tr("Remove metadata…"));
     m_repairAction->setText(tr("&Repair PDF…"));
     m_linearizeAction->setText(tr("&Linearize PDF…"));
+    m_reconstructAction->setText(tr("Reconstruct as &flowing document…"));
+    m_reconstructAction->setToolTip(
+        tr("Create an approximate flowing-text document from the current PDF"));
+    m_resetWorkspaceAction->setText(tr("Reset &workspace layout"));
+    m_resetWorkspaceAction->setToolTip(
+        tr("Reset only DocForge panel and window layout preferences"));
     m_annotateAction->setText(tr("Add &annotation…"));
     m_annotateAction->setToolTip(tr("Add a native square, note, highlight or underline"));
     m_newDocumentAction->setText(tr("&New document…"));

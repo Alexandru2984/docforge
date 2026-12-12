@@ -34,8 +34,8 @@ Implemented:
   preview and export.
 - SQLite v2 library with references, managed copies, favorites, tags,
   collections, search/filter/sort and missing-file detection.
-- Editor drafts: debounced autosave, recovery, rename, duplicate, delete,
-  source-change warning.
+- Editor and organizer drafts: debounced editor autosave, recovery, rename,
+  duplicate, delete, source-change warning, organizer plan save/load.
 - Native annotation creation: square, text note, highlight, underline, line;
   append-only and preservation-safe.
 - New flowing-document editor with rich text, images, tables, page size,
@@ -45,13 +45,13 @@ Remaining:
 
 - Direct manipulation/editing of existing annotations and annotation appearance
   regeneration.
-- Organizer drafts and organizer-specific recovery UI.
 - Native text support for composite fonts, rotated runs and multi-run blocks.
-- Explicit reconstruction mode from PDF text blocks into a flowing document.
+- Approximate PDF text reconstruction into the flowing editor (implemented,
+  fidelity-limited) needs richer paragraph/column detection.
 - Page numbers/headers/footers in the new-document mode.
-- Collision detection for overlay text and a "fit text" action.
-- Full workspace-layout reset and persistence of panel visibility as a named
-  workspace.
+- Collision detection for overlay text (explicit "Fit text" action exists).
+
+- Named workspaces; a reset action exists and persistence uses window state.
 - Windows and macOS build verification.
 
 ## Later milestones

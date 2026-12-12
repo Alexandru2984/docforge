@@ -183,8 +183,14 @@ void EditorInspector::buildUi()
 
     m_wrap = new QCheckBox(tr("Wrap text inside the object"), m_content);
     content->addWidget(m_wrap);
+    auto *heightRow = new QHBoxLayout;
     m_autoHeight = new QCheckBox(tr("Grow height with the text"), m_content);
-    content->addWidget(m_autoHeight);
+    m_fitText = new QPushButton(tr("Fit text"), m_content);
+    m_fitText->setFlat(true);
+    m_fitText->setToolTip(tr("Shrink the font until the text fits the box"));
+    heightRow->addWidget(m_autoHeight, 1);
+    heightRow->addWidget(m_fitText);
+    content->addLayout(heightRow);
     m_overflow = new QLabel(m_content);
     m_overflow->setWordWrap(true);
     m_overflow->setStyleSheet(QStringLiteral("color: #c06a00;"));
@@ -339,6 +345,23 @@ void EditorInspector::buildUi()
     connect(m_wrap, &QCheckBox::toggled, this, [this](bool checked) {
         if (!m_updating && m_document)
             mutate([checked](EditorObject &object) { object.wrap = checked; });
+    });
+    connect(m_fitText, &QPushButton::clicked, this, [this] {
+        if (m_updating || !m_document)
+            return;
+        mutate([](EditorObject &object) {
+            if (!object.isTextual())
+                return;
+            qreal size = object.pointSize;
+            while (size > 4.0) {
+                const QList<EditorTextLine> lines = layoutEditorText(object);
+                if (editorTextHeight(lines, object) <= object.rect.height())
+                    break;
+                size -= 0.5;
+                object.pointSize = size;
+            }
+        });
+        updateFromSelection();
     });
     connect(m_autoHeight, &QCheckBox::toggled, this, [this](bool checked) {
         if (m_updating || !m_document)
@@ -501,6 +524,7 @@ void EditorInspector::updateFromSelection()
     m_wrap->setEnabled(object->isTextual());
     m_autoHeight->setChecked(object->autoHeight);
     m_autoHeight->setEnabled(object->isTextual());
+    m_fitText->setEnabled(object->isTextual());
     if (object->isTextual()) {
         const QList<EditorTextLine> lines = layoutEditorText(*object);
         const qreal needed = editorTextHeight(lines, *object);

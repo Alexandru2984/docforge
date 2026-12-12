@@ -71,6 +71,7 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   never delete originals.
 - Editor draft autosave (1.2 s debounce), recovery question on open, source
   mtime/size warning, save-before-close option, rename/duplicate/delete dialog.
+  Organizer drafts save/load their page plan through the same drafts catalog.
 
 ### Annotations and new documents
 
@@ -78,6 +79,11 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   line with color/opacity/contents; existing annotations and widgets remain.
 - `NewDocumentDialog` uses `QTextDocument` for rich text, images, tables, page
   size/orientation/margins and automatic pagination, exported with `QPdfWriter`.
+- An explicit approximate reconstruction action extracts PDF text into this
+  flowing editor with a fidelity warning; the source PDF is untouched.
+- Overlay text includes auto-height, a fixed-height overflow warning and an
+  explicit "Fit text" shrink action.
+- Workspace layout reset clears only DocForge window/panel preferences.
 
 ## Defects found and fixed
 
@@ -119,6 +125,7 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
 
 - Windows and macOS builds.
 - OCR, PDF/A, Office conversion.
-- Direct editing of existing annotations; organizer drafts.
-- Reconstruction of arbitrary PDF layouts into flowing text.
+- Direct editing of existing annotations.
+- Exact reconstruction of arbitrary PDF layouts (the available reconstruction is
+  explicitly approximate).
 - Distribution/licensing.

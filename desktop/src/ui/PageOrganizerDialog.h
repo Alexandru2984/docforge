@@ -17,6 +17,7 @@ class QPdfDocument;
 namespace df {
 
 class JobManager;
+class Database;
 class PdfView;
 
 struct OrganizerPage
@@ -37,15 +38,19 @@ class PageOrganizerDialog : public QDialog
     Q_OBJECT
 
 public:
-    PageOrganizerDialog(JobManager *jobs, const QStringList &sources,
+    PageOrganizerDialog(JobManager *jobs, Database *database,
+                        const QStringList &sources,
                         const QString &defaultOutputDir, QWidget *parent = nullptr);
+
+    bool loadPlanFile(const QString &path, QString *error = nullptr);
 
 signals:
     void openOutputRequested(const QString &path);
 
 private:
     void buildUi();
-    bool loadSource(const QString &path);
+    bool loadSource(const QString &path, bool addPages = true);
+    void saveDraft();
     void addSources();
     void rebuild();
     void syncFromItems();
@@ -71,6 +76,7 @@ private:
     void applyPageIcon(QListWidgetItem *item);
 
     JobManager *m_jobs{nullptr};
+    Database *m_database{nullptr};
     QString m_defaultOutputDir;
     QList<OrganizerPage> m_pages;
     QList<QJsonArray> m_undo;
