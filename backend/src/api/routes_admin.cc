@@ -257,69 +257,67 @@ void register_admin_routes(AppState &state)
                    return error;
                if (!is_uuid(id))
                    throw ApiError(404, "user_missing", "User not found");
-               auto rows = state.db.query(
-                   "SELECT id::text AS id, role, status, email_verified, "
-                   "storage_quota_bytes::text AS quota FROM users WHERE id=$1",
-                   pqxx::params{id});
-               if (rows.empty())
-                   throw ApiError(404, "user_missing", "User not found");
                auto body = request_json(req);
-               std::string role = rows[0]["role"];
-               std::string status = rows[0]["status"];
-               bool verified = rows[0].as_bool("email_verified");
-               long long quota = rows[0].as_i64("quota");
-               if (body.isMember("role"))
-               {
-                   if (!body["role"].isString() ||
-                       (body["role"].asString() != "user" &&
-                        body["role"].asString() != "admin"))
-                       throw ApiError(400, "invalid_role", "Invalid role");
-                   role = body["role"].asString();
-                   if (id == ctx.user.id && role != "admin")
-                       throw ApiError(400, "cannot_demote_self",
-                                      "You cannot remove your own admin role");
-               }
-               if (body.isMember("status"))
-               {
-                   if (!body["status"].isString() ||
-                       (body["status"].asString() != "active" &&
-                        body["status"].asString() != "disabled"))
-                       throw ApiError(400, "invalid_status", "Invalid status");
-                   status = body["status"].asString();
-                   if (id == ctx.user.id && status != "active")
-                       throw ApiError(400, "cannot_disable_self",
-                                      "You cannot disable your own account");
-               }
-               if (body.isMember("email_verified"))
-               {
-                   if (!body["email_verified"].isBool())
-                       throw ApiError(400, "invalid_verified",
-                                      "Invalid verification value");
-                   verified = body["email_verified"].asBool();
-               }
-               if (body.isMember("storage_quota_bytes"))
-               {
-                   long long value = json_int(body, "storage_quota_bytes", 0);
-                   if (value < 10485760 || value > 107374182400LL)
-                       throw ApiError(400, "invalid_quota",
-                                      "Quota is outside the allowed range");
-                   quota = value;
-               }
-               if (role != "admin")
-               {
-                   auto admins = state.db.query(
-                       "SELECT count(*)::text AS n FROM users WHERE role='admin' "
-                       "AND status='active' AND id<>$1",
+               const auto status = state.db.run([&](pqxx::work &tx) {
+                   const auto administrators = tx.exec(
+                       "SELECT id::text FROM users WHERE role='admin' AND status='active' ORDER BY id FOR UPDATE");
+                   auto rows = tx.exec(
+                       "SELECT role, status, email_verified, "
+                       "storage_quota_bytes AS quota FROM users WHERE id=$1 FOR UPDATE",
                        pqxx::params{id});
-                   if (!admins.empty() && admins[0].as_i64("n") == 0)
-                       throw ApiError(400, "last_admin",
-                                      "At least one active administrator is required");
-               }
-               state.db.execute(
-                   "UPDATE users SET role=$2, status=$3, email_verified=$4, "
-                   "storage_quota_bytes=$5, updated_at=now() WHERE id=$1",
-                   pqxx::params{id, role, status, verified,
-                                std::to_string(quota)});
+                   if (rows.empty())
+                       throw ApiError(404, "user_missing", "User not found");
+                   std::string role = rows[0]["role"].as<std::string>();
+                   std::string status = rows[0]["status"].as<std::string>();
+                   bool verified = rows[0]["email_verified"].as<bool>();
+                   long long quota = rows[0]["quota"].as<long long>();
+                   if (body.isMember("role"))
+                   {
+                       if (!body["role"].isString() ||
+                           (body["role"].asString() != "user" &&
+                            body["role"].asString() != "admin"))
+                           throw ApiError(400, "invalid_role", "Invalid role");
+                       role = body["role"].asString();
+                       if (id == ctx.user.id && role != "admin")
+                           throw ApiError(400, "cannot_demote_self",
+                                          "You cannot remove your own admin role");
+                   }
+                   if (body.isMember("status"))
+                   {
+                       if (!body["status"].isString() ||
+                           (body["status"].asString() != "active" &&
+                            body["status"].asString() != "disabled"))
+                           throw ApiError(400, "invalid_status", "Invalid status");
+                       status = body["status"].asString();
+                       if (id == ctx.user.id && status != "active")
+                           throw ApiError(400, "cannot_disable_self",
+                                          "You cannot disable your own account");
+                   }
+                   if (body.isMember("email_verified"))
+                   {
+                       if (!body["email_verified"].isBool())
+                           throw ApiError(400, "invalid_verified",
+                                          "Invalid verification value");
+                       verified = body["email_verified"].asBool();
+                   }
+                   if (body.isMember("storage_quota_bytes"))
+                   {
+                       long long value = json_int(body, "storage_quota_bytes", 0);
+                       if (value < 10485760 || value > 107374182400LL)
+                           throw ApiError(400, "invalid_quota",
+                                          "Quota is outside the allowed range");
+                       quota = value;
+                   }
+                   if (administrators.size() == 1 && administrators[0][0].as<std::string>() == id &&
+                       (role != "admin" || status != "active"))
+                       throw ApiError(409, "last_admin", "At least one active administrator is required");
+                   tx.exec(
+                       "UPDATE users SET role=$2, status=$3, email_verified=$4, "
+                       "storage_quota_bytes=$5, updated_at=now() WHERE id=$1",
+                       pqxx::params{id, role, status, verified,
+                                    std::to_string(quota)});
+                   return status;
+               });
                if (status == "disabled")
                    state.auth.revoke_all_sessions(id);
                audit(state, &ctx, "admin_user_updated", "user", id,
@@ -525,10 +523,12 @@ void register_admin_routes(AppState &state)
               if (names.empty())
                   throw ApiError(400, "empty_settings",
                                  "No settings were provided");
+              Json::Value validated(Json::objectValue);
               for (const auto &name : names)
-                  state.settings.set(name, validate_setting(name, body[name]));
+                  validated[name] = validate_setting(name, body[name]);
+              state.settings.set(validated);
               audit(state, &ctx, "admin_settings_updated", "settings", "",
-                    body);
+                    validated);
               return json_response(state.settings.all());
           });
 

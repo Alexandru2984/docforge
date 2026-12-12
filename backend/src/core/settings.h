@@ -19,7 +19,7 @@ class Settings
                            const std::string &fallback = {}) const;
     long long get_int(const std::string &key, long long fallback) const;
     bool get_bool(const std::string &key, bool fallback) const;
-    void set(const std::string &key, const Json::Value &value);
+    void set(const Json::Value &values);
     Json::Value all() const;
     Json::Value public_view() const;
 

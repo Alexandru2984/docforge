@@ -235,6 +235,50 @@ TEST_F(OutputPublication, CommitsEveryFileAndPartialBatchSummaryTogether)
     EXPECT_TRUE(storage.exists(saved_second.storage_key));
 }
 
+TEST_F(OutputPublication, AccountDeletionRemovesActiveAndTrashedFiles)
+{
+    const auto job = claim();
+    auto active = output("active.txt", "active");
+    auto trashed = output("trashed.txt", "trashed");
+    trashed.thumbnail_path = output("thumb.png", "thumbnail bytes").path;
+    ASSERT_TRUE(documents.publish_job_outputs(job, {active, trashed}, {}, false, {}));
+    const auto ids = json_parse(jobs.get(owner, job.id).output_ids_json);
+    const auto first = documents.get(owner, ids[0].asString());
+    const auto second = documents.get(owner, ids[1].asString());
+    documents.trash(owner, second.id);
+    EXPECT_THROW(documents.purge(owner, first.id), ApiError);
+    ASSERT_TRUE(storage.exists(first.storage_key));
+    ASSERT_TRUE(storage.exists(second.storage_key));
+    ASSERT_TRUE(storage.exists(second.thumb_key));
+    documents.delete_account(owner);
+    EXPECT_FALSE(storage.exists(first.storage_key));
+    EXPECT_FALSE(storage.exists(second.storage_key));
+    EXPECT_FALSE(storage.exists(second.thumb_key));
+    EXPECT_EQ(documents.count(owner), 0);
+    EXPECT_THROW(jobs.get(owner, job.id), ApiError);
+}
+
+TEST_F(OutputPublication, CannotPublishAfterSourceIsPermanentlyDeleted)
+{
+    const auto source = documents.create_from_upload(
+        owner, output("source", "%PDF-1.4\n% synthetic").path, "source.pdf", false);
+    const auto job = claim();
+    auto prepared = output("result.txt", "prepared bytes");
+    prepared.document.parent_id = source.id;
+    documents.trash(owner, source.id);
+    documents.purge(owner, source.id);
+    EXPECT_FALSE(storage.exists(source.storage_key));
+    EXPECT_THROW(documents.publish_job_outputs(job, {prepared}, {}, false, {}), ApiError);
+    const auto keys = planned_keys(job);
+    ASSERT_EQ(keys.size(), 1);
+    EXPECT_TRUE(storage.exists(keys[0]));
+    EXPECT_EQ(documents.usage(owner), 0);
+    ASSERT_TRUE(jobs.fail(job.id, job.lease_id, "parent_missing", {}, false));
+    documents.reconcile_job_outputs(20);
+    EXPECT_TRUE(planned_keys(job).empty());
+    EXPECT_FALSE(storage.exists(keys[0]));
+}
+
 TEST_F(OutputPublication, RecoversPartialPreparationWithoutTouchingNewAttempt)
 {
     const auto job = claim("workflow");

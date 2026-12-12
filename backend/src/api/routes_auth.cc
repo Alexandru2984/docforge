@@ -713,27 +713,9 @@ void register_auth_routes(AppState &state)
                                               rows[0]["password_hash"]))
                   throw ApiError(401, "invalid_password",
                                  "Password is incorrect");
-              for (;;)
-              {
-                  auto docs = state.documents.list(ctx->user.id, "", "", "", false,
-                                                   "created_desc", 100, 0);
-                  if (docs.items.empty())
-                      break;
-                  for (const auto &doc : docs.items)
-                  {
-                      try
-                      {
-                          state.documents.remove(ctx->user.id, doc.id);
-                      }
-                      catch (...)
-                      {
-                      }
-                  }
-              }
-              state.auth.log_event(ctx->user.id, "account_deleted", client_ip(req),
+              state.documents.delete_account(ctx->user.id);
+              state.auth.log_event({}, "account_deleted", client_ip(req),
                                    request_user_agent(req));
-              state.db.execute("DELETE FROM users WHERE id=$1",
-                               pqxx::params{ctx->user.id});
               auto response = empty_response(204);
               state.auth.clear_session_cookie(response);
               return response;

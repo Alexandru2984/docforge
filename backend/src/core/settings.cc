@@ -57,12 +57,15 @@ bool Settings::get_bool(const std::string &key, bool fallback) const
     return value.isBool() ? value.asBool() : fallback;
 }
 
-void Settings::set(const std::string &key, const Json::Value &value)
+void Settings::set(const Json::Value &values)
 {
-    db_.execute(
-        "INSERT INTO settings(key, value, updated_at) VALUES ($1, $2::jsonb, now()) "
-        "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
-        pqxx::params{key, json_dump(value)});
+    db_.run([&](pqxx::work &tx) {
+        for (const auto &key : values.getMemberNames())
+            tx.exec(
+                "INSERT INTO settings(key, value, updated_at) VALUES ($1, $2::jsonb, now()) "
+                "ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()",
+                pqxx::params{key, json_dump(values[key])});
+    });
 }
 
 Json::Value Settings::all() const

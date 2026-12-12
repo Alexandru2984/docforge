@@ -700,12 +700,30 @@ void Documents::remove_row_and_files(const Document &doc)
         storage_.remove_key(doc.thumb_key);
 }
 
-void Documents::remove(const std::string &owner_id, const std::string &id)
+void Documents::delete_account(const std::string &owner_id)
 {
-    auto doc = get(owner_id, id);
-    db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
-                pqxx::params{id, owner_id});
-    remove_row_and_files(doc);
+    const auto files = db_.run([&](pqxx::work &tx) {
+        // Account deletion and job publication serialize on the same user row.
+        // Lock the administrators in a consistent order before checking their count.
+        const auto administrators = tx.exec(
+            "SELECT id::text FROM users WHERE role='admin' AND status='active' ORDER BY id FOR UPDATE");
+        const auto account = tx.exec(
+            "SELECT id FROM users WHERE id=$1 FOR UPDATE", pqxx::params{owner_id});
+        if (account.empty())
+            throw ApiError(404, "user_missing", "Account not found");
+        if (administrators.size() == 1 && administrators[0][0].as<std::string>() == owner_id)
+            throw ApiError(409, "last_admin", "At least one active administrator is required");
+        auto file_keys = tx.exec(
+            "SELECT storage_key, COALESCE(thumb_key,'') FROM documents WHERE owner_id=$1",
+            pqxx::params{owner_id});
+        tx.exec("DELETE FROM users WHERE id=$1", pqxx::params{owner_id});
+        return file_keys;
+    });
+    for (const auto &row : files)
+    {
+        storage_.remove_key(row[0].as<std::string>());
+        storage_.remove_key(row[1].as<std::string>());
+    }
 }
 
 void Documents::trash(const std::string &owner_id, const std::string &id)
@@ -732,25 +750,29 @@ void Documents::restore(const std::string &owner_id, const std::string &id)
 
 void Documents::purge(const std::string &owner_id, const std::string &id)
 {
-    auto doc = get(owner_id, id);
-    db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
-                pqxx::params{id, owner_id});
-    remove_row_and_files(doc);
+    const auto rows = db_.query(
+        "DELETE FROM documents WHERE id=$1 AND owner_id=$2 AND trashed_at IS NOT NULL "
+        "RETURNING storage_key, thumb_key", pqxx::params{id, owner_id});
+    if (rows.empty())
+    {
+        get(owner_id, id);
+        throw ApiError(409, "trash_required", "Move the document to trash before deleting it permanently");
+    }
+    storage_.remove_key(rows.front()["storage_key"]);
+    storage_.remove_key(rows.front()["thumb_key"]);
 }
 
 void Documents::empty_trash(const std::string &owner_id, int limit)
 {
     auto rows = db_.query(
-        std::string("SELECT ") + kColumns +
-            " FROM documents WHERE owner_id=$1 AND trashed_at IS NOT NULL "
-            "ORDER BY trashed_at LIMIT $2::int",
-        pqxx::params{owner_id, std::to_string(std::clamp(limit, 1, 2000))});
+        "DELETE FROM documents WHERE owner_id=$1 AND trashed_at IS NOT NULL AND id IN "
+        "(SELECT id FROM documents WHERE owner_id=$1 AND trashed_at IS NOT NULL "
+        "ORDER BY trashed_at LIMIT $2) RETURNING storage_key, thumb_key",
+        pqxx::params{owner_id, std::clamp(limit, 1, 2000)});
     for (const auto &row : rows)
     {
-        auto doc = from_row(row);
-        db_.execute("DELETE FROM documents WHERE id=$1 AND owner_id=$2",
-                    pqxx::params{doc.id, owner_id});
-        remove_row_and_files(doc);
+        storage_.remove_key(row["storage_key"]);
+        storage_.remove_key(row["thumb_key"]);
     }
 }
 

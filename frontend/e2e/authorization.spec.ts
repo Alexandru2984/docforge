@@ -32,7 +32,7 @@ test('private resources and API scopes respect ownership and role boundaries', a
     const response = await member.post(api + '/auth/register', { data: { email, password, invite: code } });
     expect(response.status()).toBe(201);
     const session = await response.json();
-    return { member, headers: { 'X-CSRF-Token': session.csrf_token } };
+    return { member, headers: { 'X-CSRF-Token': session.csrf_token }, email, userId: session.user.id as string };
   };
   const mint = async (client: APIRequestContext, headers: Record<string, string>, scopes: string[]) => {
     const response = await client.post(api + '/auth/api-tokens', {
@@ -47,8 +47,8 @@ test('private resources and API scopes respect ownership and role boundaries', a
   };
 
   try {
-    const { member: owner, headers } = await invite();
-    const { member: other, headers: otherHeaders } = await invite();
+    const { member: owner, headers, email } = await invite();
+    const { member: other, headers: otherHeaders, userId: otherId } = await invite();
     const anonymous = await makeContext();
     const upload = async () => {
       const fixture = await readFile('e2e/fixtures/sample.pdf');
@@ -76,7 +76,8 @@ test('private resources and API scopes respect ownership and role boundaries', a
       headers, data: { name: 'Private fixture draft', payload: { pages: { '1': [] } } },
     });
     expect(draftResponse.status()).toBe(201);
-    const draft: string = (await draftResponse.json()).draft.id;
+    const savedDraft = (await draftResponse.json()).draft;
+    const draft = `${api}/drafts/${savedDraft.id}`;
     const organizer = { sources: [id], pages: [{ documentId: id, source: 1 }] };
     expect((await owner.put(doc + '/organizer-draft', { headers, data: { payload: organizer } })).status()).toBe(200);
     const steps = [{ kind: 'compress', mode: 'each', params: { preset: 'balanced' } }];
@@ -85,7 +86,7 @@ test('private resources and API scopes respect ownership and role boundaries', a
     const workflow = `${api}/workflows/${(await saved.json()).workflow.id}`;
 
     const reads = [doc, doc + '/file', doc + '/thumb', doc + '/metadata',
-      doc + '/versions', doc + '/drafts', doc + '/organizer-draft', `${api}/drafts/${draft}`,
+      doc + '/versions', doc + '/drafts', doc + '/organizer-draft', draft,
       workflow, workflow + '/runs'];
     for (const route of reads) {
       expect((await owner.get(route)).status(), route).toBe(200);
@@ -99,7 +100,7 @@ test('private resources and API scopes respect ownership and role boundaries', a
     expect(JSON.stringify(await (await other.get(api + '/folders')).json())).not.toContain(folder);
     expect((await other.patch(`${api}/folders/${folder}`, { headers: otherHeaders, data: { name: 'Changed' } })).status()).toBe(404);
     expect((await admin.patch(doc, { headers: adminHeaders, data: { tags: ['changed'] } })).status()).toBe(404);
-    expect((await other.patch(`${api}/drafts/${draft}`, { headers: otherHeaders, data: { name: 'Changed' } })).status()).toBe(404);
+    expect((await other.patch(draft, { headers: otherHeaders, data: { name: 'Changed' } })).status()).toBe(404);
     expect((await other.put(doc + '/organizer-draft', { headers: otherHeaders, data: { payload: organizer } })).status()).toBe(404);
     expect((await other.post(`${doc}/versions/${id}/restore`, { headers: otherHeaders })).status()).toBe(404);
     expect((await other.post(workflow + '/run', { headers: otherHeaders, data: { document_ids: [id] } })).status()).toBe(404);
@@ -124,6 +125,46 @@ test('private resources and API scopes respect ownership and role boundaries', a
     expect((await docsRead.post(api + '/workflows/validate', { data: { document_ids: [id], steps } })).status()).toBe(200);
     expect((await jobsWrite.post(api + '/workflows/validate', { data: { document_ids: [id], steps } })).status()).toBe(403);
     expect((await jobsRead.post(api + '/batch', { data: { kind: 'compress', document_ids: [id] } })).status()).toBe(403);
+    const mutations = [
+      { method: 'DELETE', url: `${api}/folders/${folder}`, status: 204 },
+      { method: 'PATCH', url: draft, data: { name: 'Updated fixture', version: savedDraft.version }, status: 200 },
+      { method: 'POST', url: draft + '/duplicate', status: 201 },
+      { method: 'DELETE', url: draft, status: 204 },
+      { method: 'PUT', url: doc + '/organizer-draft', data: { payload: organizer }, status: 200 },
+      { method: 'DELETE', url: doc + '/organizer-draft', status: 204 },
+      { method: 'POST', url: `${doc}/versions/${id}/restore`, status: 201 },
+      { method: 'POST', url: `${doc}/versions/${id}/duplicate`, status: 201 },
+      { method: 'PATCH', url: workflow, data: { name: 'Updated workflow' }, status: 200 },
+      { method: 'POST', url: workflow + '/duplicate', status: 201 },
+    ];
+    for (const { method, url, data, status } of mutations) {
+      expect((await docsRead.fetch(url, { method, data })).status(), method + ' ' + url).toBe(403);
+      expect((await other.fetch(url, { method, data, headers: otherHeaders })).status(), method + ' ' + url).toBe(404);
+      expect((await admin.fetch(url, { method, data, headers: adminHeaders })).status(), method + ' ' + url).toBe(404);
+      expect((await docsWrite.fetch(url, { method, data })).status(), method + ' ' + url).toBe(status);
+    }
+
+    const settings = api + '/admin/settings';
+    const adminUser = `${api}/admin/users/${otherId}`;
+    const role = { role: 'admin' };
+    const currentSettings = await admin.get(settings);
+    expect(currentSettings.status()).toBe(200);
+    const { max_pages: maxPages } = await currentSettings.json();
+    for (const [client, auth] of [[owner, headers], [adminToken, {}]] as const) {
+      expect((await client.get(settings)).status()).toBe(403);
+      expect((await client.patch(settings, { headers: auth, data: { max_pages: maxPages } })).status()).toBe(403);
+      expect((await client.patch(adminUser, { headers: auth, data: role })).status()).toBe(403);
+      expect((await client.post(adminUser + '/reset-link', { headers: auth })).status()).toBe(403);
+    }
+    expect((await admin.patch(settings, { headers: adminHeaders, data: {
+      max_pages: maxPages - 1, zz_unknown_setting: true,
+    } })).status()).toBe(400);
+    expect((await (await admin.get(settings)).json()).max_pages).toBe(maxPages);
+    expect((await admin.patch(settings, { headers: adminHeaders, data: { max_pages: maxPages } })).status()).toBe(200);
+    expect((await admin.patch(adminUser, { headers: adminHeaders, data: { storage_quota_bytes: 10485760 } })).status()).toBe(200);
+    expect((await admin.post(adminUser + '/verify-email', { headers: adminHeaders })).status()).toBe(200);
+    expect((await admin.post(adminUser + '/reset-link', { headers: adminHeaders })).status()).toBe(200);
+
     expect((await admin.get(api + '/admin/stats')).status()).toBe(200);
     expect((await adminToken.get(api + '/admin/stats')).status()).toBe(403);
     expect((await owner.get(api + '/admin/stats')).status()).toBe(403);
@@ -135,8 +176,6 @@ test('private resources and API scopes respect ownership and role boundaries', a
     const match = (await tokenList.json()).tokens.find((entry: { prefix: string }) => entry.prefix === prefix);
     expect(match.scopes).toEqual(['documents:read']);
     expect((await other.delete(`${api}/auth/api-tokens/${match.id}`, { headers: otherHeaders })).status()).toBe(404);
-    expect((await owner.delete(`${api}/auth/api-tokens/${match.id}`, { headers })).status()).toBe(204);
-    expect((await docsRead.get(doc)).status()).toBe(401);
 
     const accepted = [
       ['batch', await jobsWrite.post(api + '/batch', { data: { kind: 'compress', document_ids: [id] } })],
@@ -178,6 +217,47 @@ test('private resources and API scopes respect ownership and role boundaries', a
         expect((await jobsRead.get(route + '/download')).status()).toBe(200);
       }
     }
+    const run = await jobsWrite.post(workflow + '/run', { data: { document_ids: [id] } });
+    expect(run.status()).toBe(201);
+    const workflowJob = `${api}/jobs/${(await run.json()).job.id}`;
+    expect((await docsRead.post(workflow + '/run', { data: { document_ids: [id] } })).status()).toBe(403);
+    expect((await docsWrite.post(workflow + '/run', { data: { document_ids: [id] } })).status()).toBe(403);
+    expect((await jobsWrite.get(workflow + '/runs')).status()).toBe(403);
+    expect((await jobsRead.get(workflow + '/runs')).status()).toBe(200);
+    expect((await jobsRead.post(workflowJob + '/cancel')).status()).toBe(403);
+    expect((await jobsWrite.post(workflowJob + '/cancel')).status()).toBe(200);
+    expect((await other.delete(workflow, { headers: otherHeaders })).status()).toBe(404);
+    expect((await admin.delete(workflow, { headers: adminHeaders })).status()).toBe(404);
+    expect((await docsWrite.delete(workflow)).status()).toBe(204);
+    expect((await owner.delete(`${api}/auth/api-tokens/${match.id}`, { headers })).status()).toBe(204);
+    expect((await docsRead.get(doc)).status()).toBe(401);
+
+    const secondDoc = `${api}/documents/${second}`;
+    expect((await docsWrite.delete(secondDoc + '/permanent')).status()).toBe(409);
+    expect((await docsWrite.delete(secondDoc)).status()).toBe(204);
+    expect((await other.delete(secondDoc + '/permanent', { headers: otherHeaders })).status()).toBe(404);
+    expect((await admin.delete(secondDoc + '/permanent', { headers: adminHeaders })).status()).toBe(404);
+    expect((await docsWrite.delete(secondDoc + '/permanent')).status()).toBe(204);
+    expect((await owner.get(secondDoc)).status()).toBe(404);
+
+    const secondary = await makeContext();
+    expect((await secondary.post(api + '/auth/login', { data: { email, password } })).status()).toBe(200);
+    const sessions = (await (await owner.get(api + '/auth/sessions')).json()).sessions;
+    const sessionId: string = sessions.find((session: { current: boolean }) => !session.current).id;
+    const sessionRoute = `${api}/auth/sessions/${sessionId}`;
+    expect((await other.delete(sessionRoute, { headers: otherHeaders })).status()).toBe(404);
+    expect((await admin.delete(sessionRoute, { headers: adminHeaders })).status()).toBe(404);
+    expect((await docsWrite.delete(sessionRoute)).status()).toBe(403);
+    expect((await owner.delete(sessionRoute, { headers })).status()).toBe(204);
+    expect((await secondary.get(api + '/auth/me')).status()).toBe(401);
+    expect((await owner.patch(api + '/auth/profile', { headers, data: { display_name: 'Synthetic account' } })).status()).toBe(200);
+    expect((await docsWrite.delete(api + '/auth/account', { data: { password } })).status()).toBe(403);
+    expect((await admin.delete(api + '/auth/account', {
+      headers: adminHeaders, data: { password: process.env.DOCFORGE_E2E_PASSWORD },
+    })).status()).toBe(409);
+    expect((await owner.delete(api + '/auth/account', { headers, data: { password } })).status()).toBe(204);
+    expect((await owner.get(api + '/auth/me')).status()).toBe(401);
+    expect((await jobsRead.get(api + '/jobs')).status()).toBe(401);
   } finally {
     await Promise.all(contexts.map((context) => context.dispose()));
   }

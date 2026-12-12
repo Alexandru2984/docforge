@@ -108,7 +108,7 @@ class Documents
                              const std::string &version_id);
     Document duplicate_version(const std::string &owner_id,
                                const std::string &version_id);
-    void remove(const std::string &owner_id, const std::string &id);
+    void delete_account(const std::string &owner_id);
     void trash(const std::string &owner_id, const std::string &id);
     void restore(const std::string &owner_id, const std::string &id);
     void purge(const std::string &owner_id, const std::string &id);
