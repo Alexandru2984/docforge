@@ -22,7 +22,7 @@ domain.
 | Editor and document fidelity | Browser geometry now has an independent Poppler comparison across zoom and responsive layout, using rotated and cropped pages, non-zero origins and mixed sizes. Inherited choice fields preserve export values, Unicode display labels and multiple selections through filling and flattening. Nested PDF form resources contribute font, color and image information to technical inspection. See the output matrix. | Verified for the supported fixtures. Required gate passed. |
 | Backup consistency across publication | The installed root-owned backup and its verifier preserved the running job and manifest, with no visible documents, in a restored pending snapshot. A second isolated drill committed publication between storage archiving and the database dump. The backup detected the change, retried, and restored the successful job and both document paths, sizes, hashes and exact file bytes. The 2.0 maintenance loop requeued the restored interrupted job, removed only identified staged files and preserved an unmanaged synthetic file. | Verified in isolated restoration. Required gate passed. |
 | Instrumentation and dependency inventory | See the exact-release CI evidence and inventory below. | Required verification completed within the documented coverage limits. |
-| Production behavior and rollback | See the activation and public browser evidence below. | Public gate passed. The dedicated authenticated production check remains blocked on the invitation described below. |
+| Production behavior and rollback | Public and dedicated authenticated acceptance on 2.0.0, with live and rollback artifact checksums verified. | Verified in production for the workflows and fixtures below. |
 
 ### Authorization regression matrix
 
@@ -149,7 +149,7 @@ sudo /opt/docforge/releases/stable-efa4adaf029a07b37a921fee09cfb5db88614f2a/roll
 
 ### Final production acceptance
 
-The December 12, 2026 follow-up confirmed that production still runs 2.0.0
+The December 12, 2026 follow-ups confirmed that production still runs 2.0.0
 from `efa4adaf029a07b37a921fee09cfb5db88614f2a` with schema 001–006.
 All 358 entries in the live artifact manifest and all 326 entries in the
 retained 1.7.1 manifest matched their SHA-256 checksums. The rollback script
@@ -166,6 +166,9 @@ The deployed revision passed
 The repository HEAD at the start of acceptance was
 `63de86fa88ddb0e2fe8a3be38dedf9dab6358f9b`, a documentation commit that
 also passed [CI](https://github.com/Alexandru2984/docforge/actions/runs/49011125214).
+The public acceptance documentation passed
+[CI](https://github.com/Alexandru2984/docforge/actions/runs/49012416447)
+before the authenticated follow-up.
 The annotated tag `v2.0.0` points to the exact deployed revision. The
 [GitHub Release](https://github.com/Alexandru2984/docforge/releases/tag/v2.0.0)
 contains release notes and GitHub's generated source archives.
@@ -173,16 +176,33 @@ contains release notes and GitHub's generated source archives.
 | Production acceptance check | Result |
 | --- | --- |
 | Public home page and protected library navigation | Verified in Chromium. The home page rendered and opening the library redirected to the labeled sign-in form. |
-| Login, logout, upload, library and PDF viewer | Blocked on the dedicated synthetic account. |
-| Draft persistence, editor export, multi-source organizer, version restoration, forms and flattening | Blocked on the dedicated synthetic account. |
-| Workflows, batch, compression, PDF-to-DOCX, CSV/XLSX, PDF/A conversion and independent validation, and comparison | Blocked on the dedicated synthetic account. |
-| Authorized downloads, trash and restoration | Blocked on the dedicated synthetic account. |
+| Login, logout, upload, library and PDF viewer | Chromium signed in as the dedicated standard user, uploaded two small synthetic PDFs in the library, opened a document and rendered a PDF.js page. Both downloads matched the uploaded bytes. Browser sign-out revoked the session and restored the sign-in redirect. |
+| Editor draft and PDF export | The editor saved a draft and displayed its overlay after a browser reload. The downloaded export retained both source pages and the overlay text, which Poppler extracted on two lines. |
+| Multi-source organizer and version restoration | The organizer appended a page from a second PDF. Poppler and pikepdf confirmed the output order, contents and mixed page sizes. Restoring the original created a separate revision with byte-identical content and preserved the lineage. |
+| PDF forms and flattening | pikepdf verified the Unicode field value and appearance stream. The flattened PDF retained the same field pixels in Poppler and the visible Unicode value in text extraction. Form widgets were removed. |
+| Workflow execution, batch and compression | A saved merge workflow produced the requested page order and appeared in execution history. The browser batch submitted two compressions. Both PDFs retained their original page sizes and searchable text, and the ZIP members matched the individual downloads. |
+| PDF-to-DOCX and CSV/XLSX | The DOCX contained editable Unicode WordprocessingML text. Independent CSV and OOXML readers matched the expected headers and cells, including Romanian text. |
+| PDF/A conversion and independent validation | The deployed validator passed PDF/A-2b and produced a matching downloadable report. A separate local veraPDF run passed the downloaded file. Poppler confirmed preservation of the page and Unicode text. |
+| Document comparison | The downloaded text and visual JSON and HTML reports agreed on one changed page and one removed page across the two input sizes. |
+| Authorized downloads, trash and restoration | Downloads from the job and document routes matched. A trashed revision was listed in trash and its download was unavailable until restoration. Restoration preserved the exact bytes. |
 
-A signed-in DocForge administrator must issue a manual invitation for the
-dedicated synthetic account before the authenticated checks can run.
-Authenticated workflow and document-output results above come from isolated
-verification. This follow-up created no production records and required no
-redeployment or service restart.
+An authorized administrator created a manual invitation through the normal
+application API for the dedicated synthetic account and signed out. The
+acceptance run exercised 14 workflow groups through the production browser
+and authenticated API, with eight independent checks of the downloaded
+outputs. The results apply to the bounded synthetic fixtures. The document
+fidelity limitations and broader isolated regression evidence above still
+apply.
+
+The test account was deleted through the application after verification.
+Before deletion, the owned records matched the acceptance journal. After
+deletion, checks confirmed removal of the account, 18 documents, 13 jobs
+including two analysis jobs, one editor draft, one workflow and the
+associated sessions. All 28 recorded storage files were absent. Cleanup
+also removed the SHA-256-matched cached ZIP, the consumed test invitation
+and its matching outbox item. The ordinary audit and security events remain.
+Production stayed on 2.0.0 throughout acceptance, with no change to deployed
+artifacts, configuration, backups or rollback files.
 
 Optional deferred features remain outside the release gates. These include
 server-side signing, qualified trust, universal PDF editing or conversion,
