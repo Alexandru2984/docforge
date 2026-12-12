@@ -20,7 +20,7 @@ ctest --test-dir build/dev --output-on-failure
 | `tst_mainwindow` | Home/library tabs, document tabs, search, zoom, language, theme |
 | `tst_editor` | Object JSON, rotation hit testing, groups, z-order, align, undo, drafts |
 | `tst_editorexport` | Overlay export geometry, Unicode overlays, genuine text replacement, organizer, annotations |
-| `tst_editorui` | Overlay creation/move, undo via UI, in-place native text, editor mode, icons |
+| `tst_editorui` | Overlay creation/move, undo via UI, in-place native text, editor mode, draft autosave, library rows, organizer draft load, icons |
 | `tst_newdocument` | Flowing rich-text export, Romanian text, pagination, empty document |
 
 All fourteen suites pass locally and in Desktop CI (run 49034538180, Qt 6.8.3).

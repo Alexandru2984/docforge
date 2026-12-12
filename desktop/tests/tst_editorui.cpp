@@ -4,7 +4,10 @@
 #include <QApplication>
 #include <QDockWidget>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QTableWidget>
 #include <QSettings>
 #include <QTabWidget>
@@ -19,6 +22,7 @@
 #include "pdf/PdfTab.h"
 #include "processing/HelperRuntime.h"
 #include "ui/LibraryWidget.h"
+#include "ui/PageOrganizerDialog.h"
 #include "ui/MainWindow.h"
 
 using namespace df;
@@ -52,6 +56,7 @@ private slots:
     void mainWindowEditorMode();
     void editorDraftAutosaves();
     void libraryWidgetShowsItems();
+    void organizerDraftLoads();
     void providesThemeIcons();
 
 private:
@@ -260,6 +265,32 @@ void TestEditorUi::libraryWidgetShowsItems()
         if (item.title == QStringLiteral("Library test"))
             database->removeLibraryItem(item.id);
     }
+}
+
+void TestEditorUi::organizerDraftLoads()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QJsonArray pages;
+    pages.append(QJsonObject{{QStringLiteral("source"), fixturePath(QStringLiteral("simple.pdf"))},
+                             {QStringLiteral("page"), 1}});
+    pages.append(QJsonObject{{QStringLiteral("blank"), true},
+                             {QStringLiteral("size"), QJsonArray{200, 300}}});
+    QJsonObject plan;
+    plan.insert(QStringLiteral("pages"), pages);
+    const QString path = directory.filePath(QStringLiteral("organizer.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
+    file.close();
+
+    PageOrganizerDialog dialog(nullptr, m_application->database(), {},
+                               directory.path());
+    QString error;
+    QVERIFY2(dialog.loadPlanFile(path, &error), qPrintable(error));
+    auto *list = dialog.findChild<QListWidget *>();
+    QVERIFY(list);
+    QCOMPARE(list->count(), 2);
 }
 
 void TestEditorUi::providesThemeIcons()
