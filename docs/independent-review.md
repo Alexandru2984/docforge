@@ -7,8 +7,9 @@ at that revision. Review period: 2026-12-11–12, Europe/Bucharest.
 
 ## Release assessment
 
-1.7.0 is a stabilization release. The evidence below leaves several document,
-access-control and recovery scenarios open. A 2.0 release is premature.
+DocForge 1.7.0 was deployed as a stabilization release on December 12, 2026.
+The release passed its hosted CI and public browser checks. The remaining
+document, access-control and recovery scenarios below still matter for 2.0.
 
 ## Checklist
 
@@ -17,8 +18,9 @@ access-control and recovery scenarios open. A 2.0 release is premature.
 - [x] B: Run independent document-output checks and record gaps against the catalog.
 - [x] C: Verify synthetic backup restoration and measure representative workloads.
 - [x] D: Add bilingual public routes, accessibility fixes and supported native edits.
-- [ ] E: Record final GitHub, sanitizer, static-analysis and cross-browser results.
-- [ ] F: Activate verified artifacts and verify production in a browser.
+- [x] E: Record final GitHub, sanitizer, static-analysis and cross-browser results.
+- [x] F: Activate verified artifacts and verify public production paths in a browser.
+- [ ] F: Repeat authenticated production workflows with a dedicated synthetic account.
 
 ## Method and findings
 
@@ -61,18 +63,19 @@ Historical results are kept in the original milestone and implementation reports
 | Table extraction, CSV, XLSX | Tests check recognized rows, CSV text handling and XLSX package XML. Scanned and ambiguous layouts require visual review. |
 | Metadata edit/removal, sanitization, encrypt, decrypt, signatures | Independent readers checked metadata changes/removal, preservation of attachments under metadata-only stripping, sanitization and encrypted/decrypted PDFs with an authorized synthetic password. Permission and signature fixtures remain open. Signature inspection does not establish certificate trust, revocation or qualification. |
 | Redaction | Browser test extracts output text. Independent cropped/rotated synthetic file checks blacked-out and unaffected pixels. Affected pages are rasterized and lose searchable text, annotation interactivity and vector quality. The source remains available. |
-| Form inspection, filling, flattening | Tests cover Unicode appearance streams, choices, hierarchy and removal of interactive widgets after flattening. Independent visual checks for rotated pages, multiline fields, radio buttons and inherited properties remain open. |
-| Text and visual comparison | Tests cover text changes, long common prefixes, bounded report entries and a changed visual region. Full PDF comparison fixture coverage, including all page geometries and scan cases, remains open. |
+| Form inspection, filling, flattening | Tests cover Unicode appearance streams, choices, hierarchy and removal of interactive widgets after flattening. A rotated two-page fixture preserved mixed page sizes, the rotated page rendered, and Poppler extracted the Romanian name and multiline values. Radio-button appearances and complex inherited properties need wider examples. |
+| Text and visual comparison | Tests cover text changes, long common prefixes, bounded report entries and a changed visual region. A 41-page fixture detected a page-size change and reported its 40-page visual coverage in JSON and HTML. Full scan and rotation coverage remains open. |
 | Native annotation creation, inspection, editing, deletion | Independent inspection covers highlight/free text creation, square editing and multiple deletion with widgets preserved. Square and text-note annotations can be moved, resized and styled in the workspace. Other types are excluded from direct editing. |
 | Bookmark editing, attachment extraction, image extraction | Browser bookmark generation, API extraction of a byte-matched attachment and archive integrity for embedded-image extraction passed. Image-extraction fidelity and varied attachment relationships remain open. |
 | Blank-page removal, N-up, booklet, repair, linearization | N-up browser and booklet page-count tests passed. The isolated API matrix verified blank-page removal, preservation of extracted markers during repair, and qpdf linearization. Repair of diverse damaged inputs and scan-based blank-page classification remain open. |
-| PDF/A conversion and validation | Ghostscript conversion and veraPDF 1.30.4 independently passed for a small synthetic document in 1b, 2b and 3b. Validator unavailability produces an explicit report, and timeout has a separate status. Negative conformance, signed/encrypted input and color-profile edge cases remain open. |
+| PDF/A conversion and validation | Ghostscript conversion and veraPDF 1.30.4 independently passed for 1b, 2b and 3b on fixtures with embedded fonts and a separate color fixture. Validator unavailability produces an explicit report, and timeout has a separate status. Negative conformance, signed/encrypted input and color-profile edge cases remain open. |
 | Technical inspection | Existing independent parsers read metadata and generated annotations. Complete preflight coverage for page boxes, fonts, layers and complex resources remains open. |
 
 ## Checks and measurements
 
-- Fresh PostgreSQL schema applied migrations 001–005 in isolation. A fixture upgraded from 003 to 005 and preserved document sizes, group identity and revision ordering. Lifecycle
-  and subprocess CTest targets passed. The PostgreSQL test reproduced the
+- Fresh PostgreSQL schema applied migrations 001–005 in isolation. A fixture
+  upgraded from 003 to 005 and preserved document sizes, group identity and
+  revision ordering. Lifecycle and subprocess CTest targets passed. The PostgreSQL test reproduced the
   allocator failure during normal static shutdown after assertions passed.
   The existing application mitigation was retained.
 - Isolated Chromium suite passed 22 tests. It exercised login/recovery, main
@@ -82,9 +85,10 @@ Historical results are kept in the original milestone and implementation reports
   in the first scratch directory. The suite passed in task-owned private scratch
   compatible with the existing profile.
 - Synthetic tenant checks covered owner-only access to document files, versions,
-  drafts, organizer plans, jobs and workflows. A synthetic administrator could
-  not read another tenant's private data, and a document API token could not
-  access administrator or token-management routes. Missing CSRF was rejected.
+  drafts, organizer plans, jobs and workflows. The synthetic administrator
+  received 404 for another tenant's document and related resources. A document
+  API token received 403 on administrator and token-management routes. Missing
+  CSRF was rejected.
 - Workflow execution retained a queued snapshot after editing its saved
   definition. An isolated batch with one invalid page selection reported a
   partial result and saved the valid output in the selected folder.
@@ -107,6 +111,11 @@ Historical results are kept in the original milestone and implementation reports
 - LibreOffice conversion and PDF/A-3b validation passed in a transient test
   unit with private networking and the worker's virtual address limit. Its
   runtime was 13.712 s with 100.2 MB peak cgroup memory and no swap.
+- A Chromium organizer with 32 synthetic pages had 8 active canvases at
+  entry and 20 after scrolling. Canvas backing-size estimates were 639744 and
+  1599360 bytes at those points. References retained by the test showed zero
+  backing dimensions after the pages left the render window and after route
+  navigation. These estimates count RGBA pixels and exclude browser RSS.
 
 Three mobile Lighthouse 12.6.1 runs per route, served from the isolated static
 build. Values are medians. CLS before the fallback change is included for a
@@ -124,6 +133,16 @@ warns at 350 ms while runner variance is characterized. JS and CSS gzip budgets
 remain enforced. The recorded build transferred approximately 164.5 KiB gzip of
 initial JavaScript and 11.7 KiB gzip of CSS. PDF.js is still lazy-loaded.
 
+The release CI collected three mobile runs per route with Lighthouse 12.6.1.
+The hosted medians below come from the release run's downloadable reports.
+
+| Route | LCP (ms) | CLS | TBT (ms) | Transferred bytes |
+| --- | ---: | ---: | ---: | ---: |
+| `/` | 2112 | 0.001 | 12 | 182198 |
+| `/ro` | 2265 | 0.002 | 13 | 182591 |
+| `/tools` | 2275 | 0.001 | 10 | 183603 |
+| `/tools/merge-pdf` | 2423 | 0.001 | 8 | 183651 |
+
 ## Dependencies and unresolved checks
 
 See [third-party components](third-party-components.md) for verified package
@@ -134,6 +153,9 @@ wider advisory review and upstream action provenance review remain open.
   incomplete. Production's authenticated smoke tests require a dedicated
   controlled account. Existing production data and credentials remain outside
   the test fixtures.
+- ThreadSanitizer, sanitizer coverage for the full backend/worker integration,
+  field web performance and comprehensive assistive-technology testing remain
+  open.
 - Job outputs are still registered individually before finalization. Terminal
   orphan reconciliation and multi-output atomic publication remain open.
   A database commit whose outcome is unknown retains its file for reconciliation.
@@ -150,6 +172,53 @@ wider advisory review and upstream action provenance review remain open.
 
 ## Release record
 
-The pre-release backup was prepared and verified locally. Final Git commits,
-GitHub Actions evidence, deployed state and public browser observations are
-recorded in the release follow-up.
+Release source: `b630ba24574b0300c1b5c8cebf55721128f3b2ca`. It was pushed
+to `origin/main` and activated at 06:46 EET on December 12, 2026.
+[GitHub Actions run 48896203672](https://github.com/Alexandru2984/docforge/actions/runs/48896203672)
+passed the backend, frontend and isolated PostgreSQL/browser jobs. The
+pull-request dependency-review job applies on pull requests.
+
+| Verification | Result |
+| --- | --- |
+| C++ | 14 unit and subprocess checks, plus the isolated PostgreSQL lifecycle test, passed. Scoped clang-tidy analysis passed for subprocess and queue code. The instrumented unit suite passed with AddressSanitizer, UndefinedBehaviorSanitizer and leak detection enabled. |
+| Python | 21 helper tests passed, including Ghostscript conversion and independent veraPDF conformance checks, backup content matching and PDF redaction, form and annotation fixtures. |
+| Frontend | Type checking, 11 Vitest tests, Vite build, SEO, bundle and Lighthouse budgets passed. The production npm audit reported zero advisories at the time checked. |
+| Browser | 22 Chromium tests passed, including axe smoke coverage. Ten representative tests passed in Firefox and another ten passed in WebKit. |
+| Production browser | On the public HTTPS domain, Chromium verified seven public routes at a mobile viewport, language switching, canonical and alternate links, no-script navigation, a 404 with noindex, a redirect to the labeled sign-in form and CSP. A public API check confirmed 401 for anonymous document listing. The PDF.js module worker was served as JavaScript. |
+| Production services | The active API and worker executables matched the staged binaries. Public and local health verified version 1.7.0, database access and writable storage. The worker retained private networking, NoNewPrivileges and its 3 GiB cgroup memory cap. The database remained on migrations 001–005. |
+| Backup | Immediately before deployment, the local release backup passed dump-to-storage verification and archive checksums. The synthetic restore drill independently matched the restored file hash and size against the restored row. |
+
+The production changes were the DocForge binaries, Python helpers, static web
+root, OpenAPI assets, its NGINX vhost and the root-owned backup entry point.
+NGINX was configuration-tested and reloaded. Service restarts were limited to
+the DocForge API and worker. Cloudflare, PostgreSQL, backup retention and
+offsite destinations kept their existing configurations. No change or restart
+was applied to an unrelated application or service.
+
+### Rollback
+
+The previous binary, helper, web-root and configuration artifacts are
+retained alongside the release under
+`/opt/docforge/releases/independent-20261212/`. The exchange staging directory
+for the release now holds the previous runtime files. The pre-release backup
+is retained separately in the DocForge backup area.
+
+To roll back application files, exchange the retained directories with the
+live directories and restore the saved DocForge vhost. Run `nginx -t`, reload
+NGINX, restart the DocForge API and worker, then check local and public health
+and repeat the public browser checks. Keep the root-owned backup entry point
+active during an application rollback. The database uses the same schema for
+both builds. See [deployment and rollback](deployment.md#rollback).
+
+### Release commits
+
+| Commit | Change |
+| --- | --- |
+| `c9ca6d6` | Document processing and job recovery |
+| `1ce3efc` | Public localization and release checks |
+| `c135526` | Independent review baseline |
+| `616aba1` | Metadata removal and watermark rendering |
+| `88233bf` | Authentication form readability |
+| `b2a065c` | Active two-factor enrollment protection |
+| `2df5d77` | Portable, enforced verification |
+| `b630ba2` | Workflow and batch destination folders |
