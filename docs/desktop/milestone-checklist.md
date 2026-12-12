@@ -54,7 +54,8 @@ regression and documentation work for B is complete.
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev` passes 10/10 suites.
-- `.github/workflows/desktop-ci.yml` is authored but has not been executed yet.
+- `.github/workflows/desktop-ci.yml` ran successfully on GitHub Actions for the
+  `desktop` branch (Desktop CI, run 49027438077).
 
 ## External blockers
 
@@ -64,8 +65,8 @@ regression and documentation work for B is complete.
 
 ## Next recommended action
 
-1. Execute the desktop CI workflow on the pushed `desktop` branch and fix any
-   environment differences.
-2. Follow the manual graphical checklist on GNOME Wayland for the final
+1. Follow the manual graphical checklist on GNOME Wayland for the final
    interaction pass.
-3. Decide licensing before packaging or distributing binaries.
+2. Decide licensing before packaging or distributing binaries.
+3. Wire OCR, PDF/A and Office conversion only after a project-scoped tool
+   environment and output validators are available.

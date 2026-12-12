@@ -81,6 +81,8 @@ Updated: 2026-12-12
   `tst_pdftab`, `tst_mainwindow`).
 - Processing outputs validated with qpdf readers, `qpdf --check`, `pdftotext`
   and Qt image loading; fixture hashes unchanged.
+- Desktop CI executed on GitHub Actions: configure, build and all tests passed
+  (run 49027438077, Ubuntu runner, Qt 6.8.3, system qpdf).
 - Real application launch on the GNOME Wayland session inspected through
   window-only captures: home tab, PDF rendering, tabs, toolbar, outline dock,
   status bar and Romanian/English text were visible. After the thumbnail fix,
@@ -90,6 +92,5 @@ Updated: 2026-12-12
 ## Not verified
 
 - Windows and macOS builds.
-- CI execution.
 - OCR, PDF/A validation and Office conversion.
 - Manual interaction checklist completion (the user performs desktop input).
