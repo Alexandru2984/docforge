@@ -17,8 +17,9 @@ with synthetic data.
 
 ## Supported versions
 
-The production deployment is supported. See the [independent review](docs/independent-review.md)
-for verified hardening, remaining limitations and the tested revision.
+The production deployment is supported. See the
+[release-readiness report](docs/release-readiness.md) for verified hardening,
+remaining limitations and the tested revision.
 
 ## Scope
 

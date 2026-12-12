@@ -3,8 +3,8 @@
 Date: 2026-12-11. Target: `https://docforge.micutu.com`.
 
 This report records historical implementation milestones through 1.6.
-See the [independent engineering review](independent-review.md) for current
-verification and corrections.
+See the [independent engineering review](independent-review.md) for 1.7.0
+and the [release-readiness report](release-readiness.md) for current results.
 
 ## Implementation summary
 

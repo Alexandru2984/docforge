@@ -4,6 +4,16 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 1.7.1 — Publication and authorization corrections
+
+- Publish job outputs, their quota usage and the final job status together.
+- Recover files tracked by abandoned job attempts.
+- Enforce token scopes for folder changes and workflow validation, and honor
+  trash state when retrieving job outputs.
+- Verify PDF/A conversion preserves the source page count and reject encrypted
+  sources before conversion.
+- Expand isolated PostgreSQL, authorization, document-output and supply-chain checks.
+
 ## 1.7.0 — Stabilization
 
 - Fix concurrent job admission, cancellation and lease checks.

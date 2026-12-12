@@ -8,6 +8,19 @@ Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
 
 ## Current stabilization review
 
+The [release-readiness report](release-readiness.md) tracks the 1.7.1 gates.
+Hosted and production verification have separate entries there.
+
+- [x] Confirm the published 1.7.0 source and the baseline CI run.
+- [x] Test atomic output publication, lease recovery and quota contention in
+  isolated PostgreSQL.
+- [x] Verify private resource ownership and token-scope regressions.
+- [x] Check mixed-page overlay geometry and PDF/A failure reporting.
+- [x] Restore an isolated backup after a concurrent document change.
+- [ ] Record hosted CI and browser results for the exact release source.
+- [ ] Verify and record activation and rollback artifacts.
+- [ ] Complete authenticated production smoke with a dedicated test account.
+
 The [independent review](independent-review.md) is the evidence checklist for
 1.7. The tables below record historical milestone states. Current PDF/A-1b,
 PDF/A-2b and PDF/A-3b conversion and veraPDF validation are implemented. The

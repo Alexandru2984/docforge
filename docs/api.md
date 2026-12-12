@@ -24,6 +24,9 @@ Base URL: `https://docforge.micutu.com/api/v1`
 - Tokens work for documents/jobs only; profile, account, session, security and
   administration endpoints reject bearer credentials.
 - Tokens are hashed at rest and shown once.
+- `POST /auth/api-tokens` accepts an optional nonempty `scopes` array drawn
+  from `documents:read`, `documents:write`, `jobs:read` and `jobs:write`.
+  Omitting it retains all four scopes.
 
 ## Errors
 
@@ -71,6 +74,10 @@ curl -b cookies.txt -H "X-CSRF-Token: $CSRF" \
 Then poll `GET /jobs/{id}`. Outputs are document UUIDs in `output_ids`;
 download one or all through `GET /jobs/{id}/download`. Cancellation is
 `POST /jobs/{id}/cancel`.
+
+A completed job exposes its full committed output list. Batch reports can
+describe failures alongside successfully published outputs. Trashed or purged
+outputs are unavailable from the job output list and download routes.
 
 Document passwords for `encrypt`/`decrypt` go in the top-level `password` field
 and are encrypted in `job_secrets` until the worker claims the job. They are not

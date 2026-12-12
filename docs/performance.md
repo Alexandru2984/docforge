@@ -1,7 +1,7 @@
 # Performance
 
 Current measurements and limitations are recorded in the
-[independent review](independent-review.md). Results below are historical. The
+[release-readiness report](release-readiness.md). Results below are historical. The
 current worker uses a 3 GiB subprocess virtual-address limit and a separate
 3 GiB worker cgroup limit for resident memory.
 

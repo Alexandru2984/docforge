@@ -236,7 +236,8 @@ against production.
    `nginx -t` and reload NGINX. Validate and reload systemd unit definitions when
    restoring an applicable unit.
 3. Restart the DocForge API and worker and recheck health and the public site.
-4. The 1.7 stabilization changes require no production database migration.
+4. Keep additive migration 006 when returning to 1.7.0. Its table preserves
+   any unresolved file manifests until a release with reconciliation returns.
    Validate any data restore in isolation before considering a separately
    authorized production recovery.
 

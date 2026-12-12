@@ -1,5 +1,9 @@
 # Roadmap and known gaps
 
+The [release-readiness report](release-readiness.md) tracks the eligibility
+for stable 2.0 and the evidence collected for publication, authorization,
+conversion, recovery and operations.
+
 ## Implemented through 1.6
 
 - Private account system, invitations, TOTP, sessions, API tokens.

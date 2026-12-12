@@ -181,7 +181,7 @@ stateDiagram-v2
   [*] --> queued
   queued --> running: claim (SKIP LOCKED)
   queued --> canceled: cancel
-  running --> succeeded: outputs registered
+  running --> succeeded: commit outputs and completion
   running --> failed: processing error / timeout
   running --> canceled: user cancellation
   running --> queued: worker lost / shutdown (retryable)
@@ -193,8 +193,9 @@ stateDiagram-v2
 - Claiming increments `attempt`, creates a unique `lease_id` and timestamps the
   attempt; `max_attempts` defaults to 2. Heartbeats and finalization are
   lease-checked, so a stale attempt cannot complete a newer attempt.
-- Outputs carry `source_job_id`; before a retry, outputs from the interrupted
-  attempt are purged and temporary intermediates are removed.
+- Output files have a lease-specific manifest recorded before the worker
+  copies or moves files into private storage. A shared filesystem lock
+  prevents reconciliation from racing an in-progress file publication.
 - Every running job has a heartbeat thread. Startup recovery requeues jobs whose
   heartbeat is older than twice the job timeout, or fails them if attempts are
   exhausted.
@@ -203,9 +204,14 @@ stateDiagram-v2
   size, 512 file descriptors and a sanitized environment.
 - Processes are started in a new session; timeouts and cancellations kill the
   process group.
-- Outputs are imported as new `documents` rows. `temporary` inputs produce
-  temporary outputs. Quota is checked while registering every output.
-- A partial failure removes already-registered outputs.
+- Finalization locks the owner and current attempt, checks aggregate quota,
+  registers the ready document rows and commits the output IDs and status
+  together. It removes the manifest in that same transaction. Temporary
+  inputs still produce temporary outputs.
+- Reconciliation waits for PostgreSQL and checks that the exact manifest's
+  attempt has ended before removing staged files. This covers worker exits
+  and lost database acknowledgments. A completed batch can include results
+  from successful inputs and a report of per-input failures.
 
 ## Processing adapters
 

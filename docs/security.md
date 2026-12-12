@@ -47,7 +47,7 @@ DocForge is a public-facing document processor. Assets:
 | ZIP abuse | Only server-generated ZIPs; no archive upload/extraction |
 | API token leakage | Hashed storage, prefix only, revocation, scoped actions, no account/admin access |
 | Draft cross-user access | Owner-scoped queries, document ownership check, cascade on document/account deletion |
-| Stale worker overwrites | Attempt-scoped leases checked on heartbeat/finalization; retry output cleanup by source job |
+| Stale worker overwrites | Attempt-scoped heartbeat and finalization; cleanup limited to exact file manifests for abandoned attempts |
 | Accidental permanent deletion | Normal deletion moves to trash; permanent deletion is a separate explicit action |
 | Supply-chain | Pinned package lockfile, dependency review workflow, explicit third-party licence inventory |
 
@@ -60,6 +60,8 @@ DocForge is a public-facing document processor. Assets:
   secrets are encrypted at rest; disabling requires the account password.
 - API tokens are bearer-only for document/job endpoints; profile, session,
   security, account and admin endpoints reject bearer credentials.
+- Folder changes require document write scope, workflow validation requires
+  document read scope, and job downloads honor the document's trash state.
 - Email verification and reset tokens are 32 random bytes, stored hashed,
   single-use and time-limited.
 - Invitations are email-bound, hashed, single-use, expire after seven days and

@@ -2,9 +2,12 @@
 
 ## Independent stabilization coverage
 
-See the [independent review](independent-review.md) for current results. The
+See the [release-readiness report](release-readiness.md) for current results. The
 isolated CI workflow runs PostgreSQL lifecycle tests, the headless browser suite,
 scoped C++ analysis and instrumentation, and mobile Lighthouse measurements.
+The PostgreSQL suite uses a migrated test database and interrupts only its own
+synthetic connection. The authorization test creates two invited test users and
+requires a loopback deployment with a synthetic administrator.
 
 ## Historical results (2026-12-11)
 

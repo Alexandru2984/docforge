@@ -145,6 +145,10 @@ The hosted medians below come from the release run's downloadable reports.
 
 ## Dependencies and unresolved checks
 
+The findings below describe 1.7.0. The
+[release-readiness report](release-readiness.md) tracks their current
+remediation and verification in 1.7.1.
+
 See [third-party components](third-party-components.md) for verified package
 versions, Ubuntu backport comparisons and licensing. A native/Python SBOM,
 wider advisory review and upstream action provenance review remain open.

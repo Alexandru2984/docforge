@@ -148,6 +148,9 @@ PostgreSQL restarts or Cloudflare tunnel changes as part of a DocForge upgrade.
 - inspect `select status, count(*) from jobs group by status;`
 - stale running jobs are requeued after twice the job timeout; restarting the
   worker triggers recovery immediately.
+- Abandoned output files with publication manifests are reconciled during
+  API maintenance. If PostgreSQL is unavailable, the files are retained.
+  Leave the manifests and their files together while investigating.
 
 ### Queue backlog
 

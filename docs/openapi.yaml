@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: DocForge API
-  version: 1.7.0
+  version: 1.7.1
   description: >
     Private document-processing API. Browser sessions use an HttpOnly cookie
     plus the X-CSRF-Token returned by /auth/me or /auth/login. API tokens use
@@ -293,7 +293,17 @@ paths:
           application/json:
             schema:
               type: object
-              properties: { name: { type: string, maxLength: 80 } }
+              properties:
+                name: { type: string, maxLength: 80 }
+                scopes:
+                  type: array
+                  minItems: 1
+                  maxItems: 4
+                  uniqueItems: true
+                  description: Defaults to all four supported scopes when omitted.
+                  items:
+                    type: string
+                    enum: ['documents:read', 'documents:write', 'jobs:read', 'jobs:write']
       responses:
         '201': { description: Token created }
   /auth/api-tokens/{id}:
