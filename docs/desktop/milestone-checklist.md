@@ -55,7 +55,7 @@ regression and documentation work for B is complete.
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev` passes 10/10 suites.
 - `.github/workflows/desktop-ci.yml` ran successfully on GitHub Actions for the
-  `desktop` branch (Desktop CI, run 49027438077).
+  `desktop` branch (Desktop CI, run 49028202980).
 
 ## External blockers
 
