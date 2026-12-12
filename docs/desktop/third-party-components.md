@@ -1,7 +1,7 @@
 # Third-party components
 
-DocForge Desktop links against or executes the following components. None of
-them are bundled in the repository.
+DocForge Desktop links against or executes the following components. None are
+bundled in the repository.
 
 ## Linked libraries
 
@@ -14,22 +14,32 @@ them are bundled in the repository.
 
 | Tool | License | Notes |
 | --- | --- | --- |
-| qpdf CLI | Apache-2.0 | Required for processing |
-| Poppler utilities | GPL-2.0-or-later | Invoked as separate processes |
-| Ghostscript | AGPL-3.0 | Invoked as separate processes; license implications must be reviewed before distribution |
+| qpdf CLI | Apache-2.0 | Required for processing and validation |
+| Poppler utilities | GPL-2.0-or-later | Separate processes |
+| Ghostscript | AGPL-3.0 | Separate process; distribution implications need review |
 | LibreOffice | MPL-2.0 | Optional, separate process |
 | Tesseract | Apache-2.0 | Optional, separate process |
-| Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; not installed on the development machine |
+| Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; not installed |
+
+## Project-scoped Python runtime
+
+| Component | License | Notes |
+| --- | --- | --- |
+| pikepdf | MPL-2.0 | Installed only in `desktop/.venv`; not redistributed by the repository |
+| reportlab | BSD-3-Clause | Same; embeds subset fonts into generated PDFs |
+| DejaVu fonts | Bitstream Vera / public-domain additions | Loaded from the operating system via fontconfig for overlay text |
+
+The helper scripts in `desktop/resources/helpers` are original project code and
+use these libraries.
 
 ## Assets
 
-- `desktop/resources/icons/docforge.svg` — original project icon (simple
-  document mark). No third-party artwork is included.
-- Synthetic PDF fixtures are generated locally and contain no third-party
-  content.
+- SVG icons and the application icon are original DocForge artwork created for
+  this project.
+- Fixtures are generated locally and contain no third-party content.
 
 ## Distribution status
 
-The project has no license file. Shipping binaries would require a review of
-Qt and Ghostscript obligations, plus a decision on the application license.
-This is an open item, not a completed task.
+The project has no license file. Shipping binaries requires a review of Qt,
+Ghostscript, Python package and font obligations, plus a decision on the
+application license. This is an open item.

@@ -6,8 +6,8 @@ web backend, PostgreSQL and Drogon are not part of the desktop product.
 
 ## Targets
 
-- `docforge_desktop_lib` — application library (core, PDF viewer, processing,
-  UI).
+- `docforge_desktop_lib` — application library (core, PDF viewer, editor,
+  processing, helper runtime, UI).
 - `docforge-desktop` — thin executable that initializes `QApplication`,
   resources, settings, the local database and `MainWindow`.
 - `tst_*` — Qt Test executables registered with CTest.
@@ -16,59 +16,105 @@ web backend, PostgreSQL and Drogon are not part of the desktop product.
 
 | Layer | Sources | Responsibility |
 | --- | --- | --- |
-| Core | `src/core` | Application paths, settings, SQLite storage, page selection and page plans, recent-file model |
-| Application | `src/app` | Theme application, language/translator installation, lifecycle |
-| PDF | `src/pdf` | Custom viewer widget, page layout math, tab document model, thumbnail list |
-| Processing | `src/processing` | Tool discovery, bounded `QProcess` runner, typed operations, staging/validation/publication, job manager |
-| UI | `src/ui` | Main window, home tab, tool dialogs, job center, dependency report, properties |
+| Core | `src/core` | Application paths, settings, SQLite storage, page selection, page plans, recent files |
+| Application | `src/app` | Theme tokens and stylesheet, SVG icon rendering, language and lifecycle |
+| PDF | `src/pdf` | Viewer widget, page layout math, tab document model, thumbnails |
+| Editor | `src/editor` | Overlay object model, undo, text layout, scene overlay, inspector, layers, native text detection, export plan |
+| Processing | `src/processing` | Tool discovery, helper runtime, bounded `QProcess` runner, typed operations, staging/validation/publication, jobs |
+| UI | `src/ui` | Main window, home, library, page organizer, drafts, annotation dialog, flowing-document editor, tool dialogs |
 
-## Threading
+## Visual system
 
-- All widgets and document models live on the GUI thread.
-- `QPdfPageRenderer` renders pages with multi-threaded rendering; rendering
-  requests are bounded to the visible viewport plus a small margin.
-- Document processing runs in `JobManager`'s `QThreadPool`. Each job owns a
-  `Processor` instance and communicates through queued signals.
-- The SQLite connection is GUI-thread only. Job history and recent files are
-  recorded after a job finishes.
+`Theme` exposes a token set (window, surface, panel, border, text, accent,
+danger, warning, canvas, selection) and generates the light and dark palettes
+plus the application stylesheet. `Icons` renders original SVG resources with
+theme-appropriate colors and high-DPI pixmaps. The main window uses compact
+menus, a primary toolbar, a contextual command bar, a document toolbar, a
+document tab strip, dockable outline/thumbnail/properties/layers panels and a
+compact status bar. Empty docks are hidden.
 
-## Viewer
+## Viewer geometry
 
-`PdfView` is a `QAbstractScrollArea` that does not use `QPdfView` directly.
-This keeps control over layout, rotation, selection clamping, search highlights
-and lazy rendering. Layout math lives in `ViewLayout` and is unit tested.
+`PdfView` is a `QAbstractScrollArea` with custom layout, lazy bounded rendering,
+view rotation, selection clamping, search highlights and links. Coordinates from
+`QPdfDocument` text, selection and search results are top-left oriented page
+coordinates in points. `PdfView` exposes page rectangles and point mapping for
+the overlay editor; overlays are stored in oriented page coordinates, never in
+screen pixels.
 
-Coordinates from `QPdfDocument` text, selection and search results are
-top-left oriented page coordinates in points. `PdfView` converts them to view
-coordinates using the view rotation transform and the page rectangle.
+## Overlay editor
 
-## Processing pipeline
+- `EditorObject` holds stable page coordinates, rotation, opacity, grouping,
+  locks, visibility, typography, colors, paths and images.
+- `EditorDocument` owns objects, selection, groups, z-order, alignment,
+  distribution, clipboard, snapshot-based undo/redo and draft serialization.
+- `EditorOverlay` is a transparent child of the viewer viewport. It paints
+  overlays and selection handles, handles move/resize/rotate, multi-selection,
+  marquee selection, shape/text/ink creation and native-text run interaction.
+- `EditorInspector` edits typography, geometry, appearance and overflow state.
+- `EditorLayers` lists objects on the active page with visibility, lock, group,
+  ordering and delete actions.
 
-1. Validate the operation and input files.
-2. Create a staging directory inside the destination directory so publication
-   stays on one filesystem.
-3. Run qpdf/Poppler/Ghostscript through `runProcess` with explicit arguments,
-   bounded output, timeouts, cancellation checks and isolated working
-   directories.
-4. Validate PDF output (`qpdf --check` structure check, non-empty output).
-5. Publish with a unique file name; an existing file is never overwritten.
-6. Record the job in local history.
+Overlay text is a visual object, not a replacement of original PDF text.
 
-Source documents are only opened for reading. Every operation writes a new
-file.
+## Native text editing
+
+`NativeTextService` asks the Python helper for supported text runs. The helper
+parses page content streams and reports runs with font, encoding, size, oriented
+rectangle and editability. The supported subset is deliberately narrow: simple
+non-Type0 fonts, known single-byte encodings, one text-showing operator per
+BT/ET block and horizontal runs after page rotation.
+
+Editing a run creates a `TextReplacement`. Export replaces the string operand of
+the text-showing operator and rebuilds the content stream, leaving unrelated
+operators and pages untouched. Unsupported runs are marked read-only with a
+reason. Characters the original encoding cannot represent are rejected with a
+clear error; Unicode overlays use an embedded font instead.
+
+## Export pipeline
+
+Editor exports and organizer exports are `OperationKind::EditorExport` and
+`OperationKind::OrganizePlan` jobs.
+
+1. The UI serializes objects, laid-out text lines and text replacements to a
+   plan JSON.
+2. `Processor` writes the plan into a staging directory next to the output,
+   adds the real output path, and runs the embedded helper through
+   `HelperRuntime` with a bounded process and cancellation.
+3. The editor helper preserves the original PDF content, generates a vector
+   overlay PDF with ReportLab and places it on each page with pikepdf using
+   CropBox coordinates and page rotation. Text replacements are applied first.
+4. The organizer helper copies pages from multiple sources, applies rotation
+   and display-space CropBox margins and inserts blank pages.
+5. The result is validated with `qpdf --check`, published under a unique name
+   and recorded in job history.
+
+Original documents are never modified.
 
 ## Storage
 
-- Application data, cache and logs resolve through `QStandardPaths`.
-- `DOCFORGE_DESKTOP_HOME` overrides the data root for isolated tests and
-  portable runs.
-- SQLite schema version is tracked with `PRAGMA user_version`; version 1
-  contains `recent_files`, `job_history` and `library_documents`.
+SQLite schema version 2 contains:
 
-## Localization
+- `recent_files`, `job_history` (version 1);
+- `library_collections`, `library_items` (references, tags, favorites,
+  collection, managed copy path, size, page count);
+- `drafts` (kind, source, name, draft file, source mtime/size, update time).
 
-The UI is written with `tr()` and translated by an embedded
-`docforge_ro.qm` catalog. `Application` installs the translator when Romanian
-is selected or when the system locale is Romanian. Language changes emit
-`LanguageChange`, and `MainWindow` retranslates all actions, menus, docks and
-toolbar controls.
+Draft JSON files and managed library copies live under `QStandardPaths`,
+overridable with `DOCFORGE_DESKTOP_HOME` for isolated tests and portable runs.
+
+## Helper runtime
+
+Python helpers are optional and discovered from `DOCFORGE_HELPER_PYTHON`, a
+project `.venv`, or a system Python that already provides `pikepdf` and
+`reportlab`. Scripts are embedded resources extracted into a versioned cache
+directory. Missing helpers disable only helper-backed features; startup and
+native qpdf operations continue to work.
+
+## Threading
+
+- Widgets, document models and the SQLite connection live on the GUI thread.
+- Page rendering uses `QPdfPageRenderer` with bounded requests and a bounded
+  image cache.
+- Processing and helper jobs run in `JobManager`'s thread pool.
+- Thumbnails render one page per timer tick.

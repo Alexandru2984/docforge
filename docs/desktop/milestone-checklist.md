@@ -1,72 +1,89 @@
 # Milestone checklist
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
 ## Current milestone
 
-Milestone B (version 0.2.0) — local processing engine. Milestone A is complete;
-regression and documentation work for B is complete.
+Milestone C — Professional Workspace, version 0.3.0. Core visual redesign,
+overlay editor, native text replacement subset, organizer, library, editor
+drafts, annotations and new-document foundation are implemented and locally
+verified.
 
-## Completed and verified
+## Completed and verified locally
 
-- [x] `AGENTS.md` project rules, including desktop interaction restrictions.
-- [x] Independent `desktop/` CMake project with `dev`, `release`, `asan`
-      presets; builds `docforge_desktop_lib` and `docforge-desktop` without the
-      web backend.
-- [x] Native Qt Widgets shell: menus, toolbar, tabs, home tab, outline dock,
-      status bar, job progress, drag and drop, settings persistence.
-- [x] Theme modes (system/light/dark) applied at runtime and persisted.
-- [x] English and Romanian catalogs embedded from `translations/docforge_ro.ts`;
-      language switching retranslates menus, toolbar, home tab and tabs
-      (verified by `tst_mainwindow` and window inspection).
-- [x] Custom PDF viewer: fit width/page, custom zoom, view rotation, lazy
-      bounded rendering, selection with nearest-text clamping, copy, links,
-      search navigation and highlights, thumbnails.
-- [x] Recent documents, favorites and job history in SQLite with versioned
-      migrations.
-- [x] Tool discovery and local-tools report.
-- [x] Async job manager with bounded queue, cancellation and job history.
-- [x] Operations implemented and tested: merge, split (per page/chunks/ranges),
-      extract, remove, reorder, rotate, reverse, odd/even, insert blanks,
-      compress, text extraction, pages to images, images to PDF, metadata
-      edit/strip, repair, linearize.
-- [x] Staged output, `qpdf --check` validation, unique non-overwriting
-      publication, source files preserved (hash check in `tst_processing`).
-- [x] 10 CTest suites pass locally on Qt 6.10.2 / qpdf 12.3.2.
-- [x] Real GNOME Wayland startup verified with window-only captures earlier in
-      development.
+- [x] Token-based light/dark visual system, original SVG icon set, compact
+      command bar, document toolbar, properties inspector and layers panel.
+- [x] Viewer preserved: lazy bounded rendering, rotation, selection, search,
+      links, outline, thumbnails and per-tab dirty marker.
+- [x] Overlay editor: text, image, rectangle, ellipse, line, ink, highlight and
+      stamp objects; move/resize/rotate; multi-select; group/ungroup; alignment;
+      distribution; z-order; lock/visibility; copy/paste; duplicate to next page;
+      undo/redo; layers and inspector.
+- [x] Text properties: family, size, bold, italic, underline, strikeout,
+      alignment (left/center/right/justify), wrapping, line spacing, color, fill,
+      border, opacity, rotation, aspect lock, auto-height and fixed-height
+      overflow warning.
+- [x] Geometry stored in oriented page coordinates; export verified on simple,
+      rotated, cropped and non-zero-origin pages by independent rasterization.
+- [x] Genuine native text replacement for supported simple runs, with in-place
+      editing, extraction verification, absence of replaced text and clear errors
+      for unsupported characters.
+- [x] Organizer: multiple sources, incremental thumbnails, drag reorder,
+      multi-select, select all, duplicate, remove, rotate, reverse, blank pages,
+      four-side crop, undo/redo, preview and export.
+- [x] SQLite v2 library: references, managed copies, favorites, tags,
+      collections, search/filter/sort, missing detection, import/reference/removal.
+- [x] Editor drafts: debounced autosave, recovery prompt, source-change warning,
+      rename, duplicate and delete. Drafts are not auto-discarded.
+- [x] Native annotations: square, text note, highlight, underline and line;
+      append-only creation; existing annotations and form widgets preserved.
+- [x] New flowing-document mode with rich text, images, tables, page size,
+      orientation, margins, automatic pagination and PDF export.
+- [x] English and Romanian catalogs complete (741 messages, 0 unfinished).
+- [x] 14 CTest suites pass locally.
+- [x] Helper runtime created in `desktop/.venv` with pikepdf 10.18.4 and
+      reportlab 5.1.3; helper scripts embedded in resources.
+- [x] Window-only visual inspection in isolated profiles: dark editor and light
+      home; no global input or full-screen capture.
 
-## Known defects and limitations
+## Known limitations
 
-- Interactive desktop automation is intentionally not used. Viewer and UI
-  interaction paths are covered by Qt Test; a manual checklist is provided in
-  `testing.md`.
-- PDF documents protected by a non-empty password are rejected for processing
-  rather than decrypted.
-- `ocrmypdf`, `verapdf`, `img2pdf`, `pikepdf` and `reportlab` are not installed;
-  OCR and PDF/A validation are not wired, LibreOffice and Tesseract are only
-  detected.
-- Compression with Ghostscript is exercised only when Ghostscript is present;
-  lossless qpdf compression is the tested default.
+- Native text editing supports simple non-Type0 fonts, known single-byte
+  encodings, one text run per BT/ET block and horizontal runs. Composite fonts,
+  rotated runs and multi-run blocks are read-only.
+- Unicode replacement in a WinAnsi run is rejected; use a text overlay for
+  Unicode or the flowing-document mode.
+- Existing annotations are preserved but not directly editable; appearances are
+  not regenerated. FreeText/Ink annotation creation is not exposed in the UI
+  (the helper supports Ink).
+- Organizer drafts are not persisted; organizer work is exported before closing.
+- Overlay text has no collision detection or explicit "fit text" action; the
+  fixed-height overflow warning is implemented.
+- Flowing mode creates new documents. Reconstructing an arbitrary opened PDF
+  into flowing text is not implemented.
+- No page numbers/headers/footers in the new-document mode.
+- Workspace panel visibility is saved through the window state, but there is no
+  named workspace or explicit reset action.
 - Windows and macOS builds have not been executed.
+- Library import copy does not deduplicate identical files.
+- No measured performance benchmarks were recorded; caches remain bounded.
 
 ## Build and CI status
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
-- `ctest --test-dir build/dev` passes 10/10 suites.
-- `.github/workflows/desktop-ci.yml` ran successfully on GitHub Actions for the
-  `desktop` branch (Desktop CI, run 49029050967).
+- `ctest --test-dir build/dev`: 14/14 suites pass.
+- CI workflow updated to install the project helper venv; the run for this
+  milestone is recorded in the implementation report after execution.
 
 ## External blockers
 
-- Project license and redistribution decisions are unresolved; no release
-  artifacts may be published.
-- Missing optional tools limit OCR/PDF-A/Office features.
+- Project license and redistribution decisions unresolved.
+- Optional OCR/PDF-A/Office tools still missing.
 
 ## Next recommended action
 
-1. Follow the manual graphical checklist on GNOME Wayland for the final
-   interaction pass.
-2. Decide licensing before packaging or distributing binaries.
-3. Wire OCR, PDF/A and Office conversion only after a project-scoped tool
-   environment and output validators are available.
+1. Run the updated Desktop CI and correct environment differences.
+2. Complete organizer drafts and direct existing-annotation editing.
+3. Add an explicit PDF-to-flowing-text reconstruction mode with fidelity
+   warnings.
+4. Decide licensing before packaging or distribution.

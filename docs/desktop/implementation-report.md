@@ -1,96 +1,122 @@
 # Implementation report
 
-Updated: 2026-12-12
+Updated: 2026-12-13
 
-## Environment used
+Version: 0.3.0 (Milestone C)
+
+## Environment
 
 - Ubuntu (GNOME, Wayland) x86-64
-- Qt 6.10.2 (Core, Gui, Widgets, Network, Sql, Pdf, Svg, Concurrent,
-  PrintSupport, LinguistTools)
-- qpdf 12.3.2 with the `qpdf::libqpdf` CMake package
+- Qt 6.10.2 locally; CI Qt 6.8.3
+- qpdf 12.3.2 with `qpdf::libqpdf`
 - Poppler 26.01, Ghostscript 10.06, LibreOffice 26.2, Tesseract 5.5, Java 17
 - GCC 15.2, CMake 4.2.3, Ninja
-- Missing: ocrmypdf, veraPDF, img2pdf, pikepdf, reportlab
+- Project helper runtime: pikepdf 10.18.4, ReportLab 5.1.3 in `desktop/.venv`
+- Missing: ocrmypdf, veraPDF, img2pdf
 
-## What was implemented
+Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-desktop`
 
-### Application foundation
+## Implemented in this milestone
 
-- `desktop/CMakeLists.txt` and `CMakePresets.json` produce an independent
-  library and executable.
-- `Application` initializes paths, settings, theme, translators and the SQLite
-  database, and reports non-fatal history failures.
-- `AppPaths` uses `QStandardPaths` and honors `DOCFORGE_DESKTOP_HOME`.
-- `MainWindow` provides the home tab, document tabs, menus, toolbar, page and
-  zoom controls, search bar, outline dock, job progress, recent menu, tool
-  launchers, properties, dependency report and about dialog.
+### Visual workspace
 
-### PDF viewer
+- Replaced the ad-hoc palette with `ThemeTokens` for window/surface/panel/border/
+  text/accent/danger/warning/success/canvas/selection and generated a new
+  light/dark stylesheet with modern tabs, toolbars, docks, inputs, tables,
+  menus, scrollbars and status bar.
+- Added 59 original SVG icons with a theme-aware renderer (16/20/24/32 px and
+  2× pixmaps).
+- Main window: compact command bar (Home, Edit, Organize, Convert, Review,
+  Tools), document toolbar shown in edit mode, document tabs with dirty marker
+  and custom close button, outline/thumbnail panels, properties and layers
+  docks, compact status bar.
+- Home workspace: document actions, organizer/library/drafts entry points,
+  recent documents table and empty state.
+- Library tab with search, filter, collection, sort and table actions.
 
-- `PdfView` implements page layout, lazy multi-threaded rendering with a
-  bounded image cache, fit modes, zoom, view rotation, selection with
-  nearest-text clamping, double-click word selection, copy, link activation,
-  search highlights and result navigation.
-- `PdfTab` owns the document, search, bookmark and link models, password retry,
-  thumbnails and metadata.
-- `ThumbnailList` renders thumbnails incrementally from a timer to avoid
-  blocking.
+### Overlay editor
 
-### Processing
+- `EditorObject`/`EditorDocument` model with stable page coordinates, typography,
+  colors, paths, images, groups, locks, visibility, z-order, alignment,
+  distribution, clipboard, snapshot undo/redo and JSON drafts.
+- `EditorOverlay`: page-accurate painting, selection handles, move, resize,
+  rotate, marquee selection, shape/text/ink creation, inline native-text editor.
+- `EditorInspector`: text, typography, alignment, geometry, appearance, opacity,
+  auto-height and overflow warning.
+- `EditorLayers`: page object list with visibility, lock, group, ordering and
+  delete.
+- Export helper generates a vector overlay PDF with ReportLab (embedded TTF,
+  Unicode) and places it with pikepdf using CropBox coordinates and page
+  rotation; original page content is preserved. Text runs are provided as
+  precomputed lines for deterministic placement.
 
-- `Capabilities` discovers qpdf, Poppler, Ghostscript, LibreOffice, Tesseract,
-  Java, ocrmypdf, veraPDF and img2pdf, with version probing.
-- `ProcessRunner` runs tools with controlled environment, bounded output,
-  timeout and cancellation.
-- `Processor` implements the operations listed in the milestone checklist using
-  qpdf page operations, a minimal blank-page writer, Qt PDF rasterization and
-  `QPdfWriter` for images to PDF.
-- Output is staged next to the destination, checked with `qpdf --check`,
-  published under a unique name and recorded in history.
+### Native PDF text replacement
 
-### Localization
+- Content-stream parser detects simple text runs, fonts, encodings, sizes,
+  oriented rectangles and editability.
+- Replacement rewrites the Tj/TJ string operand and rebuilds the content stream;
+  it does not cover original text with a rectangle.
+- In-place editor over the detected rectangle; replacements are stored in the
+  draft and exported with the document.
+- Unsupported characters, fonts, multi-run blocks and rotated runs are rejected
+  with explicit reasons.
 
-- `translations/docforge_ro.ts` contains 400 translated messages covering
-  menus, dialogs, validation errors, tool names and status text. Romanian
-  diacritics were verified in the compiled catalog and in rendered windows.
+### Organizer, library, drafts
 
-## Defects found and fixed during verification
+- Multi-source page organizer with incremental thumbnails, drag reorder,
+  selection, rotation, duplication, removal, reverse, blank insertion, crop,
+  undo/redo, background preview and export.
+- SQLite migration to v2 with `library_items`, `library_collections` and
+  `drafts`; managed copies remain inside the app data directory and references
+  never delete originals.
+- Editor draft autosave (1.2 s debounce), recovery question on open, source
+  mtime/size warning, save-before-close option, rename/duplicate/delete dialog.
 
-- `QPdfSelection` has a private default constructor; the viewer now stores an
-  optional selection.
-- qpdf throws `QPDFExc(qpdf_e_password)` for encrypted files before
-  `isEncrypted()` can be queried; the processor maps that code to the
-  `encrypted_pdf` error.
-- SQLite `NOT NULL` job error column failed for null strings; empty strings are
-  stored instead.
-- Recent-file ordering was unstable for equal timestamps; millisecond
-  timestamps plus rowid ordering fix it.
-- Search results arrive asynchronously; the first match is now selected when
-  results become available, and the label stays consistent with the current
-  match.
-- Thumbnail visibility was inferred from `isVisibleTo()` before layout and was
-  persisted as `false`; `PdfTab` now keeps explicit state and the action update
-  is signal-blocked. A regression assertion covers default visibility.
+### Annotations and new documents
 
-## Verification performed
+- Append-only native annotations: square, text note, highlight, underline and
+  line with color/opacity/contents; existing annotations and widgets remain.
+- `NewDocumentDialog` uses `QTextDocument` for rich text, images, tables, page
+  size/orientation/margins and automatic pagination, exported with `QPdfWriter`.
 
-- `cmake --preset dev`, `cmake --build --preset dev`: success.
-- `ctest --test-dir build/dev --output-on-failure`: 10/10 suites pass
-  (`tst_pageselection`, `tst_pageplan`, `tst_viewlayout`, `tst_storage`,
-  `tst_capabilities`, `tst_processrunner`, `tst_processing`, `tst_pdfview`,
-  `tst_pdftab`, `tst_mainwindow`).
-- Processing outputs validated with qpdf readers, `qpdf --check`, `pdftotext`
-  and Qt image loading; fixture hashes unchanged.
-- Desktop CI executed on GitHub Actions: configure, build and all tests passed
-  (run 49029050967, Ubuntu runner, Qt 6.8.3, system qpdf).
-- Real application launch on the GNOME Wayland session inspected through
-  window-only captures: home tab, PDF rendering, tabs, toolbar, outline dock,
-  status bar and Romanian/English text were visible. After the thumbnail fix,
-  a fresh isolated launch showed the thumbnail strip rendering pages 1–2 next
-  to the viewer with Romanian labels.
+## Defects found and fixed
+
+- pikepdf `Page.rotate` is a method, not a settable property; rotation is written
+  through the page object.
+- Extracting only the requested helper script broke sibling imports; all helper
+  scripts are now extracted into a versioned cache directory.
+- `python -I` prevented sibling module imports; helpers run with `-B` and
+  isolated environment instead.
+- SQLite rejected null bindings for `managed_path` and duplicate draft source;
+  empty non-null strings are used.
+- Library tab addition changed non-closable tab and document-index handling;
+  close guards and tests were updated.
+- Properties inspector clipped controls; minimum dock width and layout were
+  corrected.
+- Search/selection and thumbnail regressions from 0.2.0 remain covered by tests.
+- Header/toolbar close button used the platform red icon; a themed SVG close
+  button is installed per document tab.
+
+## Verification
+
+- Local build: success.
+- `ctest --test-dir build/dev --output-on-failure`: 14/14 suites pass.
+- Helper-backed tests validate exported PDFs with qpdf C++ readers,
+  `qpdf --check`, `pdftotext`, `QPdfDocument::getAllText` and 72-DPI
+  `QPdfDocument::render`; source hashes are unchanged.
+- Verified overlay placement on simple, 90°-rotated and CropBox/MediaBox-offset
+  pages; Unicode overlay text extraction; genuine native replacement with old
+  text absent and other pages intact; organizer page order/sizes/crop/blank;
+  annotation preservation and creation.
+- Graphical verification: isolated dark editor and light home windows were
+  captured window-only; Romanian menu/dialog text and diacritics render.
+- CI: workflow now installs the helper venv; run result is recorded below after
+  the milestone push.
 
 ## Not verified
 
 - Windows and macOS builds.
-- OCR, PDF/A validation and Office conversion.
-- Manual interaction checklist completion (the user performs desktop input).
+- OCR, PDF/A, Office conversion.
+- Direct editing of existing annotations; organizer drafts.
+- Reconstruction of arbitrary PDF layouts into flowing text.
+- Distribution/licensing.

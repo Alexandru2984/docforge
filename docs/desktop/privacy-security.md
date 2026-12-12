@@ -4,8 +4,7 @@
 
 - No account, login or cloud service exists in the desktop application.
 - No telemetry, analytics, crash reporting or update checks.
-- No network code path processes documents. The only network-related module is
-  Qt Network, used for no application feature; a failed local operation never
+- No network code path processes documents. A failed local operation never
   falls back to an upload.
 - Documents are opened read-only. Output always goes to a new file.
 - Document JavaScript, embedded files and automatic actions are not executed.
@@ -17,7 +16,10 @@
   task directory.
 - Output is bounded, timeouts are explicit and cancellation terminates the
   process.
-- Only known executables discovered by `QStandardPaths` are launched.
+- Only known executables discovered by `QStandardPaths` or the helper runtime
+  are launched.
+- The optional Python helper runs locally with `pikepdf` and `reportlab`; no
+  network access is used by the scripts.
 
 ## Output safety
 
@@ -25,14 +27,17 @@
 - Output is validated before publication.
 - Publication never overwrites an existing file; a numeric suffix is used.
 - Temporary directories are task-owned and removed after the job.
+- Original document bytes are not modified. Tests compare source hashes.
 
 ## Local data
 
-- Settings and the SQLite database live under `QStandardPaths` locations, or
-  under `DOCFORGE_DESKTOP_HOME` when set.
-- The database contains recent-file paths, favorites, page counts and job
-  history. It contains no document content.
-- Clearing recent files keeps favorites unless explicitly disabled.
+- Settings, SQLite, drafts and managed library copies live under
+  `QStandardPaths`, or under `DOCFORGE_DESKTOP_HOME` when set.
+- The database stores recent-file paths, favorites, library references/tags,
+  draft metadata and job history. It does not store document content.
+- Managed library copies are explicit copies inside the application data
+  directory; removing a reference never deletes the original source.
+- Drafts are never discarded automatically when a source changes or is missing.
 
 ## Links and metadata
 
@@ -40,7 +45,16 @@
   are blocked.
 - Metadata editing uses qpdf and never executes metadata content.
 
+## Editing limits
+
+- Native text replacement only changes the string operand of a supported text
+  run; unsupported runs and structures remain untouched.
+- Existing annotations and form widgets are preserved; annotation creation is
+  append-only.
+- Flowing-document export uses Qt text layout and writes a new PDF; it does not
+  round-trip DOCX or reconstruct arbitrary PDFs.
+
 ## Distribution
 
-The project license and redistribution of linked or executed components are
-not resolved. Do not publish release artifacts until that is decided.
+The project license and redistribution of linked or executed components are not
+resolved. Do not publish release artifacts until that is decided.
