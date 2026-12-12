@@ -382,7 +382,7 @@ export function ToolRunnerPage() {
   const [pageOrder, setPageOrder] = useState<number[]>([]);
   const [rotateAngle, setRotateAngle] = useState(90);
   const [redactions, setRedactions] = useState<Record<number, Array<{ x: number; y: number; w: number; h: number }>>>({});
-  const [formValues, setFormValues] = useState<Record<string, string>>({});
+  const [formValues, setFormValues] = useState<Record<string, string | string[]>>({});
   const [formFields, setFormFields] = useState<FormField[]>([]);
   const [uploading, setUploading] = useState(false);
   const uploadRef = useRef<HTMLInputElement>(null);
@@ -421,8 +421,11 @@ export function ToolRunnerPage() {
       api<{ form_fields: FormField[] }>(`/documents/${primary.id}/metadata`)
         .then((response) => {
           setFormFields(response.form_fields ?? []);
-          const initial: Record<string, string> = {};
-          for (const field of response.form_fields ?? []) initial[field.name] = field.value ?? '';
+          const initial: Record<string, string | string[]> = {};
+          for (const field of response.form_fields ?? [])
+            initial[field.name] = field.multi_select
+              ? field.selected_values ?? []
+              : field.selected_values?.[0] ?? field.value ?? '';
           setFormValues(initial);
         })
         .catch(() => setFormFields([]));
@@ -570,7 +573,10 @@ export function ToolRunnerPage() {
       }
       if (tool.kind === 'fill_forms') {
         const values = Object.fromEntries(
-          Object.entries(formValues).filter(([, value]) => value !== ''),
+          formFields
+            .filter((field) => !field.read_only && field.type !== 'signature' && field.type !== 'button')
+            .map((field) => [field.name, formValues[field.name] ?? ''])
+            .filter(([, value]) => value !== ''),
         );
         if (Object.keys(values).length === 0) {
           setError(t('tool.formNoFields'));
@@ -1452,7 +1458,7 @@ export function ToolRunnerPage() {
                         {field.type === 'checkbox' ? (
                           <Checkbox
                             checked={['Yes', 'On', 'true', '1'].includes(
-                              formValues[field.name] ?? '',
+                              String(formValues[field.name] ?? ''),
                             )}
                             onChange={(checked) =>
                               setFormValues({
@@ -1465,23 +1471,29 @@ export function ToolRunnerPage() {
                           />
                         ) : field.type === 'radio' || field.type === 'choice' ? (
                           <Select
+                            multiple={field.multi_select}
                             value={formValues[field.name] ?? ''}
                             onChange={(event) =>
-                              setFormValues({ ...formValues, [field.name]: event.target.value })
+                              setFormValues({
+                                ...formValues,
+                                [field.name]: field.multi_select
+                                  ? Array.from(event.target.selectedOptions, (option) => option.value)
+                                  : event.target.value,
+                              })
                             }
                             disabled={field.read_only}
                           >
-                            <option value="">—</option>
-                            {(field.options ?? []).map((option) => (
-                              <option key={option} value={option}>
-                                {option}
+                            {!field.multi_select && <option value="">—</option>}
+                            {(field.choices ?? (field.options ?? []).map((option) => ({ value: option, label: option }))).map((option, index) => (
+                              <option key={index} value={option.value}>
+                                {option.label}
                               </option>
                             ))}
                           </Select>
                         ) : field.multiline ? (
                           <Textarea
                             rows={4}
-                            value={formValues[field.name] ?? ''}
+                            value={String(formValues[field.name] ?? '')}
                             maxLength={field.max_length}
                             onChange={(event) =>
                               setFormValues({ ...formValues, [field.name]: event.target.value })
@@ -1490,7 +1502,7 @@ export function ToolRunnerPage() {
                           />
                         ) : (
                           <Input
-                            value={formValues[field.name] ?? ''}
+                            value={String(formValues[field.name] ?? '')}
                             maxLength={field.max_length}
                             onChange={(event) =>
                               setFormValues({ ...formValues, [field.name]: event.target.value })

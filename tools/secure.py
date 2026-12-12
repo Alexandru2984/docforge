@@ -17,7 +17,10 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
 
-from form_fields import field_flags, field_type, inherited
+from form_fields import (
+    CHOICE_COMBO, CHOICE_EDIT, CHOICE_MULTISELECT, choice_items, choice_values,
+    field_flags, field_type, inherited,
+)
 
 FONT_NAME = "DocForgeSans"
 FONT_PATH = os.environ.get(
@@ -204,21 +207,44 @@ def apply_value(field, kind, flags, value):
             field["/V"] = pikepdf.Name("/" + text.lstrip("/"))
         return True
     if kind == "choice":
-        options = []
-        for item in inherited(field, "/Opt", []) or []:
-            try:
-                if isinstance(item, pikepdf.Array) and len(item) >= 2:
-                    options.append(str(item[1]))
-                else:
-                    options.append(str(item))
-            except Exception:
+        multiple = bool(flags & CHOICE_MULTISELECT)
+        if value is None:
+            value = ""
+        if not isinstance(value, (str, list)) or (isinstance(value, list) and not multiple):
+            raise ValueError("choice values must be text or a supported list of options")
+        requested = value if isinstance(value, list) else ([value] if value else [])
+        if any(not isinstance(item, str) for item in requested):
+            raise ValueError("choice values must be text")
+        options = choice_items(field)
+        exports = {key: i for i, (key, _) in enumerate(options)}
+        indices = set()
+        for item in requested:
+            if item in exports:
+                indices.add(exports[item])
                 continue
-        text = str(value or "")
-        if options and text not in options:
-            raise ValueError(
-                f"value is not a valid option for {str(field.get('/T', ''))}: {text}"
-            )
-        field["/V"] = pikepdf.String(text)
+            labels = [i for i, (_, label) in enumerate(options) if label == item]
+            if len(labels) == 1:
+                indices.add(labels[0])
+            elif not multiple and (not options or
+                                   (flags & CHOICE_COMBO and flags & CHOICE_EDIT)):
+                field["/V"] = pikepdf.String(item)
+                if "/I" in field:
+                    del field["/I"]
+                return True
+            else:
+                raise ValueError(
+                    f"value is not a valid option for {str(field.get('/T', ''))}: {item}"
+                )
+        selected = sorted(indices)
+        if multiple:
+            field["/V"] = pikepdf.Array([pikepdf.String(options[i][0]) for i in selected])
+            field["/I"] = pikepdf.Array(selected)
+        else:
+            field["/V"] = pikepdf.String(options[selected[0]][0] if selected else "")
+            if "/I" in field:
+                del field["/I"]
+        if not flags & CHOICE_COMBO:
+            field["/TI"] = selected[0] if selected else 0
         return True
     text = str(value if value is not None else "")
     max_length = inherited(field, "/MaxLen")
@@ -275,7 +301,7 @@ def widget_boxes(field):
 
 
 def make_appearance(pdf, width, height, text, size, multiline, alignment,
-                    checkbox=False, checked=False, radio=False):
+                    checkbox=False, checked=False, radio=False, list_rows=None):
     ensure_form_font()
     width = max(4.0, width)
     height = max(4.0, height)
@@ -299,6 +325,18 @@ def make_appearance(pdf, width, height, text, size, multiline, alignment,
         drawing.circle(width / 2, height / 2, min(width, height) * 0.3, fill=0)
         if checked:
             drawing.circle(width / 2, height / 2, min(width, height) * 0.15, fill=1)
+    elif list_rows is not None:
+        step = size * 1.2
+        drawing.setFont(FONT_NAME, size)
+        for row, (label, selected) in enumerate(list_rows[:max(1, int((height - 2) / step))]):
+            top = height - 1 - row * step
+            if selected:
+                drawing.setFillColorRGB(0.13, 0.34, 0.6)
+                drawing.rect(1, top - step, width - 2, step, fill=1, stroke=0)
+                drawing.setFillColorRGB(1, 1, 1)
+            else:
+                drawing.setFillColorRGB(0, 0, 0)
+            drawing.drawString(4, top - size, label)
     else:
         drawing.setFont(FONT_NAME, size)
         usable = max(1.0, width - 8)
@@ -416,13 +454,22 @@ def generate_form_appearances(pdf):
                 text = ", ".join(str(item) for item in value)
             else:
                 text = "" if value is None else str(value)
+            list_rows = None
+            if ft == "/Ch":
+                items = choice_items(field)
+                selected = choice_values(field)
+                if flags & CHOICE_COMBO:
+                    text = dict(items).get(text, text)
+                else:
+                    top = max(0, int(field.get("/TI", 0)))
+                    list_rows = [(label, key in selected) for key, label in items[top:]]
             for widget in boxes:
                 rect = widget.get("/Rect")
                 width = float(rect[2]) - float(rect[0])
                 height = float(rect[3]) - float(rect[1])
                 widget["/AP"] = {
                     "/N": make_appearance(
-                        pdf, width, height, text, size, multiline, alignment
+                        pdf, width, height, text, size, multiline, alignment, list_rows=list_rows
                     )
                 }
                 count += 1

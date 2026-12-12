@@ -9,7 +9,7 @@ import sys
 
 import pikepdf
 
-from form_fields import field_flags, field_type, inherited
+from form_fields import CHOICE_MULTISELECT, choice_items, choice_values, field_flags, field_type, inherited
 
 MAX_FIELDS = 500
 
@@ -42,19 +42,6 @@ def button_options(field):
         except Exception:
             continue
     return options
-
-
-def choice_options(field):
-    options = []
-    for item in inherited(field, "/Opt", []) or []:
-        try:
-            if isinstance(item, pikepdf.Array) and len(item) >= 2:
-                options.append(pdf_string(item[1]))
-            else:
-                options.append(pdf_string(item))
-        except Exception:
-            continue
-    return options[:500]
 
 
 def collect_fields(fields, out, depth=0, prefix=""):
@@ -97,9 +84,14 @@ def collect_fields(fields, out, depth=0, prefix=""):
                     "required": bool(flags & 2),
                     "multiline": bool(flags & 4096),
                 }
-                options = button_options(field) if ft == "/Btn" else (
-                    choice_options(field) if ft == "/Ch" else []
-                )
+                options = button_options(field) if ft == "/Btn" else []
+                if ft == "/Ch":
+                    choices = choice_items(field)
+                    options = [pdf_string(label) for _, label in choices[:500]]
+                    entry["choices"] = [{"value": pdf_string(key), "label": pdf_string(label)}
+                                        for key, label in choices[:500]]
+                    entry["selected_values"] = [pdf_string(item) for item in choice_values(field)]
+                    entry["multi_select"] = bool(flags & CHOICE_MULTISELECT)
                 if options:
                     entry["options"] = options
                 max_length = inherited(field, "/MaxLen")

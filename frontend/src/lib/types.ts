@@ -36,6 +36,9 @@ export interface FormField {
   required?: boolean;
   multiline?: boolean;
   options?: string[];
+  choices?: Array<{ value: string; label: string }>;
+  selected_values?: string[];
+  multi_select?: boolean;
   max_length?: number;
   default?: string;
 }

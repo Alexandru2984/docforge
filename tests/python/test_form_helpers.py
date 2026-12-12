@@ -50,6 +50,75 @@ class FormHelperTests(unittest.TestCase):
         drawing.showPage()
         drawing.save()
 
+    def test_inherited_list_exports_values_and_flattens_visible_choices(self):
+        from PIL import Image, ImageChops
+        import pikepdf
+
+        with tempfile.TemporaryDirectory() as directory:
+            source, hierarchy, filled, flat = (
+                os.path.join(directory, name + ".pdf")
+                for name in ("source", "hierarchy", "filled", "flat")
+            )
+            self._form(source)
+            choices = [["clj", "Cluj"], ["buc", "București"], ["tms", "Timișoara"]]
+            with pikepdf.open(source) as pdf:
+                fields = pdf.Root.AcroForm.Fields
+                index = next(i for i, field in enumerate(fields) if str(field.T) == "city")
+                widget = fields[index]
+                widget.T = "city"
+                widget.Rect = [40, 175, 240, 230]
+                parent = pdf.make_indirect(pikepdf.Dictionary(
+                    T="trip", FT=pikepdf.Name("/Ch"), Ff=1 << 21,
+                    Opt=pikepdf.Array(choices), Kids=pikepdf.Array([widget]),
+                ))
+                widget.Parent = parent
+                for key in ("/FT", "/Ff", "/Opt", "/V", "/I"):
+                    if key in widget:
+                        del widget[key]
+                fields[index] = parent
+                pdf.save(hierarchy)
+
+            for value in (["does-not-exist"], ["clj", 2]):
+                invalid = run_helper("secure.py", {
+                    "input": hierarchy, "output": filled, "values": {"trip.city": value},
+                }, ["fill_forms"])
+                self.assertNotEqual(invalid.returncode, 0)
+            result = run_helper("secure.py", {
+                "input": hierarchy, "output": filled, "values": {"trip.city": ["Timișoara", "clj"]},
+            }, ["fill_forms"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            with pikepdf.open(filled) as pdf:
+                parent = next(field for field in pdf.Root.AcroForm.Fields if str(field.T) == "trip")
+                self.assertEqual([str(item) for item in parent.Kids[0].V], ["clj", "tms"])
+                self.assertEqual(list(parent.Kids[0].I), [0, 2])
+
+            inspected = subprocess.check_output(
+                [sys.executable, os.path.join(TOOLS, "pdfinspect.py"), filled],
+                text=True, timeout=30,
+            )
+            metadata = next(field for field in json.loads(inspected)["form_fields"]
+                            if field["name"] == "trip.city")
+            self.assertTrue(metadata["multi_select"])
+            self.assertEqual(metadata["selected_values"], ["clj", "tms"])
+            self.assertEqual(metadata["choices"][2], {"value": "tms", "label": "Timișoara"})
+            result = run_helper("secure.py", {"input": filled, "output": flat}, ["flatten_forms"])
+            self.assertEqual(result.returncode, 0, result.stdout)
+            text = subprocess.check_output(["pdftotext", flat, "-"], text=True, timeout=30)
+            for _, label in choices:
+                self.assertIn(label, text)
+            for name, path in (("filled", filled), ("flat", flat)):
+                subprocess.run(
+                    ["pdftoppm", "-r", "72", "-png", "-singlefile", path, os.path.join(directory, name)],
+                    check=True, capture_output=True, timeout=30,
+                )
+            with (Image.open(os.path.join(directory, "filled.png")) as before,
+                  Image.open(os.path.join(directory, "flat.png")) as after):
+                box = (40, 170, 240, 225)
+                self.assertIsNone(ImageChops.difference(before.crop(box), after.crop(box)).getbbox())
+                self.assertLess(after.getpixel((190, 177))[0], 100)
+                self.assertGreater(after.getpixel((190, 192))[0], 200)
+                self.assertLess(after.getpixel((190, 205))[0], 100)
+
     def test_fill_and_flatten_preserve_unicode_and_remove_interactivity(self):
         with tempfile.TemporaryDirectory() as directory:
             source = os.path.join(directory, "form.pdf")
