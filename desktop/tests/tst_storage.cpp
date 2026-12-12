@@ -21,6 +21,8 @@ private slots:
     void keepsFavoritesWhenClearing();
     void recordsJobHistory();
     void reopensExistingDatabase();
+    void storesLibraryItems();
+    void storesDrafts();
     void honorsDataRootOverride();
 
 private:
@@ -49,7 +51,7 @@ void TestStorage::cleanup()
 
 void TestStorage::createsSchema()
 {
-    QCOMPARE(m_database->schemaVersion(), 1);
+    QCOMPARE(m_database->schemaVersion(), 2);
     QVERIFY(m_database->isOpen());
     QVERIFY(QFile::exists(m_databasePath));
 }
@@ -120,8 +122,64 @@ void TestStorage::reopensExistingDatabase()
     m_database = new Database;
     QString error;
     QVERIFY2(m_database->open(m_databasePath, &error), qPrintable(error));
-    QCOMPARE(m_database->schemaVersion(), 1);
+    QCOMPARE(m_database->schemaVersion(), 2);
     QCOMPARE(m_database->recentFiles().size(), 1);
+}
+
+void TestStorage::storesLibraryItems()
+{
+    const QString path = m_dir->filePath(QStringLiteral("library.pdf"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("pdf-data");
+    file.close();
+    const qint64 id = m_database->addLibraryItem(path, QString(),
+                                                 QStringLiteral("Library PDF"), 4);
+    QVERIFY2(id > 0, qPrintable(m_database->lastError()));
+    QList<LibraryItem> items = m_database->libraryItems();
+    QCOMPARE(items.size(), 1);
+    QCOMPARE(items.first().title, QStringLiteral("Library PDF"));
+    QCOMPARE(items.first().pageCount, 4);
+    QVERIFY(!items.first().missing);
+    QVERIFY(m_database->setLibraryFavorite(id, true));
+    QVERIFY(m_database->setLibraryTags(id, {QStringLiteral("invoice"),
+                                            QStringLiteral("2026")}));
+    QVERIFY(m_database->addLibraryCollection(QStringLiteral("Finance")));
+    QVERIFY(m_database->setLibraryCollection(id, QStringLiteral("Finance")));
+    items = m_database->libraryItems();
+    QCOMPARE(items.first().tags.size(), 2);
+    QCOMPARE(items.first().collection, QStringLiteral("Finance"));
+    QVERIFY(items.first().favorite);
+    QCOMPARE(m_database->libraryCollections().size(), 1);
+    QVERIFY(m_database->removeLibraryItem(id));
+    QVERIFY(m_database->libraryItems().isEmpty());
+}
+
+void TestStorage::storesDrafts()
+{
+    const QString source = m_dir->filePath(QStringLiteral("source.pdf"));
+    const QString draft = m_dir->filePath(QStringLiteral("draft.json"));
+    QFile file(draft);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write("{}");
+    file.close();
+    const qint64 id = m_database->saveDraft(
+        QStringLiteral("editor"), source, QStringLiteral("Source"), draft,
+        1234, 5678);
+    QVERIFY(id > 0);
+    DraftRecord record = m_database->draftForSource(QStringLiteral("editor"), source);
+    QCOMPARE(record.id, id);
+    QCOMPARE(record.name, QStringLiteral("Source"));
+    QCOMPARE(record.sourceMtime, qint64(1234));
+    QCOMPARE(m_database->drafts().size(), 1);
+    QVERIFY(m_database->renameDraft(id, QStringLiteral("Renamed")));
+    QCOMPARE(m_database->draftById(id).name, QStringLiteral("Renamed"));
+    const QString duplicate = m_dir->filePath(QStringLiteral("draft-copy.json"));
+    QVERIFY2(m_database->duplicateDraft(id, duplicate) > 0,
+             qPrintable(m_database->lastError()));
+    QCOMPARE(m_database->drafts().size(), 2);
+    QVERIFY(m_database->removeDraft(id));
+    QCOMPARE(m_database->drafts().size(), 1);
 }
 
 void TestStorage::honorsDataRootOverride()

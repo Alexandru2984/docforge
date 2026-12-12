@@ -14,6 +14,8 @@ public:
     static QString tempDir();
     static QString databasePath();
     static QString logsDir();
+    static QString libraryDir();
+    static QString draftsDir();
 
     static bool ensureDirs(QString *error = nullptr);
 };

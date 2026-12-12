@@ -94,20 +94,22 @@ PdfTab *TestMainWindow::currentPdf() const
 void TestMainWindow::startsWithHomeTab()
 {
     QVERIFY(tabs());
-    QCOMPARE(tabs()->count(), 1);
+    QCOMPARE(tabs()->count(), 2);
     QCOMPARE(tabs()->tabText(0), QStringLiteral("Home"));
+    QCOMPARE(tabs()->tabText(1), QStringLiteral("Library"));
     QCOMPARE(m_window->windowTitle(), QStringLiteral("DocForge Desktop"));
     QVERIFY(!tabs()->tabBar()->tabButton(0, QTabBar::RightSide));
+    QVERIFY(!tabs()->tabBar()->tabButton(1, QTabBar::RightSide));
 }
 
 void TestMainWindow::opensDocumentsInTabs()
 {
     m_window->openPaths({fixturePath(QStringLiteral("simple.pdf"))});
-    QCOMPARE(tabs()->count(), 2);
+    QCOMPARE(tabs()->count(), 3);
     PdfTab *tab = currentPdf();
     QVERIFY(tab);
     QCOMPARE(tab->pageCount(), 3);
-    QCOMPARE(tabs()->tabText(1), QStringLiteral("simple.pdf"));
+    QCOMPARE(tabs()->tabText(2), QStringLiteral("simple.pdf"));
     QCOMPARE(m_window->windowTitle(),
              QStringLiteral("simple.pdf — DocForge Desktop"));
 
@@ -122,7 +124,7 @@ void TestMainWindow::opensDocumentsInTabs()
 
     // Opening the same document again focuses the existing tab.
     m_window->openPaths({fixturePath(QStringLiteral("simple.pdf"))});
-    QCOMPARE(tabs()->count(), 2);
+    QCOMPARE(tabs()->count(), 3);
 }
 
 void TestMainWindow::drivesSearchFromToolbar()
@@ -209,7 +211,7 @@ void TestMainWindow::closesDocumentTab()
     QVERIFY(tabs());
     QVERIFY(currentPdf());
     emit tabs()->tabCloseRequested(tabs()->currentIndex());
-    QTRY_COMPARE(tabs()->count(), 1);
+    QTRY_COMPARE(tabs()->count(), 2);
     QCOMPARE(m_window->windowTitle(), QStringLiteral("DocForge Desktop"));
 }
 

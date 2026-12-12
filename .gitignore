@@ -36,3 +36,6 @@ tmp/
 .idea/
 __pycache__/
 *.pyc
+
+# project-scoped helper runtime
+.venv/

@@ -41,6 +41,12 @@ QString operationKindId(OperationKind kind)
         return QStringLiteral("repair_pdf");
     case OperationKind::Linearize:
         return QStringLiteral("linearize_pdf");
+    case OperationKind::EditorExport:
+        return QStringLiteral("editor_export");
+    case OperationKind::OrganizePlan:
+        return QStringLiteral("organize_plan");
+    case OperationKind::Annotate:
+        return QStringLiteral("annotate");
     }
     return QStringLiteral("unknown");
 }
@@ -82,6 +88,12 @@ QString operationTitle(OperationKind kind)
         return QCoreApplication::translate("Operation", "Repair PDF");
     case OperationKind::Linearize:
         return QCoreApplication::translate("Operation", "Linearize PDF");
+    case OperationKind::EditorExport:
+        return QCoreApplication::translate("Operation", "Export edited PDF");
+    case OperationKind::OrganizePlan:
+        return QCoreApplication::translate("Operation", "Export page plan");
+    case OperationKind::Annotate:
+        return QCoreApplication::translate("Operation", "Add PDF annotations");
     }
     return QStringLiteral("DocForge");
 }
@@ -123,6 +135,12 @@ QString operationOutputSuffix(OperationKind kind)
         return QStringLiteral("-repaired");
     case OperationKind::Linearize:
         return QStringLiteral("-linearized");
+    case OperationKind::EditorExport:
+        return QStringLiteral("-edited");
+    case OperationKind::OrganizePlan:
+        return QStringLiteral("-organized");
+    case OperationKind::Annotate:
+        return QStringLiteral("-annotated");
     }
     return QStringLiteral("-output");
 }
@@ -134,7 +152,8 @@ bool operationRequiresPdf(OperationKind kind)
 
 bool operationAcceptsMultipleInputs(OperationKind kind)
 {
-    return kind == OperationKind::Merge || kind == OperationKind::ImagesToPdf;
+    return kind == OperationKind::Merge || kind == OperationKind::ImagesToPdf ||
+           kind == OperationKind::OrganizePlan;
 }
 
 }  // namespace df

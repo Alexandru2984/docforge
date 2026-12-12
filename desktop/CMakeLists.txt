@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.1.0
+    VERSION 0.3.0
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 
@@ -24,6 +24,7 @@ find_package(PkgConfig REQUIRED)
 
 add_library(docforge_desktop_lib STATIC
     src/app/Application.cpp
+    src/app/Icons.cpp
     src/app/Theme.cpp
     src/core/AppPaths.cpp
     src/core/Database.cpp
@@ -31,20 +32,34 @@ add_library(docforge_desktop_lib STATIC
     src/core/PageSelection.cpp
     src/core/RecentFilesModel.cpp
     src/core/Settings.cpp
+    src/editor/EditorDocument.cpp
+    src/editor/EditorExport.cpp
+    src/editor/EditorInspector.cpp
+    src/editor/EditorLayers.cpp
+    src/editor/EditorObject.cpp
+    src/editor/EditorOverlay.cpp
+    src/editor/EditorText.cpp
+    src/editor/NativeText.cpp
     src/pdf/PdfTab.cpp
     src/pdf/PdfView.cpp
     src/pdf/ThumbnailList.cpp
     src/pdf/ViewLayout.cpp
     src/processing/Capabilities.cpp
+    src/processing/HelperRuntime.cpp
     src/processing/JobManager.cpp
     src/processing/Operation.cpp
     src/processing/ProcessRunner.cpp
     src/processing/Processor.cpp
+    src/ui/AnnotationDialog.cpp
     src/ui/DependenciesDialog.cpp
     src/ui/DocumentPropertiesDialog.cpp
+    src/ui/DraftsDialog.cpp
     src/ui/HomeWidget.cpp
     src/ui/JobCenterDialog.cpp
+    src/ui/LibraryWidget.cpp
     src/ui/MainWindow.cpp
+    src/ui/NewDocumentDialog.cpp
+    src/ui/PageOrganizerDialog.cpp
     src/ui/ToolDialogs.cpp
     resources/docforge.qrc
 )

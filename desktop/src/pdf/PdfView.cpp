@@ -224,6 +224,46 @@ void PdfView::goToLocation(int page, const QPointF &point)
         std::clamp(qRound(targetX), 0, horizontalScrollBar()->maximum()));
 }
 
+QRectF PdfView::pageViewportRect(int page) const
+{
+    const QRectF rect = pageRect(page);
+    if (!rect.isValid())
+        return {};
+    return rect.translated(-horizontalScrollBar()->value(),
+                           -verticalScrollBar()->value());
+}
+
+QPointF PdfView::pageToViewport(int page, const QPointF &pagePoint) const
+{
+    const QRectF rect = pageRect(page);
+    if (!rect.isValid())
+        return pagePoint;
+    const QPointF local = toViewPoint(page, pagePoint);
+    return QPointF(rect.left() + local.x() - horizontalScrollBar()->value(),
+                   rect.top() + local.y() - verticalScrollBar()->value());
+}
+
+QPointF PdfView::viewportToPage(int page, const QPointF &viewportPoint) const
+{
+    const QRectF rect = pageRect(page);
+    if (!rect.isValid())
+        return viewportPoint;
+    const QPointF content(viewportPoint.x() + horizontalScrollBar()->value(),
+                          viewportPoint.y() + verticalScrollBar()->value());
+    return toOrientedPoint(page, content - rect.topLeft());
+}
+
+qreal PdfView::zoomFactorForPage(int page) const
+{
+    if (page < 0 || page >= m_pageSizes.size())
+        return m_zoom;
+    const QRectF rect = pageRect(page);
+    const QSizeF size = m_pageSizes.at(page);
+    if (!rect.isValid() || size.width() <= 0)
+        return m_zoom;
+    return rect.width() / size.width();
+}
+
 void PdfView::relayout(bool preservePosition)
 {
     const int anchorPage = m_currentPage;
@@ -278,6 +318,7 @@ void PdfView::relayout(bool preservePosition)
         scheduleRendererReset();
     requestVisiblePages();
     viewport()->update();
+    emit layoutChanged();
 }
 
 void PdfView::updateScrollBars()
@@ -558,6 +599,7 @@ void PdfView::resizeEvent(QResizeEvent *event)
 void PdfView::scrollContentsBy(int dx, int dy)
 {
     QAbstractScrollArea::scrollContentsBy(dx, dy);
+    emit layoutChanged();
     setCurrentPageFromScroll();
     viewport()->update();
 }

@@ -5,6 +5,7 @@
 #include <QMessageBox>
 
 #include "app/Application.h"
+#include "core/Settings.h"
 #include "ui/MainWindow.h"
 
 int main(int argc, char *argv[])
@@ -17,6 +18,25 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationDisplayName(QStringLiteral("DocForge Desktop"));
     QGuiApplication::setDesktopFileName(QStringLiteral("docforge-desktop"));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/docforge.svg")));
+
+    bool startInEditor = false;
+    const QStringList rawArguments = application.arguments();
+    for (const QString &argument : rawArguments) {
+        if (argument == QLatin1String("--edit"))
+            startInEditor = true;
+        else if (argument.startsWith(QLatin1String("--theme="))) {
+            const QString value = argument.mid(8);
+            if (value == QLatin1String("dark"))
+                df::Settings::setTheme(df::ThemeMode::Dark);
+            else if (value == QLatin1String("light"))
+                df::Settings::setTheme(df::ThemeMode::Light);
+            else if (value == QLatin1String("system"))
+                df::Settings::setTheme(df::ThemeMode::System);
+        } else if (argument.startsWith(QLatin1String("--language="))) {
+            const QString value = argument.mid(11);
+            df::Settings::setLanguage(value);
+        }
+    }
 
     df::Application app(application);
     QString error;
@@ -41,6 +61,8 @@ int main(int argc, char *argv[])
     }
     if (!files.isEmpty())
         window.openPaths(files);
+    if (startInEditor)
+        window.activateEditorForCurrentTab();
 
     return application.exec();
 }

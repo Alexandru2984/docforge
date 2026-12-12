@@ -1,3 +1,4 @@
+#include "ui/PageOrganizerDialog.h"
 #include "ui/MainWindow.h"
 
 #include <QAction>
@@ -5,6 +6,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCryptographicHash>
+#include <QDir>
 #include <QDesktopServices>
 #include <QDockWidget>
 #include <QDragEnterEvent>
@@ -39,13 +42,24 @@
 #include <algorithm>
 
 #include "app/Application.h"
+#include "app/Icons.h"
+#include "core/AppPaths.h"
 #include "core/Database.h"
 #include "core/Settings.h"
+#include "editor/EditorDocument.h"
+#include "editor/EditorExport.h"
+#include "editor/EditorInspector.h"
+#include "editor/EditorLayers.h"
+#include "editor/EditorOverlay.h"
 #include "pdf/PdfTab.h"
 #include "processing/JobManager.h"
 #include "ui/DependenciesDialog.h"
+#include "ui/AnnotationDialog.h"
 #include "ui/DocumentPropertiesDialog.h"
+#include "ui/DraftsDialog.h"
 #include "ui/HomeWidget.h"
+#include "ui/LibraryWidget.h"
+#include "ui/NewDocumentDialog.h"
 #include "ui/JobCenterDialog.h"
 #include "ui/ToolDialogs.h"
 
@@ -99,8 +113,12 @@ MainWindow::MainWindow(Application &application, QWidget *parent)
     m_tabs->setTabsClosable(true);
     m_tabs->setMovable(true);
     m_tabs->setDocumentMode(true);
-    m_tabs->tabBar()->setTabButton(0, QTabBar::RightSide, nullptr);
-    m_tabs->tabBar()->setTabButton(0, QTabBar::LeftSide, nullptr);
+    for (int index = 0; index < m_tabs->count(); ++index) {
+        if (!qobject_cast<PdfTab *>(m_tabs->widget(index))) {
+            m_tabs->tabBar()->setTabButton(index, QTabBar::RightSide, nullptr);
+            m_tabs->tabBar()->setTabButton(index, QTabBar::LeftSide, nullptr);
+        }
+    }
 
     connect(m_tabs, &QTabWidget::currentChanged, this,
             [this](int) { updateTabState(); });
@@ -138,6 +156,12 @@ MainWindow::MainWindow(Application &application, QWidget *parent)
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::activateEditorForCurrentTab()
+{
+    if (currentTab() && currentTab()->hasDocument())
+        m_editModeAction->setChecked(true);
+}
 
 void MainWindow::showWarning(const QString &text)
 {
@@ -300,6 +324,7 @@ void MainWindow::createActions()
     m_darkThemeAction = makeThemeAction(ThemeMode::Dark);
     connect(m_themeGroup, &QActionGroup::triggered, this, [this](QAction *action) {
         m_application.setTheme(ThemeMode(action->data().toInt()));
+        applyIcons();
         updateAppearanceMenu();
         updateTabState();
     });
@@ -386,6 +411,152 @@ void MainWindow::createActions()
         QMessageBox::aboutQt(this);
     });
 
+    m_editModeAction = new QAction(this);
+    m_editModeAction->setCheckable(true);
+    m_editModeAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+E")));
+    connect(m_editModeAction, &QAction::toggled, this, &MainWindow::toggleEditorMode);
+
+    m_exportEditedAction = new QAction(this);
+    m_exportEditedAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+E")));
+    connect(m_exportEditedAction, &QAction::triggered, this,
+            &MainWindow::exportEditedPdf);
+
+    m_nativeTextAction = new QAction(this);
+    m_nativeTextAction->setCheckable(true);
+    connect(m_nativeTextAction, &QAction::toggled, this,
+            &MainWindow::toggleNativeText);
+
+    m_undoAction = new QAction(this);
+    m_undoAction->setShortcut(QKeySequence::Undo);
+    connect(m_undoAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive() &&
+                                      tab->editor()->undo()) {
+            updateEditorUi();
+        }
+    });
+    m_redoAction = new QAction(this);
+    m_redoAction->setShortcut(QKeySequence::Redo);
+    connect(m_redoAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive() &&
+                                      tab->editor()->redo()) {
+            updateEditorUi();
+        }
+    });
+
+    m_insertImageAction = new QAction(this);
+    connect(m_insertImageAction, &QAction::triggered, this,
+            &MainWindow::insertImageObject);
+
+    m_organizerAction = new QAction(this);
+    connect(m_organizerAction, &QAction::triggered, this,
+            &MainWindow::openPageOrganizer);
+
+    m_draftsAction = new QAction(this);
+    connect(m_draftsAction, &QAction::triggered, this,
+            &MainWindow::openDraftsDialog);
+
+    m_newDocumentAction = new QAction(this);
+    connect(m_newDocumentAction, &QAction::triggered, this,
+            &MainWindow::openNewDocument);
+
+    m_annotateAction = new QAction(this);
+    connect(m_annotateAction, &QAction::triggered, this,
+            &MainWindow::openAnnotationDialog);
+
+    m_duplicatePageObjectAction = new QAction(this);
+    connect(m_duplicatePageObjectAction, &QAction::triggered, this, [this] {
+        PdfTab *tab = currentTab();
+        if (!tab || !tab->editorActive())
+            return;
+        EditorDocument *document = tab->editor();
+        const int next = document->activePage() + 1;
+        if (next < document->pageCount())
+            document->duplicateToPage(next);
+        else
+            document->duplicateSelected();
+    });
+
+    m_groupAction = new QAction(this);
+    connect(m_groupAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->groupSelected();
+    });
+    m_ungroupAction = new QAction(this);
+    connect(m_ungroupAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->ungroupSelected();
+    });
+    m_lockAction = new QAction(this);
+    m_lockAction->setCheckable(true);
+    connect(m_lockAction, &QAction::toggled, this, [this](bool locked) {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->setLocked(locked);
+    });
+    m_visibleAction = new QAction(this);
+    m_visibleAction->setCheckable(true);
+    m_visibleAction->setChecked(true);
+    connect(m_visibleAction, &QAction::toggled, this, [this](bool visible) {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->setVisible(visible);
+    });
+    m_frontAction = new QAction(this);
+    connect(m_frontAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->bringSelectedToFront();
+    });
+    m_backAction = new QAction(this);
+    connect(m_backAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->sendSelectedToBack();
+    });
+
+    const auto makeAlignAction = [this](EditorAlign align) {
+        auto *action = new QAction(this);
+        connect(action, &QAction::triggered, this, [this, align] {
+            if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+                tab->editor()->alignSelected(align);
+        });
+        return action;
+    };
+    m_alignLeftAction = makeAlignAction(EditorAlign::Left);
+    m_alignCenterAction = makeAlignAction(EditorAlign::HorizontalCenter);
+    m_alignRightAction = makeAlignAction(EditorAlign::Right);
+    m_alignTopAction = makeAlignAction(EditorAlign::Top);
+    m_alignMiddleAction = makeAlignAction(EditorAlign::VerticalCenter);
+    m_alignBottomAction = makeAlignAction(EditorAlign::Bottom);
+    m_distributeHAction = new QAction(this);
+    connect(m_distributeHAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->distributeSelected(true);
+    });
+    m_distributeVAction = new QAction(this);
+    connect(m_distributeVAction, &QAction::triggered, this, [this] {
+        if (PdfTab *tab = currentTab(); tab && tab->editorActive())
+            tab->editor()->distributeSelected(false);
+    });
+
+    m_toolGroup = new QActionGroup(this);
+    m_toolGroup->setExclusive(true);
+    const auto makeToolAction = [this](EditorOverlay::Tool tool) {
+        auto *action = new QAction(this);
+        action->setCheckable(true);
+        action->setData(int(tool));
+        m_toolGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, tool] {
+            setEditorTool(tool);
+        });
+        return action;
+    };
+    m_selectToolAction = makeToolAction(EditorOverlay::Tool::Select);
+    m_textToolAction = makeToolAction(EditorOverlay::Tool::Text);
+    m_rectToolAction = makeToolAction(EditorOverlay::Tool::Rectangle);
+    m_ellipseToolAction = makeToolAction(EditorOverlay::Tool::Ellipse);
+    m_lineToolAction = makeToolAction(EditorOverlay::Tool::Line);
+    m_inkToolAction = makeToolAction(EditorOverlay::Tool::Ink);
+    m_highlightToolAction = makeToolAction(EditorOverlay::Tool::Highlight);
+    m_stampToolAction = makeToolAction(EditorOverlay::Tool::Stamp);
+    m_selectToolAction->setChecked(true);
+
     const QList<QPair<QAction *, const char *>> namedActions = {
         {m_openAction, "OpenAction"},
         {m_closeTabAction, "CloseTabAction"},
@@ -406,6 +577,14 @@ void MainWindow::createActions()
         {m_compressAction, "CompressAction"},
         {m_jobsAction, "JobsAction"},
         {m_propertiesAction, "PropertiesAction"},
+        {m_editModeAction, "EditModeAction"},
+        {m_exportEditedAction, "ExportEditedAction"},
+        {m_nativeTextAction, "NativeTextAction"},
+        {m_insertImageAction, "InsertImageAction"},
+        {m_organizerAction, "OrganizerAction"},
+        {m_newDocumentAction, "NewDocumentAction"},
+        {m_annotateAction, "AnnotateAction"},
+        {m_selectToolAction, "SelectToolAction"},
     };
     for (const auto &[action, name] : namedActions)
         action->setObjectName(QString::fromLatin1(name));
@@ -414,8 +593,10 @@ void MainWindow::createActions()
 void MainWindow::createMenus()
 {
     m_fileMenu = menuBar()->addMenu(QString());
+    m_fileMenu->addAction(m_newDocumentAction);
     m_fileMenu->addAction(m_openAction);
     m_fileMenu->addAction(m_openImagesAction);
+    m_fileMenu->addAction(m_draftsAction);
     m_recentMenu = m_fileMenu->addMenu(QString());
     m_fileMenu->addSeparator();
     m_fileMenu->addAction(m_propertiesAction);
@@ -425,11 +606,40 @@ void MainWindow::createMenus()
     connect(m_recentMenu, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
 
     m_editMenu = menuBar()->addMenu(QString());
+    m_editMenu->addAction(m_undoAction);
+    m_editMenu->addAction(m_redoAction);
+    m_editMenu->addSeparator();
+    m_editMenu->addAction(m_editModeAction);
+    m_editMenu->addAction(m_nativeTextAction);
+    m_editMenu->addAction(m_insertImageAction);
+    m_editMenu->addAction(m_duplicatePageObjectAction);
+    m_editMenu->addAction(m_exportEditedAction);
+    m_editMenu->addSeparator();
     m_editMenu->addAction(m_copyAction);
     m_editMenu->addSeparator();
     m_editMenu->addAction(m_findAction);
     m_editMenu->addAction(m_findNextAction);
     m_editMenu->addAction(m_findPreviousAction);
+
+    m_objectMenu = m_editMenu->addMenu(QString());
+    m_objectMenu->addAction(m_groupAction);
+    m_objectMenu->addAction(m_ungroupAction);
+    m_objectMenu->addSeparator();
+    m_objectMenu->addAction(m_lockAction);
+    m_objectMenu->addAction(m_visibleAction);
+    m_objectMenu->addSeparator();
+    m_objectMenu->addAction(m_frontAction);
+    m_objectMenu->addAction(m_backAction);
+    m_objectMenu->addSeparator();
+    m_objectMenu->addAction(m_alignLeftAction);
+    m_objectMenu->addAction(m_alignCenterAction);
+    m_objectMenu->addAction(m_alignRightAction);
+    m_objectMenu->addAction(m_alignTopAction);
+    m_objectMenu->addAction(m_alignMiddleAction);
+    m_objectMenu->addAction(m_alignBottomAction);
+    m_objectMenu->addSeparator();
+    m_objectMenu->addAction(m_distributeHAction);
+    m_objectMenu->addAction(m_distributeVAction);
 
     m_viewMenu = menuBar()->addMenu(QString());
     m_viewMenu->addAction(m_zoomInAction);
@@ -476,6 +686,9 @@ void MainWindow::createMenus()
     m_toolsMenu->addSeparator();
     m_toolsMenu->addAction(m_repairAction);
     m_toolsMenu->addAction(m_linearizeAction);
+    m_toolsMenu->addSeparator();
+    m_toolsMenu->addAction(m_annotateAction);
+    m_toolsMenu->addAction(m_organizerAction);
     m_toolsMenu->addSeparator();
     m_toolsMenu->addAction(m_jobsAction);
     m_toolsMenu->addAction(m_dependenciesAction);
@@ -633,6 +846,93 @@ void MainWindow::createToolBars()
             tab->search(text);
         }
     });
+
+    addToolBarBreak();
+    m_commandBar = addToolBar(QString());
+    m_commandBar->setObjectName(QStringLiteral("CommandBar"));
+    m_commandBar->setMovable(false);
+    m_commandBar->setIconSize(QSize(18, 18));
+    const auto addCommandMenu = [this](const QString &title) {
+        auto *button = new QToolButton(m_commandBar);
+        button->setText(title);
+        button->setPopupMode(QToolButton::InstantPopup);
+        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        auto *menu = new QMenu(button);
+        button->setMenu(menu);
+        m_commandBar->addWidget(button);
+        return menu;
+    };
+    QMenu *homeMenu = addCommandMenu(tr("Home"));
+    homeMenu->addAction(m_newDocumentAction);
+    homeMenu->addAction(m_openAction);
+    homeMenu->addAction(m_insertImageAction);
+    homeMenu->addSeparator();
+    homeMenu->addAction(m_mergeAction);
+    homeMenu->addAction(m_splitAction);
+    homeMenu->addAction(m_compressAction);
+    homeMenu->addAction(m_jobsAction);
+    QMenu *editMenu = addCommandMenu(tr("Edit"));
+    editMenu->addAction(m_editModeAction);
+    editMenu->addAction(m_nativeTextAction);
+    editMenu->addAction(m_undoAction);
+    editMenu->addAction(m_redoAction);
+    editMenu->addSeparator();
+    editMenu->addAction(m_insertImageAction);
+    editMenu->addAction(m_exportEditedAction);
+    editMenu->addMenu(m_objectMenu);
+    QMenu *organizeMenu = addCommandMenu(tr("Organize"));
+    organizeMenu->addAction(m_organizerAction);
+    organizeMenu->addSeparator();
+    organizeMenu->addAction(m_reorderAction);
+    organizeMenu->addAction(m_rotatePagesAction);
+    organizeMenu->addAction(m_extractAction);
+    organizeMenu->addAction(m_removeAction);
+    organizeMenu->addAction(m_blankAction);
+    organizeMenu->addSeparator();
+    organizeMenu->addAction(m_reverseAction);
+    organizeMenu->addAction(m_oddEvenAction);
+    QMenu *convertMenu = addCommandMenu(tr("Convert"));
+    convertMenu->addAction(m_textAction);
+    convertMenu->addAction(m_imagesAction);
+    convertMenu->addAction(m_imagesToPdfAction);
+    QMenu *reviewMenu = addCommandMenu(tr("Review"));
+    reviewMenu->addAction(m_annotateAction);
+    reviewMenu->addAction(m_nativeTextAction);
+    reviewMenu->addAction(m_highlightToolAction);
+    reviewMenu->addAction(m_stampToolAction);
+    reviewMenu->addAction(m_propertiesAction);
+    QMenu *toolsMenu = addCommandMenu(tr("Tools"));
+    toolsMenu->addAction(m_organizerAction);
+    toolsMenu->addAction(m_draftsAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(m_jobsAction);
+    toolsMenu->addAction(m_dependenciesAction);
+    toolsMenu->addSeparator();
+    toolsMenu->addAction(m_exportEditedAction);
+
+    addToolBarBreak();
+    m_editToolBar = addToolBar(QString());
+    m_editToolBar->setObjectName(QStringLiteral("EditToolBar"));
+    m_editToolBar->setMovable(false);
+    m_editToolBar->setIconSize(QSize(18, 18));
+    m_editToolBar->addAction(m_undoAction);
+    m_editToolBar->addAction(m_redoAction);
+    m_editToolBar->addSeparator();
+    for (QAction *action : {m_selectToolAction, m_textToolAction, m_rectToolAction,
+                            m_ellipseToolAction, m_lineToolAction, m_inkToolAction,
+                            m_highlightToolAction, m_stampToolAction})
+        m_editToolBar->addAction(action);
+    m_editToolBar->addSeparator();
+    m_editToolBar->addAction(m_insertImageAction);
+    m_editToolBar->addAction(m_nativeTextAction);
+    m_editToolBar->addSeparator();
+    m_editToolBar->addAction(m_groupAction);
+    m_editToolBar->addAction(m_ungroupAction);
+    m_editToolBar->addAction(m_frontAction);
+    m_editToolBar->addAction(m_backAction);
+    m_editToolBar->addSeparator();
+    m_editToolBar->addAction(m_exportEditedAction);
+    m_editToolBar->setVisible(false);
 }
 
 void MainWindow::createDocks()
@@ -658,6 +958,25 @@ void MainWindow::createDocks()
             tab->view()->goToLocation(page, location);
     });
     m_outlineDock->setVisible(Settings::showOutline());
+
+    m_inspector = new EditorInspector(this);
+    m_inspectorDock = new QDockWidget(this);
+    m_inspectorDock->setObjectName(QStringLiteral("InspectorDock"));
+    m_inspectorDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_inspectorDock->setWidget(m_inspector);
+    m_inspectorDock->setMinimumWidth(360);
+    addDockWidget(Qt::RightDockWidgetArea, m_inspectorDock);
+    m_inspectorDock->hide();
+
+    m_layers = new EditorLayers(this);
+    m_layersDock = new QDockWidget(this);
+    m_layersDock->setObjectName(QStringLiteral("LayersDock"));
+    m_layersDock->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+    m_layersDock->setWidget(m_layers);
+    addDockWidget(Qt::RightDockWidgetArea, m_layersDock);
+    m_layersDock->hide();
+    tabifyDockWidget(m_inspectorDock, m_layersDock);
+    m_inspectorDock->raise();
 }
 
 void MainWindow::createStatusBar()
@@ -693,10 +1012,21 @@ void MainWindow::addHomeTab()
                     openCompressDialog();
                 else if (command == QLatin1String("jobs"))
                     showJobCenter();
+                else if (command == QLatin1String("organizer"))
+                    openPageOrganizer();
+                else if (command == QLatin1String("library") && m_tabs)
+                    m_tabs->setCurrentIndex(1);
+                else if (command == QLatin1String("drafts"))
+                    openDraftsDialog();
             });
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName(QStringLiteral("MainTabs"));
     m_tabs->addTab(m_home, tr("Home"));
+    m_library = new LibraryWidget(this);
+    m_library->setDatabase(m_application.database());
+    connect(m_library, &LibraryWidget::openPathRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    m_tabs->addTab(m_library, tr("Library"));
     setCentralWidget(m_tabs);
 }
 
@@ -817,14 +1147,95 @@ PdfTab *MainWindow::openPdf(const QString &path)
                 tab->view()->goToLocation(page, location);
             });
 
+    connect(tab, &PdfTab::editorModifiedChanged, this, [this, tab](bool) {
+        updateTabTitle(tab);
+        if (currentTab() == tab)
+            updateEditorUi();
+        scheduleEditorDraft(tab);
+    });
+    connect(tab, &PdfTab::editorActiveChanged, this, [this, tab](bool) {
+        if (currentTab() == tab)
+            updateEditorUi();
+    });
+    connect(tab->editorOverlay(), &EditorOverlay::toolChanged, this,
+            [this, tab](EditorOverlay::Tool tool) {
+                if (currentTab() != tab)
+                    return;
+                const QList<QPair<QAction *, EditorOverlay::Tool>> tools = {
+                    {m_selectToolAction, EditorOverlay::Tool::Select},
+                    {m_textToolAction, EditorOverlay::Tool::Text},
+                    {m_rectToolAction, EditorOverlay::Tool::Rectangle},
+                    {m_ellipseToolAction, EditorOverlay::Tool::Ellipse},
+                    {m_lineToolAction, EditorOverlay::Tool::Line},
+                    {m_inkToolAction, EditorOverlay::Tool::Ink},
+                    {m_highlightToolAction, EditorOverlay::Tool::Highlight},
+                    {m_stampToolAction, EditorOverlay::Tool::Stamp},
+                };
+                for (const auto &[action, actionTool] : tools) {
+                    if (actionTool == tool) {
+                        const QSignalBlocker blocker(action);
+                        action->setChecked(true);
+                    }
+                }
+            });
+    connect(tab->editorOverlay(), &EditorOverlay::selectionChanged, this, [this, tab] {
+        if (currentTab() == tab)
+            updateEditorUi();
+    });
+
     const int index = m_tabs->addTab(tab, tab->displayName());
+    auto *closeButton = new QToolButton(m_tabs);
+    closeButton->setObjectName(QStringLiteral("TabCloseButton"));
+    closeButton->setAutoRaise(true);
+    closeButton->setIcon(themeIcon(QStringLiteral("close")));
+    closeButton->setIconSize(QSize(12, 12));
+    closeButton->setToolTip(tr("Close tab"));
+    connect(closeButton, &QToolButton::clicked, this, [this, tab] {
+        const int tabIndex = m_tabs->indexOf(tab);
+        if (tabIndex >= 0)
+            closeTab(tabIndex);
+    });
+    m_tabs->tabBar()->setTabButton(index, QTabBar::RightSide, closeButton);
     m_tabs->setCurrentIndex(index);
     tab->setThumbnailsVisible(Settings::showThumbnails());
+    updateTabTitle(tab);
 
     if (Database *database = m_application.database())
         database->addRecentFile(tab->filePath(), tab->pageCount());
+
+    if (Database *database = m_application.database()) {
+        const DraftRecord draft =
+            database->draftForSource(QStringLiteral("editor"), tab->filePath());
+        if (draft.id > 0 && QFileInfo::exists(draft.draftPath)) {
+            const QFileInfo source(tab->filePath());
+            QString detail =
+                tr("A saved editor draft exists for this document.");
+            if (draft.sourceMtime > 0 &&
+                (draft.sourceMtime != source.lastModified().toMSecsSinceEpoch() ||
+                 draft.sourceSize != source.size())) {
+                detail += tr("\n\nThe source file changed since the draft was "
+                             "saved. The recovered draft may not match it.");
+            }
+            const auto answer = QMessageBox::question(
+                this, tr("Recover draft"),
+                detail + tr("\n\nRecover the draft now?"),
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes);
+            if (answer == QMessageBox::Yes) {
+                QString error;
+                if (tab->editor()->loadFromFile(draft.draftPath, &error)) {
+                    tab->editor()->setModified(true);
+                    tab->editorOverlay()->refresh();
+                    tab->setEditorActive(true);
+                } else {
+                    QMessageBox::warning(this, tr("Cannot recover draft"), error);
+                }
+            }
+        }
+    }
     if (m_home)
         m_home->refresh();
+    if (m_library)
+        m_library->refresh();
     updateRecentMenu();
     updateTabState();
     return tab;
@@ -832,8 +1243,22 @@ PdfTab *MainWindow::openPdf(const QString &path)
 
 void MainWindow::closeTab(int index)
 {
-    if (!m_tabs || index <= 0)
+    if (!m_tabs || index < 0 ||
+        !qobject_cast<PdfTab *>(m_tabs->widget(index)))
         return;
+    if (auto *tab = qobject_cast<PdfTab *>(m_tabs->widget(index));
+        tab && tab->isEditorModified()) {
+        const auto answer = QMessageBox::question(
+            this, tr("Unsaved changes"),
+            tr("This document has editor changes that are not exported.\n"
+               "Save a local draft before closing?"),
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,
+            QMessageBox::Save);
+        if (answer == QMessageBox::Cancel)
+            return;
+        if (answer == QMessageBox::Save)
+            saveEditorDraft(tab);
+    }
     QWidget *widget = m_tabs->widget(index);
     m_tabs->removeTab(index);
     if (widget)
@@ -915,6 +1340,7 @@ void MainWindow::updateTabState()
     }
 
     updateOutlineForTab();
+    updateEditorUi();
 }
 
 void MainWindow::updateOutlineForTab()
@@ -1276,8 +1702,463 @@ void MainWindow::restoreSettings()
         restoreState(state, 1);
 }
 
+void MainWindow::toggleEditorMode(bool active)
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->hasDocument()) {
+        const QSignalBlocker blocker(m_editModeAction);
+        m_editModeAction->setChecked(false);
+        return;
+    }
+    tab->setEditorActive(active);
+    if (active) {
+        m_inspector->setDocument(tab->editor());
+        m_layers->setDocument(tab->editor());
+        statusBar()->showMessage(
+            tr("Editor active. Add text, shapes or images, or edit supported "
+               "PDF text."),
+            10000);
+    } else {
+        m_nativeTextAction->setChecked(false);
+        tab->editorOverlay()->setNativeTextMode(false);
+    }
+    updateEditorUi();
+}
+
+void MainWindow::updateEditorUi()
+{
+    PdfTab *tab = currentTab();
+    const bool hasDocument = tab && tab->hasDocument();
+    const bool editing = hasDocument && tab->editorActive();
+
+    {
+        const QSignalBlocker blocker(m_editModeAction);
+        m_editModeAction->setEnabled(hasDocument);
+        m_editModeAction->setChecked(editing);
+    }
+    m_editToolBar->setVisible(editing);
+    if (editing && !m_editorUiActive) {
+        m_inspectorDock->show();
+        m_layersDock->show();
+        m_inspectorDock->raise();
+    } else if (!editing && m_editorUiActive) {
+        m_inspectorDock->hide();
+        m_layersDock->hide();
+    }
+    m_editorUiActive = editing;
+
+    if (editing) {
+        if (m_inspector->property("dfDocument").value<void *>() != tab->editor()) {
+            m_inspector->setDocument(tab->editor());
+            m_layers->setDocument(tab->editor());
+            m_inspector->setProperty("dfDocument", QVariant::fromValue<void *>(tab->editor()));
+        }
+    } else if (m_inspector->property("dfDocument").isValid()) {
+        m_inspector->setDocument(nullptr);
+        m_layers->setDocument(nullptr);
+        m_inspector->setProperty("dfDocument", QVariant());
+    }
+
+    const bool nativeMode = editing && tab->editorOverlay()->nativeTextMode();
+    m_nativeTextAction->setEnabled(editing);
+    {
+        const QSignalBlocker blocker(m_nativeTextAction);
+        m_nativeTextAction->setChecked(nativeMode);
+    }
+
+    const QList<QAction *> tools = {
+        m_selectToolAction, m_textToolAction, m_rectToolAction,
+        m_ellipseToolAction, m_lineToolAction, m_inkToolAction,
+        m_highlightToolAction, m_stampToolAction,
+    };
+    for (QAction *action : tools)
+        action->setEnabled(editing && !nativeMode);
+    if (!editing) {
+        m_selectToolAction->setEnabled(false);
+        m_editToolBar->setVisible(false);
+    }
+
+    EditorDocument *document = editing ? tab->editor() : nullptr;
+    const bool hasSelection = document && document->hasSelection();
+    const int selectionCount = document ? int(document->selection().size()) : 0;
+    m_undoAction->setEnabled(editing && document->canUndo());
+    m_redoAction->setEnabled(editing && document->canRedo());
+    m_exportEditedAction->setEnabled(
+        editing && document &&
+        (!document->objects().isEmpty() || !document->replacements().isEmpty()));
+    m_insertImageAction->setEnabled(editing);
+    m_duplicatePageObjectAction->setEnabled(editing && hasSelection);
+    m_groupAction->setEnabled(editing && selectionCount >= 2);
+    m_ungroupAction->setEnabled(editing && hasSelection);
+    m_lockAction->setEnabled(editing && hasSelection);
+    m_visibleAction->setEnabled(editing && hasSelection);
+    m_frontAction->setEnabled(editing && hasSelection);
+    m_backAction->setEnabled(editing && hasSelection);
+    for (QAction *action :
+         {m_alignLeftAction, m_alignCenterAction, m_alignRightAction,
+          m_alignTopAction, m_alignMiddleAction, m_alignBottomAction})
+        action->setEnabled(editing && selectionCount >= 2);
+    m_distributeHAction->setEnabled(editing && selectionCount >= 3);
+    m_distributeVAction->setEnabled(editing && selectionCount >= 3);
+    if (document && hasSelection) {
+        const EditorObject *object =
+            document->object(*document->selection().constBegin());
+        if (object) {
+            const QSignalBlocker lockBlocker(m_lockAction);
+            const QSignalBlocker visibleBlocker(m_visibleAction);
+            m_lockAction->setChecked(object->locked);
+            m_visibleAction->setChecked(object->visible);
+        }
+    }
+    m_inspector->refresh();
+}
+
+void MainWindow::setEditorTool(EditorOverlay::Tool tool)
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive())
+        return;
+    if (tab->editorOverlay()->nativeTextMode()) {
+        tab->editorOverlay()->setNativeTextMode(false);
+        const QSignalBlocker blocker(m_nativeTextAction);
+        m_nativeTextAction->setChecked(false);
+    }
+    tab->editorOverlay()->setTool(tool);
+    tab->editorOverlay()->setFocus(Qt::ShortcutFocusReason);
+    updateEditorUi();
+}
+
+void MainWindow::toggleNativeText(bool active)
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive()) {
+        const QSignalBlocker blocker(m_nativeTextAction);
+        m_nativeTextAction->setChecked(false);
+        return;
+    }
+    if (active) {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        QString error;
+        const bool ok = tab->loadNativeText(&error);
+        QApplication::restoreOverrideCursor();
+        if (!ok) {
+            const QSignalBlocker blocker(m_nativeTextAction);
+            m_nativeTextAction->setChecked(false);
+            QMessageBox::warning(this, tr("Text editing is unavailable"), error);
+            updateEditorUi();
+            return;
+        }
+        tab->editorOverlay()->setNativeTextMode(true);
+        tab->editorOverlay()->setFocus(Qt::ShortcutFocusReason);
+        int editable = 0;
+        for (const NativeTextRun &run : tab->editorOverlay()->nativeRuns()) {
+            if (run.editable)
+                ++editable;
+        }
+        statusBar()->showMessage(
+            editable > 0
+                ? tr("Click a text block to replace its text. %1 editable runs.")
+                      .arg(editable)
+                : tr("No editable text runs were found on this page."),
+            15000);
+    } else {
+        tab->editorOverlay()->setNativeTextMode(false);
+    }
+    updateEditorUi();
+}
+
+void MainWindow::insertImageObject()
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive())
+        return;
+    const QString path = QFileDialog::getOpenFileName(
+        this, tr("Insert image"), Settings::lastDirectory(),
+        tr("Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)"));
+    if (path.isEmpty())
+        return;
+    Settings::setLastDirectory(QFileInfo(path).absolutePath());
+    const QImage image(path);
+    if (image.isNull()) {
+        QMessageBox::warning(this, tr("Cannot insert image"),
+                             tr("The selected image could not be read."));
+        return;
+    }
+    const QSizeF pageSize = tab->editor()->pageSizes().value(
+        tab->editor()->activePage(), QSizeF(595, 842));
+    const qreal maxWidth = pageSize.width() * 0.5;
+    qreal width = std::min<qreal>(maxWidth, image.width());
+    qreal height = width * image.height() / std::max(1, image.width());
+    if (height > pageSize.height() * 0.5) {
+        height = pageSize.height() * 0.5;
+        width = height * image.width() / std::max(1, image.height());
+    }
+    const QRectF rect((pageSize.width() - width) / 2,
+                      (pageSize.height() - height) / 2, width, height);
+    tab->editor()->addImage(tab->editor()->activePage(), rect, path);
+    tab->editorOverlay()->refresh();
+    updateEditorUi();
+}
+
+void MainWindow::openDraftsDialog()
+{
+    Database *database = m_application.database();
+    if (!database) {
+        QMessageBox::information(this, tr("Drafts"),
+                                 tr("Local history is unavailable."));
+        return;
+    }
+    DraftsDialog dialog(database, this);
+    connect(&dialog, &DraftsDialog::openDraftRequested, this,
+            &MainWindow::recoverDraft);
+    dialog.exec();
+}
+
+void MainWindow::recoverDraft(qint64 id)
+{
+    Database *database = m_application.database();
+    if (!database)
+        return;
+    const DraftRecord record = database->draftById(id);
+    if (record.id == 0)
+        return;
+    if (record.sourcePath.isEmpty() || !QFileInfo::exists(record.sourcePath)) {
+        QMessageBox::warning(
+            this, tr("Source is missing"),
+            tr("The source document for this draft is not available. The draft "
+               "was kept and can be reopened after restoring the source."));
+        return;
+    }
+    PdfTab *tab = openPdf(record.sourcePath);
+    if (!tab)
+        return;
+    QString error;
+    if (!tab->editor()->loadFromFile(record.draftPath, &error)) {
+        QMessageBox::warning(this, tr("Cannot recover draft"), error);
+        return;
+    }
+    tab->editor()->setModified(true);
+    tab->editorOverlay()->refresh();
+    m_tabs->setCurrentWidget(tab);
+    tab->setEditorActive(true);
+    updateTabTitle(tab);
+    updateEditorUi();
+    statusBar()->showMessage(tr("Draft recovered: %1").arg(record.name), 12000);
+}
+
+void MainWindow::scheduleEditorDraft(PdfTab *tab)
+{
+    if (!tab || !m_application.database())
+        return;
+    QTimer *timer = m_draftTimers.value(tab);
+    if (!timer) {
+        timer = new QTimer(tab);
+        timer->setSingleShot(true);
+        timer->setInterval(1200);
+        connect(timer, &QTimer::timeout, this, [this, tab] {
+            saveEditorDraft(tab);
+        });
+        m_draftTimers.insert(tab, timer);
+    }
+    timer->start();
+}
+
+void MainWindow::saveEditorDraft(PdfTab *tab)
+{
+    if (!tab || !tab->hasDocument())
+        return;
+    Database *database = m_application.database();
+    if (!database)
+        return;
+    EditorDocument *editor = tab->editor();
+    if (!editor || editor->objects().isEmpty() &&
+                        editor->replacements().isEmpty())
+        return;
+    const QString directory = AppPaths::draftsDir();
+    if (!QDir().mkpath(directory))
+        return;
+    const QString hash = QString::fromLatin1(
+        QCryptographicHash::hash(tab->filePath().toUtf8(),
+                                 QCryptographicHash::Sha1)
+            .toHex()
+            .left(24));
+    const QString path =
+        QDir(directory).filePath(QStringLiteral("editor-%1.json").arg(hash));
+    QString error;
+    if (!editor->saveToFile(path, &error)) {
+        statusBar()->showMessage(tr("Cannot save draft: %1").arg(error), 15000);
+        return;
+    }
+    const QFileInfo source(tab->filePath());
+    database->saveDraft(QStringLiteral("editor"), tab->filePath(),
+                        tab->displayName(), path,
+                        source.lastModified().toMSecsSinceEpoch(), source.size());
+    statusBar()->showMessage(tr("Draft saved locally."), 4000);
+}
+
+void MainWindow::openAnnotationDialog()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    AnnotationDialog dialog(m_jobs, tab->filePath(), tab->pageCount(),
+                            tab->view()->currentPage(),
+                            QFileInfo(tab->filePath()).absolutePath(), this);
+    connect(&dialog, &AnnotationDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openNewDocument()
+{
+    NewDocumentDialog dialog(this);
+    connect(&dialog, &NewDocumentDialog::documentExported, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openPageOrganizer()
+{
+    QStringList sources;
+    for (int index = 0; index < m_tabs->count(); ++index) {
+        if (auto *tab = qobject_cast<PdfTab *>(m_tabs->widget(index)); tab && tab->hasDocument())
+            sources.append(tab->filePath());
+    }
+    if (sources.isEmpty() && currentTab() && currentTab()->hasDocument())
+        sources.append(currentTab()->filePath());
+    const QString defaultDir = sources.isEmpty()
+                                   ? Settings::lastDirectory()
+                                   : QFileInfo(sources.front()).absolutePath();
+    auto *dialog = new PageOrganizerDialog(m_jobs, sources, defaultDir, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &PageOrganizerDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+void MainWindow::exportEditedPdf()
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorActive() || !tab->hasDocument())
+        return;
+    EditorDocument *document = tab->editor();
+    if (document->objects().isEmpty() && document->replacements().isEmpty()) {
+        QMessageBox::information(this, tr("Nothing to export"),
+                                 tr("Add an object or edit some text first."));
+        return;
+    }
+    const QFileInfo sourceInfo(tab->filePath());
+    const QString suggested = sourceInfo.dir().filePath(
+        sourceInfo.completeBaseName() + QStringLiteral("-edited.pdf"));
+    const QString target = QFileDialog::getSaveFileName(
+        this, tr("Export edited PDF"), suggested,
+        tr("PDF documents (*.pdf)"));
+    if (target.isEmpty())
+        return;
+    if (QFileInfo::exists(target)) {
+        QMessageBox::warning(
+            this, tr("File already exists"),
+            tr("DocForge does not overwrite documents. Choose a new file name "
+               "or remove the existing file first."));
+        return;
+    }
+    QFileInfo targetInfo(target);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(*document)).toJson(QJsonDocument::Compact));
+    options.outputName = targetInfo.fileName();
+    operation.options = options;
+    const quint64 id = m_jobs->submit(operation, {tab->filePath()},
+                                      targetInfo.absolutePath(),
+                                      targetInfo.completeBaseName());
+    if (id == 0) {
+        QMessageBox::warning(this, tr("Job queue is full"),
+                             tr("Wait for the current jobs to finish."));
+        return;
+    }
+    statusBar()->showMessage(
+        tr("Exporting the edited PDF in the background…"), 12000);
+    updateJobStatus();
+}
+
+void MainWindow::applyIcons()
+{
+    const auto set = [](QAction *action, const QString &name) {
+        if (action)
+            action->setIcon(themeIcon(name));
+    };
+    set(m_openAction, QStringLiteral("open"));
+    set(m_openImagesAction, QStringLiteral("image"));
+    set(m_closeTabAction, QStringLiteral("close"));
+    set(m_exportEditedAction, QStringLiteral("save"));
+    set(m_undoAction, QStringLiteral("undo"));
+    set(m_redoAction, QStringLiteral("redo"));
+    set(m_zoomInAction, QStringLiteral("zoom-in"));
+    set(m_zoomOutAction, QStringLiteral("zoom-out"));
+    set(m_fitWidthAction, QStringLiteral("fit-width"));
+    set(m_fitPageAction, QStringLiteral("fit-page"));
+    set(m_rotateLeftAction, QStringLiteral("rotate-left"));
+    set(m_rotateRightAction, QStringLiteral("rotate-right"));
+    set(m_thumbnailsAction, QStringLiteral("thumbnails"));
+    set(m_outlineAction, QStringLiteral("outline"));
+    set(m_editModeAction, QStringLiteral("edit-text"));
+    set(m_nativeTextAction, QStringLiteral("text-add"));
+    set(m_insertImageAction, QStringLiteral("image"));
+    set(m_groupAction, QStringLiteral("group"));
+    set(m_ungroupAction, QStringLiteral("ungroup"));
+    set(m_lockAction, QStringLiteral("lock"));
+    set(m_visibleAction, QStringLiteral("eye"));
+    set(m_frontAction, QStringLiteral("bring-front"));
+    set(m_backAction, QStringLiteral("send-back"));
+    set(m_selectToolAction, QStringLiteral("select"));
+    set(m_textToolAction, QStringLiteral("text-add"));
+    set(m_rectToolAction, QStringLiteral("rect"));
+    set(m_ellipseToolAction, QStringLiteral("ellipse"));
+    set(m_lineToolAction, QStringLiteral("line"));
+    set(m_inkToolAction, QStringLiteral("ink"));
+    set(m_highlightToolAction, QStringLiteral("highlight"));
+    set(m_stampToolAction, QStringLiteral("stamp"));
+    set(m_mergeAction, QStringLiteral("merge"));
+    set(m_splitAction, QStringLiteral("split"));
+    set(m_compressAction, QStringLiteral("compress"));
+    set(m_jobsAction, QStringLiteral("jobs"));
+    set(m_propertiesAction, QStringLiteral("properties"));
+    set(m_organizerAction, QStringLiteral("organizer"));
+    set(m_draftsAction, QStringLiteral("draft"));
+    set(m_newDocumentAction, QStringLiteral("new-doc"));
+    set(m_annotateAction, QStringLiteral("annotation"));
+    set(m_findAction, QStringLiteral("search"));
+    if (m_tabs) {
+        for (int index = 0; index < m_tabs->count(); ++index) {
+            if (auto *button = qobject_cast<QToolButton *>(
+                    m_tabs->tabBar()->tabButton(index, QTabBar::RightSide)))
+                button->setIcon(themeIcon(QStringLiteral("close")));
+        }
+    }
+}
+
+void MainWindow::updateTabTitle(PdfTab *tab)
+{
+    if (!tab || !m_tabs)
+        return;
+    const int index = m_tabs->indexOf(tab);
+    if (index < 0)
+        return;
+    const QString marker = tab->isEditorModified() ? QStringLiteral(" •") : QString();
+    m_tabs->setTabText(index, tab->displayName() + marker);
+    if (currentTab() == tab) {
+        setWindowTitle(
+            tr("%1 — DocForge Desktop").arg(tab->displayName() + marker));
+    }
+}
+
 void MainWindow::retranslateUi()
 {
+    applyIcons();
     m_fileMenu->setTitle(tr("&File"));
     m_editMenu->setTitle(tr("&Edit"));
     m_viewMenu->setTitle(tr("&View"));
@@ -1331,6 +2212,14 @@ void MainWindow::retranslateUi()
     m_stripMetadataAction->setText(tr("Remove metadata…"));
     m_repairAction->setText(tr("&Repair PDF…"));
     m_linearizeAction->setText(tr("&Linearize PDF…"));
+    m_annotateAction->setText(tr("Add &annotation…"));
+    m_annotateAction->setToolTip(tr("Add a native square, note, highlight or underline"));
+    m_newDocumentAction->setText(tr("&New document…"));
+    m_newDocumentAction->setToolTip(tr("Create a flowing rich-text document"));
+    m_draftsAction->setText(tr("&Drafts…"));
+    m_draftsAction->setToolTip(tr("Recover, rename or delete local drafts"));
+    m_organizerAction->setText(tr("Page &organizer…"));
+    m_organizerAction->setToolTip(tr("Arrange pages from multiple documents"));
     m_jobsAction->setText(tr("&Job center"));
     m_dependenciesAction->setText(tr("Local &tools…"));
     m_propertiesAction->setText(tr("Document &properties…"));
@@ -1348,8 +2237,58 @@ void MainWindow::retranslateUi()
     }
     if (m_tabs && m_tabs->count() > 0)
         m_tabs->setTabText(0, tr("Home"));
+    if (m_tabs && m_tabs->count() > 1)
+        m_tabs->setTabText(1, tr("Library"));
+    if (m_library)
+        m_library->retranslate();
     if (m_home)
         m_home->retranslate();
+
+    m_objectMenu->setTitle(tr("&Object"));
+    m_editModeAction->setText(tr("&Edit PDF"));
+    m_editModeAction->setToolTip(tr("Edit PDF overlays and supported text"));
+    m_nativeTextAction->setText(tr("Edit &text"));
+    m_nativeTextAction->setToolTip(tr("Replace text in supported PDF text runs"));
+    m_exportEditedAction->setText(tr("&Export edited PDF…"));
+    m_undoAction->setText(tr("&Undo"));
+    m_redoAction->setText(tr("&Redo"));
+    m_insertImageAction->setText(tr("Insert &image…"));
+    m_duplicatePageObjectAction->setText(tr("Duplicate to next page"));
+    m_groupAction->setText(tr("&Group"));
+    m_ungroupAction->setText(tr("&Ungroup"));
+    m_lockAction->setText(tr("&Lock object"));
+    m_visibleAction->setText(tr("&Visible"));
+    m_frontAction->setText(tr("Bring to &front"));
+    m_backAction->setText(tr("Send to &back"));
+    m_alignLeftAction->setText(tr("Align left"));
+    m_alignCenterAction->setText(tr("Align center"));
+    m_alignRightAction->setText(tr("Align right"));
+    m_alignTopAction->setText(tr("Align top"));
+    m_alignMiddleAction->setText(tr("Align middle"));
+    m_alignBottomAction->setText(tr("Align bottom"));
+    m_distributeHAction->setText(tr("Distribute horizontally"));
+    m_distributeVAction->setText(tr("Distribute vertically"));
+    m_selectToolAction->setText(tr("Select"));
+    m_selectToolAction->setToolTip(tr("Select, move and resize objects"));
+    m_textToolAction->setText(tr("Text"));
+    m_textToolAction->setToolTip(tr("Add a text object"));
+    m_rectToolAction->setText(tr("Rectangle"));
+    m_rectToolAction->setToolTip(tr("Draw a rectangle"));
+    m_ellipseToolAction->setText(tr("Ellipse"));
+    m_ellipseToolAction->setToolTip(tr("Draw an ellipse"));
+    m_lineToolAction->setText(tr("Line"));
+    m_lineToolAction->setToolTip(tr("Draw a line"));
+    m_inkToolAction->setText(tr("Ink"));
+    m_inkToolAction->setToolTip(tr("Draw freehand ink"));
+    m_highlightToolAction->setText(tr("Highlight"));
+    m_highlightToolAction->setToolTip(tr("Draw a highlight"));
+    m_stampToolAction->setText(tr("Stamp"));
+    m_stampToolAction->setToolTip(tr("Place a stamp"));
+    m_editToolBar->setWindowTitle(tr("Edit tools"));
+    m_commandBar->setWindowTitle(tr("Commands"));
+    m_inspectorDock->setWindowTitle(tr("Properties"));
+    m_layersDock->setWindowTitle(tr("Layers"));
+
     updateAppearanceMenu();
     updateTabState();
 }
@@ -1410,6 +2349,11 @@ void MainWindow::closeEvent(QCloseEvent *event)
             return;
         }
         m_jobs->cancelAll();
+    }
+    for (int index = 0; index < m_tabs->count(); ++index) {
+        if (auto *tab = qobject_cast<PdfTab *>(m_tabs->widget(index)); tab &&
+            tab->isEditorModified())
+            saveEditorDraft(tab);
     }
     Settings::setWindowGeometry(saveGeometry());
     Settings::setWindowState(saveState());

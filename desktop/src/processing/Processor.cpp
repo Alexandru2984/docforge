@@ -8,6 +8,8 @@
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPageLayout>
 #include <QPageSize>
 #include <QPainter>
@@ -28,6 +30,7 @@
 #include <stdexcept>
 
 #include "core/PageSelection.h"
+#include "processing/HelperRuntime.h"
 
 namespace df {
 namespace {
@@ -293,6 +296,15 @@ public:
             case OperationKind::Linearize:
                 linearize();
                 break;
+            case OperationKind::EditorExport:
+                editorExport(requireOptions<HelperPlanOptions>(operation));
+                break;
+            case OperationKind::OrganizePlan:
+                organizePlan(requireOptions<HelperPlanOptions>(operation));
+                break;
+            case OperationKind::Annotate:
+                annotate(requireOptions<HelperPlanOptions>(operation));
+                break;
             }
 
             progress(90);
@@ -509,6 +521,134 @@ private:
     void addPdf(const QString &path, const QString &name)
     {
         m_outputs.append({path, name, true});
+    }
+
+    QString runHelperPlan(const QString &helper, const QString &planJson,
+                          const QString &stagedName)
+    {
+        const HelperRuntime &runtime = HelperRuntime::instance();
+        if (!runtime.available()) {
+            fail(QStringLiteral("helper_missing"),
+                 QCoreApplication::translate(
+                     "Processor",
+                     "The document helper runtime is not available. Create a "
+                     "project virtual environment with pikepdf and reportlab."));
+        }
+
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(planJson.toUtf8(), &parseError);
+        if (document.isNull() || !document.isObject()) {
+            fail(QStringLiteral("invalid_plan"),
+                 QCoreApplication::translate("Processor",
+                                             "The document plan is invalid: %1")
+                     .arg(parseError.errorString()));
+        }
+        QJsonObject plan = document.object();
+        plan.insert(QStringLiteral("output"), stagePath(stagedName));
+        const QString planPath = stagePath(QStringLiteral("plan.json"));
+        QFile file(planPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            fail(QStringLiteral("helper_failed"),
+                 QCoreApplication::translate("Processor",
+                                             "Cannot write the document plan"));
+        }
+        file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
+        file.close();
+
+        const ProcessResult result = runtime.run(
+            helper, {planPath}, m_stage->path(), 600000, m_callbacks.cancel);
+        if (result.canceled)
+            fail(QStringLiteral("canceled"),
+                 QCoreApplication::translate("Processor",
+                                             "The operation was canceled"));
+        if (result.timedOut)
+            fail(QStringLiteral("timeout"),
+                 QCoreApplication::translate(
+                     "Processor", "A document tool exceeded its time limit"));
+        if (result.failedToStart)
+            fail(QStringLiteral("helper_missing"),
+                 QCoreApplication::translate(
+                     "Processor", "The document helper runtime failed to start"));
+        const QString output = result.standardOutput.trimmed();
+        QJsonParseError helperParseError;
+        const QJsonDocument helperResult =
+            QJsonDocument::fromJson(output.toUtf8(), &helperParseError);
+        if (result.exitCode != 0 || helperResult.isNull() ||
+            !helperResult.isObject()) {
+            const QString detail = lastLine(result.standardError);
+            fail(QStringLiteral("helper_failed"),
+                 detail.isEmpty()
+                     ? QCoreApplication::translate(
+                           "Processor", "The document helper failed: %1")
+                           .arg(lastLine(output))
+                     : detail);
+        }
+        const QJsonObject payload = helperResult.object();
+        if (!payload.value(QStringLiteral("ok")).toBool()) {
+            fail(payload.value(QStringLiteral("code"))
+                     .toString(QStringLiteral("helper_failed")),
+                 payload.value(QStringLiteral("error"))
+                     .toString(QCoreApplication::translate(
+                         "Processor", "The document helper failed")));
+        }
+        const QString staged = stagePath(stagedName);
+        if (!QFileInfo::exists(staged) || QFileInfo(staged).size() == 0)
+            fail(QStringLiteral("empty_output"),
+                 QCoreApplication::translate(
+                     "Processor", "The operation produced an empty file"));
+        return staged;
+    }
+
+    void editorExport(const HelperPlanOptions &options)
+    {
+        if (m_inputs.size() != 1)
+            fail(QStringLiteral("one_input"),
+                 QCoreApplication::translate("Processor", "Select exactly one PDF"));
+        pageCount(m_inputs.front());
+        progress(20);
+        const QString staged = runHelperPlan(
+            QStringLiteral("editor_export.py"), options.planJson,
+            QStringLiteral("edited.pdf"));
+        progress(85);
+        QString name = options.outputName.trimmed();
+        if (name.isEmpty())
+            name = m_baseName + QStringLiteral("-edited.pdf");
+        addPdf(staged, name);
+    }
+
+    void annotate(const HelperPlanOptions &options)
+    {
+        if (m_inputs.size() != 1)
+            fail(QStringLiteral("one_input"),
+                 QCoreApplication::translate("Processor", "Select exactly one PDF"));
+        pageCount(m_inputs.front());
+        progress(20);
+        const QString staged = runHelperPlan(
+            QStringLiteral("annotations.py"), options.planJson,
+            QStringLiteral("annotated.pdf"));
+        progress(85);
+        QString name = options.outputName.trimmed();
+        if (name.isEmpty())
+            name = m_baseName + QStringLiteral("-annotated.pdf");
+        addPdf(staged, name);
+    }
+
+    void organizePlan(const HelperPlanOptions &options)
+    {
+        if (m_inputs.isEmpty())
+            fail(QStringLiteral("no_input"),
+                 QCoreApplication::translate("Processor",
+                                             "Select at least one input file"));
+        progress(20);
+        const QString staged = runHelperPlan(
+            QStringLiteral("organizer.py"), options.planJson,
+            QStringLiteral("organized.pdf"));
+        progress(85);
+        QString name = options.outputName.trimmed();
+        if (name.isEmpty())
+            name = m_baseName + QStringLiteral("-organized.pdf");
+        addPdf(staged, name);
     }
 
     void addFile(const QString &path, const QString &name)

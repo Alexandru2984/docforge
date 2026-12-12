@@ -43,6 +43,12 @@ jobs:
           modules: 'qtpdf'
           cache: true
 
+      - name: Set up document helper runtime
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --disable-pip-version-check \
+            "pikepdf>=10,<11" "reportlab>=4,<6"
+
       - name: Configure
         run: cmake --preset dev
 

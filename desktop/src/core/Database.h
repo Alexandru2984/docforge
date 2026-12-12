@@ -19,6 +19,34 @@ struct RecentFile
     bool missing{false};
 };
 
+struct LibraryItem
+{
+    qint64 id{0};
+    QString path;
+    QString title;
+    QString managedPath;
+    QStringList tags;
+    QString collection;
+    bool favorite{false};
+    bool missing{false};
+    qint64 sizeBytes{0};
+    int pageCount{0};
+    qint64 addedAt{0};
+    qint64 updatedAt{0};
+};
+
+struct DraftRecord
+{
+    qint64 id{0};
+    QString kind;
+    QString sourcePath;
+    QString name;
+    QString draftPath;
+    qint64 sourceMtime{0};
+    qint64 sourceSize{0};
+    qint64 updatedAt{0};
+};
+
 struct JobRecord
 {
     qint64 id{0};
@@ -59,6 +87,27 @@ public:
                      qint64 durationMs);
     QList<JobRecord> jobHistory(int limit = 100) const;
     bool clearJobHistory();
+
+    QList<LibraryItem> libraryItems(int limit = 500) const;
+    qint64 addLibraryItem(const QString &path, const QString &managedPath,
+                          const QString &title, int pageCount);
+    bool removeLibraryItem(qint64 id);
+    bool setLibraryFavorite(qint64 id, bool favorite);
+    bool setLibraryTags(qint64 id, const QStringList &tags);
+    bool setLibraryCollection(qint64 id, const QString &collection);
+    QStringList libraryCollections() const;
+    bool addLibraryCollection(const QString &name);
+
+    qint64 saveDraft(const QString &kind, const QString &sourcePath,
+                     const QString &name, const QString &draftPath,
+                     qint64 sourceMtime, qint64 sourceSize);
+    QList<DraftRecord> drafts() const;
+    DraftRecord draftForSource(const QString &kind,
+                               const QString &sourcePath) const;
+    DraftRecord draftById(qint64 id) const;
+    bool removeDraft(qint64 id);
+    bool renameDraft(qint64 id, const QString &name);
+    qint64 duplicateDraft(qint64 id, const QString &newDraftPath);
 
     int schemaVersion() const;
 

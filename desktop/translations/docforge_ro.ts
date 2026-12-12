@@ -140,6 +140,21 @@
     </message>
 </context>
 <context>
+    <name>HelperRuntime</name>
+    <message>
+        <source>Cannot create the helper folder</source>
+        <translation>Nu se poate crea folderul instrumentelor ajutătoare</translation>
+    </message>
+    <message>
+        <source>The helper script is missing: %1</source>
+        <translation>Scriptul ajutător lipsește: %1</translation>
+    </message>
+    <message>
+        <source>The document helper runtime is not available.</source>
+        <translation>Mediul instrumentelor ajutătoare pentru documente nu este disponibil.</translation>
+    </message>
+</context>
+<context>
     <name>JobManager</name>
     <message>
         <source>Queued</source>
@@ -167,6 +182,21 @@
     </message>
 </context>
 <context>
+    <name>NativeText</name>
+    <message>
+        <source>The document helper runtime is not available. Create the project virtual environment with pikepdf and reportlab.</source>
+        <translation>Mediul instrumentelor ajutătoare nu este disponibil. Creați mediul virtual al proiectului cu pikepdf și reportlab.</translation>
+    </message>
+    <message>
+        <source>Cannot create a temporary folder.</source>
+        <translation>Nu se poate crea un folder temporar.</translation>
+    </message>
+    <message>
+        <source>Text detection failed.</source>
+        <translation>Detectarea textului a eșuat.</translation>
+    </message>
+</context>
+<context>
     <name>Operation</name>
     <message>
         <source>Merge PDFs</source>
@@ -182,7 +212,7 @@
     </message>
     <message>
         <source>Remove pages</source>
-        <translation>Eliminare pagini</translation>
+        <translation>Elimină paginile</translation>
     </message>
     <message>
         <source>Reorder pages</source>
@@ -194,7 +224,7 @@
     </message>
     <message>
         <source>Reverse page order</source>
-        <translation>Inversare ordine pagini</translation>
+        <translation>Inversează ordinea paginilor</translation>
     </message>
     <message>
         <source>Separate odd and even pages</source>
@@ -235,6 +265,18 @@
     <message>
         <source>Linearize PDF</source>
         <translation>Linearizare PDF</translation>
+    </message>
+    <message>
+        <source>Export edited PDF</source>
+        <translation>Exportă PDF editat</translation>
+    </message>
+    <message>
+        <source>Export page plan</source>
+        <translation>Exportă planul de pagini</translation>
+    </message>
+    <message>
+        <source>Add PDF annotations</source>
+        <translation>Adaugă adnotări PDF</translation>
     </message>
 </context>
 <context>
@@ -316,6 +358,30 @@
         <translation>PDF-ul generat nu a trecut validarea structurală</translation>
     </message>
     <message>
+        <source>The document helper runtime is not available. Create a project virtual environment with pikepdf and reportlab.</source>
+        <translation>Mediul instrumentelor ajutătoare nu este disponibil. Creați un mediu virtual de proiect cu pikepdf și reportlab.</translation>
+    </message>
+    <message>
+        <source>The document plan is invalid: %1</source>
+        <translation>Planul documentului este invalid: %1</translation>
+    </message>
+    <message>
+        <source>Cannot write the document plan</source>
+        <translation>Nu se poate scrie planul documentului</translation>
+    </message>
+    <message>
+        <source>The document helper runtime failed to start</source>
+        <translation>Mediul instrumentelor ajutătoare nu a pornit</translation>
+    </message>
+    <message>
+        <source>The document helper failed: %1</source>
+        <translation>Instrumentul ajutător pentru documente a eșuat: %1</translation>
+    </message>
+    <message>
+        <source>The document helper failed</source>
+        <translation>Instrumentul ajutător pentru documente a eșuat</translation>
+    </message>
+    <message>
         <source>Cannot publish the output file: %1</source>
         <translation>Nu se poate publica fișierul de ieșire: %1</translation>
     </message>
@@ -394,6 +460,169 @@
         <source>Use page numbers and ranges, for example 1-3,7,9-z. "1-z" selects every page.</source>
         <translation>Folosiți numere de pagină și intervale, de exemplu 1-3,7,9-z. „1-z” selectează toate paginile.</translation>
     </message>
+    <message>
+        <source> copy</source>
+        <translation> copie</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Image</source>
+        <translation>Imagine</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Dreptunghi</translation>
+    </message>
+    <message>
+        <source>Ellipse</source>
+        <translation>Elipsă</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Linie</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Cerneală</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Evidențiere</translation>
+    </message>
+    <message>
+        <source>Signature</source>
+        <translation>Semnătură</translation>
+    </message>
+    <message>
+        <source>Stamp</source>
+        <translation>Ștampilă</translation>
+    </message>
+    <message>
+        <source>Object</source>
+        <translation>Obiect</translation>
+    </message>
+</context>
+<context>
+    <name>df::AnnotationDialog</name>
+    <message>
+        <source>Add PDF annotation</source>
+        <translation>Adaugă adnotare PDF</translation>
+    </message>
+    <message>
+        <source>Annotation failed</source>
+        <translation>Adnotarea a eșuat</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Dreptunghi</translation>
+    </message>
+    <message>
+        <source>Text note</source>
+        <translation>Notă text</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Evidențiere</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Subliniere</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Linie</translation>
+    </message>
+    <message>
+        <source> pt</source>
+        <translation> pt</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tip</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Pagină</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Lățime</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Înălțime</translation>
+    </message>
+    <message>
+        <source>Comment or highlighted text</source>
+        <translation>Comentariu sau text evidențiat</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Conținut</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Culoare</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacitate</translation>
+    </message>
+    <message>
+        <source>Annotations are added to the PDF without flattening or removing existing annotations and form fields.</source>
+        <translation>Adnotările sunt adăugate în PDF fără a aplatiza sau elimina adnotările și câmpurile de formular existente.</translation>
+    </message>
+    <message>
+        <source>Add annotation…</source>
+        <translation>Adaugă adnotarea…</translation>
+    </message>
+    <message>
+        <source>Annotation color</source>
+        <translation>Culoarea adnotării</translation>
+    </message>
+    <message>
+        <source>Annotation runtime is unavailable</source>
+        <translation>Mediul pentru adnotări nu este disponibil</translation>
+    </message>
+    <message>
+        <source>Create the project virtual environment with pikepdf and reportlab to add native annotations.</source>
+        <translation>Creați mediul virtual al proiectului cu pikepdf și reportlab pentru a adăuga adnotări native.</translation>
+    </message>
+    <message>
+        <source>Save annotated PDF</source>
+        <translation>Salvează PDF-ul adnotat</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>File already exists</source>
+        <translation>Fișierul există deja</translation>
+    </message>
+    <message>
+        <source>DocForge does not overwrite documents. Choose a new name.</source>
+        <translation>DocForge nu suprascrie documentele. Alegeți un nume nou.</translation>
+    </message>
+    <message>
+        <source>Job queue is full</source>
+        <translation>Coada de sarcini este plină</translation>
+    </message>
+    <message>
+        <source>Wait for the current jobs to finish.</source>
+        <translation>Așteptați finalizarea sarcinilor curente.</translation>
+    </message>
 </context>
 <context>
     <name>df::Application</name>
@@ -462,7 +691,7 @@
     </message>
     <message>
         <source>Insert</source>
-        <translation>Inserare</translation>
+        <translation>Inserează</translation>
     </message>
 </context>
 <context>
@@ -555,6 +784,18 @@
         <translation>Lipsă (opțional)</translation>
     </message>
     <message>
+        <source>DocForge helper runtime</source>
+        <translation>Mediu ajutător DocForge</translation>
+    </message>
+    <message>
+        <source>Create desktop/.venv with pikepdf and reportlab</source>
+        <translation>Creați desktop/.venv cu pikepdf și reportlab</translation>
+    </message>
+    <message>
+        <source>Native text replacement, editor export, page organizer and annotations</source>
+        <translation>Înlocuire nativă de text, export editor, organizator de pagini și adnotări</translation>
+    </message>
+    <message>
         <source>%1 of %2 tools available on this computer.</source>
         <translation>%1 din %2 instrumente disponibile pe acest computer.</translation>
     </message>
@@ -631,6 +872,293 @@
     </message>
 </context>
 <context>
+    <name>df::DraftsDialog</name>
+    <message>
+        <source>Drafts</source>
+        <translation>Schițe</translation>
+    </message>
+    <message>
+        <source>Local drafts preserve editor work. Drafts are never deleted automatically when a source file changes or is missing.</source>
+        <translation>Schițele locale păstrează munca din editor. Schițele nu sunt șterse automat când fișierul sursă se modifică sau lipsește.</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nume</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tip</translation>
+    </message>
+    <message>
+        <source>Source</source>
+        <translation>Sursă</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>Actualizat</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Deschide</translation>
+    </message>
+    <message>
+        <source>Rename…</source>
+        <translation>Redenumește…</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplică</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Șterge…</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Editor</translation>
+    </message>
+    <message>
+        <source>%1 (missing)</source>
+        <translation>%1 (lipsește)</translation>
+    </message>
+    <message>
+        <source>Rename draft</source>
+        <translation>Redenumește schița</translation>
+    </message>
+    <message>
+        <source>Draft name:</source>
+        <translation>Numele schiței:</translation>
+    </message>
+    <message>
+        <source>Cannot duplicate draft</source>
+        <translation>Nu se poate duplica schița</translation>
+    </message>
+    <message>
+        <source>The draft file could not be copied.</source>
+        <translation>Fișierul schiței nu a putut fi copiat.</translation>
+    </message>
+    <message>
+        <source>Delete draft</source>
+        <translation>Șterge schița</translation>
+    </message>
+    <message>
+        <source>Delete the draft "%1"? The source document is not affected.</source>
+        <translation>Ștergeți schița „%1”? Documentul sursă nu este afectat.</translation>
+    </message>
+</context>
+<context>
+    <name>df::EditorDocument</name>
+    <message>
+        <source>New text</source>
+        <translation>Text nou</translation>
+    </message>
+    <message>
+        <source>APPROVED</source>
+        <translation>APROBAT</translation>
+    </message>
+    <message>
+        <source>Unsupported draft version</source>
+        <translation>Versiune de schiță neacceptată</translation>
+    </message>
+    <message>
+        <source>The draft file is damaged: %1</source>
+        <translation>Fișierul schiței este deteriorat: %1</translation>
+    </message>
+</context>
+<context>
+    <name>df::EditorInspector</name>
+    <message>
+        <source>No selection</source>
+        <translation>Nicio selecție</translation>
+    </message>
+    <message>
+        <source>Show object</source>
+        <translation>Arată obiectul</translation>
+    </message>
+    <message>
+        <source>Lock object</source>
+        <translation>Blochează obiectul</translation>
+    </message>
+    <message>
+        <source>Select an object on the page to edit its properties.</source>
+        <translation>Selectați un obiect de pe pagină pentru a-i edita proprietățile.</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Object text</source>
+        <translation>Textul obiectului</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Aldin</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Cursiv</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Subliniere</translation>
+    </message>
+    <message>
+        <source>Strikeout</source>
+        <translation>Tăiere</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>Aliniază stânga</translation>
+    </message>
+    <message>
+        <source>Align center</source>
+        <translation>Aliniază centrat</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>Aliniază dreapta</translation>
+    </message>
+    <message>
+        <source>Justify</source>
+        <translation>Aliniere justificată</translation>
+    </message>
+    <message>
+        <source> pt</source>
+        <translation> pt</translation>
+    </message>
+    <message>
+        <source>Text color</source>
+        <translation>Culoarea textului</translation>
+    </message>
+    <message>
+        <source>Line spacing</source>
+        <translation>Spațiere între rânduri</translation>
+    </message>
+    <message>
+        <source>Wrap text inside the object</source>
+        <translation>Încadrează textul în obiect</translation>
+    </message>
+    <message>
+        <source>Grow height with the text</source>
+        <translation>Crește înălțimea odată cu textul</translation>
+    </message>
+    <message>
+        <source>Geometry</source>
+        <translation>Geometrie</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Lățime</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Înălțime</translation>
+    </message>
+    <message>
+        <source>°</source>
+        <translation>°</translation>
+    </message>
+    <message>
+        <source>Lock aspect ratio</source>
+        <translation>Blochează raportul de aspect</translation>
+    </message>
+    <message>
+        <source>Rotation</source>
+        <translation>Rotire</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Aspect</translation>
+    </message>
+    <message>
+        <source>Fill color</source>
+        <translation>Culoarea umplerii</translation>
+    </message>
+    <message>
+        <source>Border color</source>
+        <translation>Culoarea chenarului</translation>
+    </message>
+    <message>
+        <source>Fill</source>
+        <translation>Umplere</translation>
+    </message>
+    <message>
+        <source>Border</source>
+        <translation>Chenar</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacitate</translation>
+    </message>
+    <message>
+        <source>Object properties</source>
+        <translation>Proprietățile obiectului</translation>
+    </message>
+    <message>
+        <source>%1 objects selected</source>
+        <translation>%1 obiecte selectate</translation>
+    </message>
+    <message>
+        <source>The text overflows the fixed box height (%1 pt needed).</source>
+        <translation>Textul depășește înălțimea fixă a casetei (este nevoie de %1 pt).</translation>
+    </message>
+    <message>
+        <source>Choose color</source>
+        <translation>Alege culoarea</translation>
+    </message>
+</context>
+<context>
+    <name>df::EditorLayers</name>
+    <message>
+        <source>Objects on the current page</source>
+        <translation>Obiecte pe pagina curentă</translation>
+    </message>
+    <message>
+        <source>Bring to front</source>
+        <translation>Adu în față</translation>
+    </message>
+    <message>
+        <source>Send to back</source>
+        <translation>Trimite în spate</translation>
+    </message>
+    <message>
+        <source>Duplicate</source>
+        <translation>Duplică</translation>
+    </message>
+    <message>
+        <source>Group</source>
+        <translation>Grupare</translation>
+    </message>
+    <message>
+        <source>Ungroup</source>
+        <translation>Degrupare</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Șterge</translation>
+    </message>
+</context>
+<context>
+    <name>df::EditorOverlay</name>
+    <message>
+        <source>Missing image</source>
+        <translation>Imagine lipsă</translation>
+    </message>
+</context>
+<context>
     <name>df::FileListWidget</name>
     <message>
         <source>Add…</source>
@@ -676,6 +1204,10 @@
         <translation>Spațiu de lucru PDF nativ, local</translation>
     </message>
     <message>
+        <source>New document…</source>
+        <translation>Document nou…</translation>
+    </message>
+    <message>
         <source>Open PDF…</source>
         <translation>Deschide PDF…</translation>
     </message>
@@ -694,6 +1226,18 @@
     <message>
         <source>Job center</source>
         <translation>Centru de sarcini</translation>
+    </message>
+    <message>
+        <source>Organizer</source>
+        <translation>Organizator</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliotecă</translation>
+    </message>
+    <message>
+        <source>Drafts</source>
+        <translation>Schițe</translation>
     </message>
     <message>
         <source>Recent documents</source>
@@ -890,6 +1434,165 @@ Deschideți un PDF sau trageți-l în fereastră pentru a începe.</translation>
     </message>
 </context>
 <context>
+    <name>df::LibraryWidget</name>
+    <message>
+        <source>Document library</source>
+        <translation>Bibliotecă de documente</translation>
+    </message>
+    <message>
+        <source>References and app-managed copies. Removing a reference never deletes the original file.</source>
+        <translation>Referințe și copii gestionate de aplicație. Eliminarea unei referințe nu șterge niciodată fișierul original.</translation>
+    </message>
+    <message>
+        <source>Search title, folder or tag</source>
+        <translation>Caută titlu, folder sau etichetă</translation>
+    </message>
+    <message>
+        <source>All documents</source>
+        <translation>Toate documentele</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favorite</translation>
+    </message>
+    <message>
+        <source>Missing files</source>
+        <translation>Fișiere lipsă</translation>
+    </message>
+    <message>
+        <source>All collections</source>
+        <translation>Toate colecțiile</translation>
+    </message>
+    <message>
+        <source>Recently updated</source>
+        <translation>Actualizate recent</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <translation>Titlu</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Dimensiune</translation>
+    </message>
+    <message>
+        <source>Pages</source>
+        <translation>Pagini</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Folder</translation>
+    </message>
+    <message>
+        <source>Tags</source>
+        <translation>Etichete</translation>
+    </message>
+    <message>
+        <source>Collection</source>
+        <translation>Colecție</translation>
+    </message>
+    <message>
+        <source>Updated</source>
+        <translation>Actualizat</translation>
+    </message>
+    <message>
+        <source>Add reference…</source>
+        <translation>Adaugă referință…</translation>
+    </message>
+    <message>
+        <source>Import copy…</source>
+        <translation>Importă copie…</translation>
+    </message>
+    <message>
+        <source>The library is empty. Add a reference or import a copy.</source>
+        <translation>Biblioteca este goală. Adăugați o referință sau importați o copie.</translation>
+    </message>
+    <message>
+        <source>The file is missing from this computer.</source>
+        <translation>Fișierul lipsește de pe acest computer.</translation>
+    </message>
+    <message>
+        <source>Add a document reference</source>
+        <translation>Adaugă o referință la document</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Cannot add document</source>
+        <translation>Nu se poate adăuga documentul</translation>
+    </message>
+    <message>
+        <source>Import a managed copy</source>
+        <translation>Importă o copie gestionată</translation>
+    </message>
+    <message>
+        <source>Cannot import document</source>
+        <translation>Nu se poate importa documentul</translation>
+    </message>
+    <message>
+        <source>No unique name is available in the library folder.</source>
+        <translation>Nu este disponibil un nume unic în folderul bibliotecii.</translation>
+    </message>
+    <message>
+        <source>The document could not be copied into the library.</source>
+        <translation>Documentul nu a putut fi copiat în bibliotecă.</translation>
+    </message>
+    <message>
+        <source>File is missing</source>
+        <translation>Fișierul lipsește</translation>
+    </message>
+    <message>
+        <source>The document is no longer available at:
+%1</source>
+        <translation>Documentul nu mai este disponibil la:
+%1</translation>
+    </message>
+    <message>
+        <source>Remove from library</source>
+        <translation>Elimină din bibliotecă</translation>
+    </message>
+    <message>
+        <source>This document has an app-managed copy. Delete the managed copy as well?
+The original source file is never deleted.</source>
+        <translation>Acest document are o copie gestionată de aplicație. Ștergeți și copia gestionată?
+Fișierul sursă original nu este niciodată șters.</translation>
+    </message>
+    <message>
+        <source>Cannot remove document</source>
+        <translation>Nu se poate elimina documentul</translation>
+    </message>
+    <message>
+        <source>Comma-separated tags:</source>
+        <translation>Etichete separate prin virgulă:</translation>
+    </message>
+    <message>
+        <source>Collection name:</source>
+        <translation>Numele colecției:</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Deschide</translation>
+    </message>
+    <message>
+        <source>Open containing folder</source>
+        <translation>Deschide folderul conținător</translation>
+    </message>
+    <message>
+        <source>Toggle favorite</source>
+        <translation>Comută favoritul</translation>
+    </message>
+    <message>
+        <source>Edit tags…</source>
+        <translation>Editează etichetele…</translation>
+    </message>
+    <message>
+        <source>Set collection…</source>
+        <translation>Setează colecția…</translation>
+    </message>
+</context>
+<context>
     <name>df::MainWindow</name>
     <message>
         <source>Job completed.</source>
@@ -978,8 +1681,74 @@ Deschideți documente PDF sau imagini.</translation>
         <translation>%1 din %2</translation>
     </message>
     <message>
+        <source>Edit</source>
+        <translation>Editare</translation>
+    </message>
+    <message>
+        <source>Organize</source>
+        <translation>Organizare</translation>
+    </message>
+    <message>
+        <source>Convert</source>
+        <translation>Conversie</translation>
+    </message>
+    <message>
+        <source>Review</source>
+        <translation>Revizuire</translation>
+    </message>
+    <message>
+        <source>Tools</source>
+        <translation>Instrumente</translation>
+    </message>
+    <message>
+        <source>Library</source>
+        <translation>Bibliotecă</translation>
+    </message>
+    <message>
         <source>Blocked external link: %1</source>
         <translation>Link extern blocat: %1</translation>
+    </message>
+    <message>
+        <source>Close tab</source>
+        <translation>Închide fila</translation>
+    </message>
+    <message>
+        <source>A saved editor draft exists for this document.</source>
+        <translation>Există o schiță de editor salvată pentru acest document.</translation>
+    </message>
+    <message>
+        <source>
+
+The source file changed since the draft was saved. The recovered draft may not match it.</source>
+        <translation>
+
+Fișierul sursă s-a modificat de la salvarea schiței. Schița recuperată poate să nu corespundă.</translation>
+    </message>
+    <message>
+        <source>Recover draft</source>
+        <translation>Recuperează schița</translation>
+    </message>
+    <message>
+        <source>
+
+Recover the draft now?</source>
+        <translation>
+
+Recuperați schița acum?</translation>
+    </message>
+    <message>
+        <source>Cannot recover draft</source>
+        <translation>Nu se poate recupera schița</translation>
+    </message>
+    <message>
+        <source>Unsaved changes</source>
+        <translation>Modificări nesalvate</translation>
+    </message>
+    <message>
+        <source>This document has editor changes that are not exported.
+Save a local draft before closing?</source>
+        <translation>Acest document are modificări în editor care nu au fost exportate.
+Salvați o schiță locală înainte de închidere?</translation>
     </message>
     <message>
         <source>DocForge Desktop</source>
@@ -1036,6 +1805,98 @@ Deschideți documente PDF sau imagini.</translation>
     <message>
         <source>&lt;h3&gt;DocForge Desktop %1&lt;/h3&gt;&lt;p&gt;A native, local-first PDF workspace for Linux, Windows and macOS.&lt;/p&gt;&lt;p&gt;Documents are processed on this computer. There are no accounts, no telemetry and no automatic uploads.&lt;/p&gt;&lt;p&gt;Built with Qt %2 and qpdf.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;DocForge Desktop %1&lt;/h3&gt;&lt;p&gt;Un spațiu de lucru PDF nativ, local, pentru Linux, Windows și macOS.&lt;/p&gt;&lt;p&gt;Documentele sunt procesate pe acest computer. Nu există conturi, telemetrie sau încărcări automate.&lt;/p&gt;&lt;p&gt;Construit cu Qt %2 și qpdf.&lt;/p&gt;</translation>
+    </message>
+    <message>
+        <source>Editor active. Add text, shapes or images, or edit supported PDF text.</source>
+        <translation>Editor activ. Adăugați text, forme sau imagini ori editați textul PDF acceptat.</translation>
+    </message>
+    <message>
+        <source>Text editing is unavailable</source>
+        <translation>Editarea textului nu este disponibilă</translation>
+    </message>
+    <message>
+        <source>Click a text block to replace its text. %1 editable runs.</source>
+        <translation>Faceți clic pe un bloc de text pentru a-i înlocui textul. %1 fragmente editabile.</translation>
+    </message>
+    <message>
+        <source>No editable text runs were found on this page.</source>
+        <translation>Nu s-au găsit fragmente de text editabile pe această pagină.</translation>
+    </message>
+    <message>
+        <source>Insert image</source>
+        <translation>Inserează imagine</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)</source>
+        <translation>Imagini (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)</translation>
+    </message>
+    <message>
+        <source>Cannot insert image</source>
+        <translation>Nu se poate insera imaginea</translation>
+    </message>
+    <message>
+        <source>The selected image could not be read.</source>
+        <translation>Imaginea selectată nu a putut fi citită.</translation>
+    </message>
+    <message>
+        <source>Drafts</source>
+        <translation>Schițe</translation>
+    </message>
+    <message>
+        <source>Local history is unavailable.</source>
+        <translation>Istoricul local nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Source is missing</source>
+        <translation>Sursa lipsește</translation>
+    </message>
+    <message>
+        <source>The source document for this draft is not available. The draft was kept and can be reopened after restoring the source.</source>
+        <translation>Documentul sursă pentru această schiță nu este disponibil. Schița a fost păstrată și poate fi redeschisă după restaurarea sursei.</translation>
+    </message>
+    <message>
+        <source>Draft recovered: %1</source>
+        <translation>Schiță recuperată: %1</translation>
+    </message>
+    <message>
+        <source>Cannot save draft: %1</source>
+        <translation>Nu se poate salva schița: %1</translation>
+    </message>
+    <message>
+        <source>Draft saved locally.</source>
+        <translation>Schița a fost salvată local.</translation>
+    </message>
+    <message>
+        <source>Nothing to export</source>
+        <translation>Nimic de exportat</translation>
+    </message>
+    <message>
+        <source>Add an object or edit some text first.</source>
+        <translation>Adaugă un obiect sau editează mai întâi un text.</translation>
+    </message>
+    <message>
+        <source>Export edited PDF</source>
+        <translation>Exportă PDF editat</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>File already exists</source>
+        <translation>Fișierul există deja</translation>
+    </message>
+    <message>
+        <source>DocForge does not overwrite documents. Choose a new file name or remove the existing file first.</source>
+        <translation>DocForge nu suprascrie documentele. Alegeți un nume nou sau eliminați mai întâi fișierul existent.</translation>
+    </message>
+    <message>
+        <source>Wait for the current jobs to finish.</source>
+        <translation>Așteptați finalizarea sarcinilor curente.</translation>
+    </message>
+    <message>
+        <source>Exporting the edited PDF in the background…</source>
+        <translation>Se exportă PDF-ul editat în fundal…</translation>
     </message>
     <message>
         <source>&amp;File</source>
@@ -1238,6 +2099,38 @@ Deschideți documente PDF sau imagini.</translation>
         <translation>&amp;Linearizează PDF…</translation>
     </message>
     <message>
+        <source>Add &amp;annotation…</source>
+        <translation>Adaugă o &amp;adnotare…</translation>
+    </message>
+    <message>
+        <source>Add a native square, note, highlight or underline</source>
+        <translation>Adaugă un dreptunghi, o notă, o evidențiere sau o subliniere nativă</translation>
+    </message>
+    <message>
+        <source>&amp;New document…</source>
+        <translation>&amp;Document nou…</translation>
+    </message>
+    <message>
+        <source>Create a flowing rich-text document</source>
+        <translation>Creează un document rich-text cu text curgător</translation>
+    </message>
+    <message>
+        <source>&amp;Drafts…</source>
+        <translation>&amp;Schițe…</translation>
+    </message>
+    <message>
+        <source>Recover, rename or delete local drafts</source>
+        <translation>Recuperează, redenumește sau șterge schițele locale</translation>
+    </message>
+    <message>
+        <source>Page &amp;organizer…</source>
+        <translation>&amp;Organizator de pagini…</translation>
+    </message>
+    <message>
+        <source>Arrange pages from multiple documents</source>
+        <translation>Aranjează pagini din mai multe documente</translation>
+    </message>
+    <message>
         <source>&amp;Job center</source>
         <translation>&amp;Centru de sarcini</translation>
     </message>
@@ -1284,6 +2177,182 @@ Deschideți documente PDF sau imagini.</translation>
     <message>
         <source>Fit page</source>
         <translation>Potrivește pagina</translation>
+    </message>
+    <message>
+        <source>&amp;Object</source>
+        <translation>&amp;Obiect</translation>
+    </message>
+    <message>
+        <source>&amp;Edit PDF</source>
+        <translation>&amp;Editează PDF</translation>
+    </message>
+    <message>
+        <source>Edit PDF overlays and supported text</source>
+        <translation>Editează suprapunerile PDF și textul acceptat</translation>
+    </message>
+    <message>
+        <source>Edit &amp;text</source>
+        <translation>Editează &amp;textul</translation>
+    </message>
+    <message>
+        <source>Replace text in supported PDF text runs</source>
+        <translation>Înlocuiește textul în fragmentele PDF acceptate</translation>
+    </message>
+    <message>
+        <source>&amp;Export edited PDF…</source>
+        <translation>&amp;Exportă PDF editat…</translation>
+    </message>
+    <message>
+        <source>&amp;Undo</source>
+        <translation>&amp;Anulează</translation>
+    </message>
+    <message>
+        <source>&amp;Redo</source>
+        <translation>&amp;Refă</translation>
+    </message>
+    <message>
+        <source>Insert &amp;image…</source>
+        <translation>Inserează &amp;imagine…</translation>
+    </message>
+    <message>
+        <source>Duplicate to next page</source>
+        <translation>Duplică pe pagina următoare</translation>
+    </message>
+    <message>
+        <source>&amp;Group</source>
+        <translation>&amp;Grupare</translation>
+    </message>
+    <message>
+        <source>&amp;Ungroup</source>
+        <translation>&amp;Degrupare</translation>
+    </message>
+    <message>
+        <source>&amp;Lock object</source>
+        <translation>&amp;Blochează obiectul</translation>
+    </message>
+    <message>
+        <source>&amp;Visible</source>
+        <translation>&amp;Vizibil</translation>
+    </message>
+    <message>
+        <source>Bring to &amp;front</source>
+        <translation>Adu în &amp;față</translation>
+    </message>
+    <message>
+        <source>Send to &amp;back</source>
+        <translation>Trimite în &amp;spate</translation>
+    </message>
+    <message>
+        <source>Align left</source>
+        <translation>Aliniază stânga</translation>
+    </message>
+    <message>
+        <source>Align center</source>
+        <translation>Aliniază centrat</translation>
+    </message>
+    <message>
+        <source>Align right</source>
+        <translation>Aliniază dreapta</translation>
+    </message>
+    <message>
+        <source>Align top</source>
+        <translation>Aliniază sus</translation>
+    </message>
+    <message>
+        <source>Align middle</source>
+        <translation>Aliniază mijloc</translation>
+    </message>
+    <message>
+        <source>Align bottom</source>
+        <translation>Aliniază jos</translation>
+    </message>
+    <message>
+        <source>Distribute horizontally</source>
+        <translation>Distribuie orizontal</translation>
+    </message>
+    <message>
+        <source>Distribute vertically</source>
+        <translation>Distribuie vertical</translation>
+    </message>
+    <message>
+        <source>Select</source>
+        <translation>Selectează</translation>
+    </message>
+    <message>
+        <source>Select, move and resize objects</source>
+        <translation>Selectează, mută și redimensionează obiecte</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Add a text object</source>
+        <translation>Adaugă un obiect text</translation>
+    </message>
+    <message>
+        <source>Rectangle</source>
+        <translation>Dreptunghi</translation>
+    </message>
+    <message>
+        <source>Draw a rectangle</source>
+        <translation>Desenează un dreptunghi</translation>
+    </message>
+    <message>
+        <source>Ellipse</source>
+        <translation>Elipsă</translation>
+    </message>
+    <message>
+        <source>Draw an ellipse</source>
+        <translation>Desenează o elipsă</translation>
+    </message>
+    <message>
+        <source>Line</source>
+        <translation>Linie</translation>
+    </message>
+    <message>
+        <source>Draw a line</source>
+        <translation>Desenează o linie</translation>
+    </message>
+    <message>
+        <source>Ink</source>
+        <translation>Cerneală</translation>
+    </message>
+    <message>
+        <source>Draw freehand ink</source>
+        <translation>Desenează liber cu cerneală</translation>
+    </message>
+    <message>
+        <source>Highlight</source>
+        <translation>Evidențiere</translation>
+    </message>
+    <message>
+        <source>Draw a highlight</source>
+        <translation>Desenează o evidențiere</translation>
+    </message>
+    <message>
+        <source>Stamp</source>
+        <translation>Ștampilă</translation>
+    </message>
+    <message>
+        <source>Place a stamp</source>
+        <translation>Plasează o ștampilă</translation>
+    </message>
+    <message>
+        <source>Edit tools</source>
+        <translation>Instrumente de editare</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Comenzi</translation>
+    </message>
+    <message>
+        <source>Properties</source>
+        <translation>Proprietăți</translation>
+    </message>
+    <message>
+        <source>Layers</source>
+        <translation>Straturi</translation>
     </message>
     <message>
         <source>Jobs are running</source>
@@ -1383,10 +2452,352 @@ Deschideți documente PDF sau imagini.</translation>
     </message>
 </context>
 <context>
+    <name>df::NewDocumentDialog</name>
+    <message>
+        <source>New document</source>
+        <translation>Document nou</translation>
+    </message>
+    <message>
+        <source>B</source>
+        <translation>B</translation>
+    </message>
+    <message>
+        <source>Bold</source>
+        <translation>Aldin</translation>
+    </message>
+    <message>
+        <source>I</source>
+        <translation>I</translation>
+    </message>
+    <message>
+        <source>Italic</source>
+        <translation>Cursiv</translation>
+    </message>
+    <message>
+        <source>U</source>
+        <translation>U</translation>
+    </message>
+    <message>
+        <source>Underline</source>
+        <translation>Subliniere</translation>
+    </message>
+    <message>
+        <source> pt</source>
+        <translation> pt</translation>
+    </message>
+    <message>
+        <source>Image…</source>
+        <translation>Imagine…</translation>
+    </message>
+    <message>
+        <source>Table</source>
+        <translation>Tabel</translation>
+    </message>
+    <message>
+        <source>Write a document. Text flows across pages when exported.</source>
+        <translation>Scrieți un document. Textul curge pe mai multe pagini la export.</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personalizat</translation>
+    </message>
+    <message>
+        <source>Portrait</source>
+        <translation>Portret</translation>
+    </message>
+    <message>
+        <source>Landscape</source>
+        <translation>Peisaj</translation>
+    </message>
+    <message>
+        <source> mm</source>
+        <translation> mm</translation>
+    </message>
+    <message>
+        <source>Page size</source>
+        <translation>Dimensiune pagină</translation>
+    </message>
+    <message>
+        <source>Orientation</source>
+        <translation>Orientare</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Margine</translation>
+    </message>
+    <message>
+        <source>Export PDF…</source>
+        <translation>Exportă PDF…</translation>
+    </message>
+    <message>
+        <source>Export document</source>
+        <translation>Exportă documentul</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>File already exists</source>
+        <translation>Fișierul există deja</translation>
+    </message>
+    <message>
+        <source>DocForge does not overwrite documents. Choose a new name.</source>
+        <translation>DocForge nu suprascrie documentele. Alegeți un nume nou.</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Exportul a eșuat</translation>
+    </message>
+    <message>
+        <source>The document is empty.</source>
+        <translation>Documentul este gol.</translation>
+    </message>
+    <message>
+        <source>DocForge document</source>
+        <translation>Document DocForge</translation>
+    </message>
+    <message>
+        <source>The PDF file could not be written.</source>
+        <translation>Fișierul PDF nu a putut fi scris.</translation>
+    </message>
+    <message>
+        <source>Insert image</source>
+        <translation>Inserează imagine</translation>
+    </message>
+    <message>
+        <source>Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)</source>
+        <translation>Imagini (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.webp)</translation>
+    </message>
+    <message>
+        <source>Cannot insert image</source>
+        <translation>Nu se poate insera imaginea</translation>
+    </message>
+    <message>
+        <source>The image could not be read.</source>
+        <translation>Imaginea nu a putut fi citită.</translation>
+    </message>
+</context>
+<context>
+    <name>df::PageOrganizerDialog</name>
+    <message>
+        <source>Blank %1 × %2 pt</source>
+        <translation>Pagină goală %1 × %2 pt</translation>
+    </message>
+    <message>
+        <source>%1 · page %2</source>
+        <translation>%1 · pagina %2</translation>
+    </message>
+    <message>
+        <source>Blank</source>
+        <translation>Gol</translation>
+    </message>
+    <message>
+        <source>Page organizer</source>
+        <translation>Organizator de pagini</translation>
+    </message>
+    <message>
+        <source>Arrange pages from one or more documents</source>
+        <translation>Aranjează pagini din unul sau mai multe documente</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Adaugă</translation>
+    </message>
+    <message>
+        <source>PDFs…</source>
+        <translation>PDF-uri…</translation>
+    </message>
+    <message>
+        <source>Add source documents</source>
+        <translation>Adaugă documente sursă</translation>
+    </message>
+    <message>
+        <source>Blank page…</source>
+        <translation>Pagină goală…</translation>
+    </message>
+    <message>
+        <source>Insert a blank page</source>
+        <translation>Inserează o pagină goală</translation>
+    </message>
+    <message>
+        <source>Rotate left</source>
+        <translation>Rotește la stânga</translation>
+    </message>
+    <message>
+        <source>Rotate right</source>
+        <translation>Rotește la dreapta</translation>
+    </message>
+    <message>
+        <source>Duplicate pages</source>
+        <translation>Duplică paginile</translation>
+    </message>
+    <message>
+        <source>Remove pages</source>
+        <translation>Elimină paginile</translation>
+    </message>
+    <message>
+        <source>Crop…</source>
+        <translation>Decupează…</translation>
+    </message>
+    <message>
+        <source>Crop page margins</source>
+        <translation>Decupează marginile paginii</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Anulează</translation>
+    </message>
+    <message>
+        <source>Redo</source>
+        <translation>Refă</translation>
+    </message>
+    <message>
+        <source>Reverse</source>
+        <translation>Inversează</translation>
+    </message>
+    <message>
+        <source>Reverse page order</source>
+        <translation>Inversează ordinea paginilor</translation>
+    </message>
+    <message>
+        <source>Select all</source>
+        <translation>Selectează tot</translation>
+    </message>
+    <message>
+        <source>Select all pages</source>
+        <translation>Selectează toate paginile</translation>
+    </message>
+    <message>
+        <source>Drag pages to reorder. Ctrl+click selects multiple pages.</source>
+        <translation>Trageți paginile pentru a le reordona. Ctrl+clic selectează mai multe pagini.</translation>
+    </message>
+    <message>
+        <source>Preview</source>
+        <translation>Previzualizare</translation>
+    </message>
+    <message>
+        <source>Export PDF…</source>
+        <translation>Exportă PDF…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Închide</translation>
+    </message>
+    <message>
+        <source>Preview failed</source>
+        <translation>Previzualizarea a eșuat</translation>
+    </message>
+    <message>
+        <source>Add PDF documents</source>
+        <translation>Adaugă documente PDF</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
+    </message>
+    <message>
+        <source>Blank page</source>
+        <translation>Pagină goală</translation>
+    </message>
+    <message>
+        <source>%1 pages · %2 source(s)</source>
+        <translation>%1 pagini · %2 surse</translation>
+    </message>
+    <message>
+        <source>Insert blank page</source>
+        <translation>Inserează pagină goală</translation>
+    </message>
+    <message>
+        <source> pt</source>
+        <translation> pt</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Lățime</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Înălțime</translation>
+    </message>
+    <message>
+        <source>Crop pages</source>
+        <translation>Decupează paginile</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Stânga</translation>
+    </message>
+    <message>
+        <source>Top</source>
+        <translation>Sus</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Dreapta</translation>
+    </message>
+    <message>
+        <source>Bottom</source>
+        <translation>Jos</translation>
+    </message>
+    <message>
+        <source>Margins are removed from the displayed page.</source>
+        <translation>Marginile sunt eliminate din pagina afișată.</translation>
+    </message>
+    <message>
+        <source>Export page plan</source>
+        <translation>Exportă planul de pagini</translation>
+    </message>
+    <message>
+        <source>File already exists</source>
+        <translation>Fișierul există deja</translation>
+    </message>
+    <message>
+        <source>DocForge does not overwrite documents. Choose a new name.</source>
+        <translation>DocForge nu suprascrie documentele. Alegeți un nume nou.</translation>
+    </message>
+    <message>
+        <source>Nothing to export</source>
+        <translation>Nimic de exportat</translation>
+    </message>
+    <message>
+        <source>Add pages first.</source>
+        <translation>Adaugă mai întâi pagini.</translation>
+    </message>
+    <message>
+        <source>Job queue is full</source>
+        <translation>Coada de sarcini este plină</translation>
+    </message>
+    <message>
+        <source>Wait for the current jobs to finish.</source>
+        <translation>Așteptați finalizarea sarcinilor curente.</translation>
+    </message>
+    <message>
+        <source>Preparing preview…</source>
+        <translation>Se pregătește previzualizarea…</translation>
+    </message>
+    <message>
+        <source>Exporting in the background…</source>
+        <translation>Se exportă în fundal…</translation>
+    </message>
+    <message>
+        <source>Exported %1</source>
+        <translation>Exportat %1</translation>
+    </message>
+    <message>
+        <source>Export failed</source>
+        <translation>Exportul a eșuat</translation>
+    </message>
+    <message>
+        <source>Page plan preview</source>
+        <translation>Previzualizare plan de pagini</translation>
+    </message>
+</context>
+<context>
     <name>df::PagesDialog</name>
     <message>
         <source>Remove pages</source>
-        <translation>Eliminare pagini</translation>
+        <translation>Elimină paginile</translation>
     </message>
     <message>
         <source>Extract pages</source>

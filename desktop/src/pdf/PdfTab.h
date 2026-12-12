@@ -12,6 +12,8 @@ namespace df {
 
 class PdfView;
 class ThumbnailList;
+class EditorDocument;
+class EditorOverlay;
 
 class PdfTab : public QWidget
 {
@@ -39,6 +41,13 @@ public:
     void setThumbnailsVisible(bool visible);
     bool thumbnailsVisible() const { return m_thumbnailsVisible; }
 
+    EditorDocument *editor() const { return m_editor; }
+    EditorOverlay *editorOverlay() const { return m_editorOverlay; }
+    void setEditorActive(bool active);
+    bool editorActive() const { return m_editorActive; }
+    bool isEditorModified() const;
+    bool loadNativeText(QString *error = nullptr);
+
     void search(const QString &text);
     int searchCount() const;
     void nextSearchResult();
@@ -54,6 +63,9 @@ signals:
     void selectionChanged(bool hasSelection);
     void searchCountChanged(int count);
     void searchIndexChanged(int index, int count);
+    void editorActiveChanged(bool active);
+    void editorModifiedChanged(bool modified);
+    void editorStatusMessage(const QString &message);
     void externalLinkActivated(const QUrl &url);
     void internalLinkActivated(int page, const QPointF &location);
 
@@ -67,6 +79,9 @@ private:
     PdfView *m_view{nullptr};
     ThumbnailList *m_thumbnails{nullptr};
     QSplitter *m_splitter{nullptr};
+    EditorDocument *m_editor{nullptr};
+    EditorOverlay *m_editorOverlay{nullptr};
+    bool m_editorActive{false};
     QString m_path;
     bool m_thumbnailsVisible{false};
 };

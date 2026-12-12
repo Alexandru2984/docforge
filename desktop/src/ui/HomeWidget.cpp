@@ -59,11 +59,23 @@ HomeWidget::HomeWidget(QWidget *parent)
         *target = button;
         actions->addWidget(button);
     };
+    m_newButton = new QPushButton(this);
+    m_newButton->setMinimumHeight(32);
+    actions->addWidget(m_newButton);
     makeButton(QStyle::SP_DialogOpenButton, &m_openButton);
     makeButton(QStyle::SP_FileDialogDetailedView, &m_mergeButton);
     makeButton(QStyle::SP_FileDialogContentsView, &m_splitButton);
     makeButton(QStyle::SP_DriveHDIcon, &m_compressButton);
     makeButton(QStyle::SP_FileDialogListView, &m_jobsButton);
+    m_organizerButton = new QPushButton(this);
+    m_organizerButton->setMinimumHeight(32);
+    m_libraryButton = new QPushButton(this);
+    m_libraryButton->setMinimumHeight(32);
+    m_draftsButton = new QPushButton(this);
+    m_draftsButton->setMinimumHeight(32);
+    actions->addWidget(m_organizerButton);
+    actions->addWidget(m_libraryButton);
+    actions->addWidget(m_draftsButton);
     actions->addStretch();
     layout->addLayout(actions);
 
@@ -107,6 +119,8 @@ HomeWidget::HomeWidget(QWidget *parent)
     m_recentEmpty->setWordWrap(true);
     layout->addWidget(m_recentEmpty, 1);
 
+    connect(m_newButton, &QPushButton::clicked, this,
+            [this] { emit commandRequested(QStringLiteral("new")); });
     connect(m_openButton, &QPushButton::clicked, this,
             [this] { emit commandRequested(QStringLiteral("open")); });
     connect(m_mergeButton, &QPushButton::clicked, this,
@@ -117,6 +131,12 @@ HomeWidget::HomeWidget(QWidget *parent)
             [this] { emit commandRequested(QStringLiteral("compress")); });
     connect(m_jobsButton, &QPushButton::clicked, this,
             [this] { emit commandRequested(QStringLiteral("jobs")); });
+    connect(m_organizerButton, &QPushButton::clicked, this,
+            [this] { emit commandRequested(QStringLiteral("organizer")); });
+    connect(m_libraryButton, &QPushButton::clicked, this,
+            [this] { emit commandRequested(QStringLiteral("library")); });
+    connect(m_draftsButton, &QPushButton::clicked, this,
+            [this] { emit commandRequested(QStringLiteral("drafts")); });
     connect(m_clearButton, &QPushButton::clicked, this, [this] {
         const auto answer = QMessageBox::question(
             this, tr("Clear recent files"),
@@ -158,11 +178,15 @@ void HomeWidget::retranslate()
 {
     m_title->setText(tr("DocForge Desktop"));
     m_subtitle->setText(tr("Native, local-first PDF workspace"));
+    m_newButton->setText(tr("New document…"));
     m_openButton->setText(tr("Open PDF…"));
     m_mergeButton->setText(tr("Merge"));
     m_splitButton->setText(tr("Split"));
     m_compressButton->setText(tr("Compress"));
     m_jobsButton->setText(tr("Job center"));
+    m_organizerButton->setText(tr("Organizer"));
+    m_libraryButton->setText(tr("Library"));
+    m_draftsButton->setText(tr("Drafts"));
     m_recentLabel->setText(tr("Recent documents"));
     m_clearButton->setText(tr("Clear recent"));
     m_recentEmpty->setText(

@@ -30,6 +30,53 @@ tested there.
   its algorithms, helpers and fixtures; do not fork or refactor its backend to
   serve the desktop product.
 
+## Visual system
+
+- Keep a central token-based visual system for colors, borders, spacing,
+  typography, control heights and states, with deliberately designed light and
+  dark palettes.
+- Use the native Qt Widgets architecture. Do not replace it with a web shell or
+  another GUI framework.
+- Icons are original SVG resources rendered through the theme layer. Do not use
+  emoji, text glyphs or inconsistent stock icons as primary toolbar artwork.
+- Keep the document as the visual focus: compact command areas, collapsible
+  panels, persistent workspace state and no permanently empty docks.
+- Do not ship controls that only pretend to work. Disabled and unsupported
+  states must be explicit.
+
+## Document editing claims
+
+- Overlay objects, native PDF text replacement and flowing-document editing are
+  separate capabilities. Never present one as another in the UI or the docs.
+- Native text editing is limited to the verified supported subset: simple
+  non-Type0 fonts, single-byte encodings, one text run per BT/ET block and
+  horizontal runs after page rotation. Unsupported runs stay read-only.
+- Genuine replacement must alter the PDF text operators; an opaque rectangle plus
+  new text is only an overlay. Verify replacement with an independent reader.
+- Do not rasterize a whole document to implement ordinary text editing.
+- Preserve unsupported annotations, AcroForm widgets, signature fields and
+  unrelated page content. Never silently remove document structures.
+- Flowing-document mode is explicit. Opened PDFs are not automatically
+  reconstructed into a word-processing model.
+- Verify preview-to-export geometry with synthetic documents, including
+  CropBox, non-zero origins, page rotation, mixed sizes and view zoom.
+- Store editor objects in stable oriented page coordinates, never screen pixels.
+- Do not claim success from a zero exit code. Validate output with independent
+  readers and rasterization.
+
+## Helper runtime
+
+- Python helpers are optional and project-scoped (`desktop/.venv` with pikepdf
+  and reportlab), discovered at runtime, or supplied through
+  `DOCFORGE_HELPER_PYTHON`.
+- Never modify the global Python installation or install unrelated system
+  packages. Missing helpers disable only helper-backed features and must be
+  reported clearly.
+- Helper scripts are embedded resources, extracted to task-owned cache
+  directories and run with the same bounded process rules as other tools.
+- Helper output is staged, validated, published without overwriting and
+  recorded in job history.
+
 ## Engineering principle
 
 Always prefer the simplest reliable and maintainable implementation that

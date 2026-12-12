@@ -1,8 +1,10 @@
 #pragma once
 
 #include <QMainWindow>
+#include <QHash>
 #include <QStringList>
 
+#include "editor/EditorOverlay.h"
 #include "pdf/PdfView.h"
 #include "processing/Capabilities.h"
 #include "processing/Operation.h"
@@ -28,6 +30,11 @@ class Application;
 class HomeWidget;
 class JobManager;
 class PdfTab;
+class EditorInspector;
+class EditorLayers;
+class LibraryWidget;
+class DraftsDialog;
+class AnnotationDialog;
 struct ToolRequest;
 
 class MainWindow : public QMainWindow
@@ -40,6 +47,7 @@ public:
 
     void openPaths(const QStringList &paths);
     void showWarning(const QString &text);
+    void activateEditorForCurrentTab();
 
 protected:
     void closeEvent(QCloseEvent *event) override;
@@ -84,6 +92,22 @@ private:
     void openMetadataDialog();
     void submitRequest(const ToolRequest &request);
 
+    void toggleEditorMode(bool active);
+    void exportEditedPdf();
+    void openPageOrganizer();
+    void openNewDocument();
+    void openAnnotationDialog();
+    void openDraftsDialog();
+    void recoverDraft(qint64 id);
+    void scheduleEditorDraft(PdfTab *tab);
+    void saveEditorDraft(PdfTab *tab);
+    void toggleNativeText(bool active);
+    void insertImageObject();
+    void setEditorTool(EditorOverlay::Tool tool);
+    void updateEditorUi();
+    void applyIcons();
+    void updateTabTitle(PdfTab *tab);
+
     void showJobCenter();
     void showDependencies();
     void showProperties();
@@ -95,6 +119,7 @@ private:
 
     QTabWidget *m_tabs{nullptr};
     HomeWidget *m_home{nullptr};
+    LibraryWidget *m_library{nullptr};
 
     QToolBar *m_mainToolBar{nullptr};
     QLineEdit *m_searchEdit{nullptr};
@@ -107,6 +132,14 @@ private:
 
     QDockWidget *m_outlineDock{nullptr};
     QTreeView *m_outlineView{nullptr};
+    QDockWidget *m_inspectorDock{nullptr};
+    QDockWidget *m_layersDock{nullptr};
+    EditorInspector *m_inspector{nullptr};
+    EditorLayers *m_layers{nullptr};
+    QToolBar *m_editToolBar{nullptr};
+    QToolBar *m_commandBar{nullptr};
+    QHash<PdfTab *, QTimer *> m_draftTimers;
+    bool m_editorUiActive{false};
 
     QLabel *m_statusPage{nullptr};
     QLabel *m_statusZoom{nullptr};
@@ -121,6 +154,7 @@ private:
     QMenu *m_recentMenu{nullptr};
     QMenu *m_themeMenu{nullptr};
     QMenu *m_languageMenu{nullptr};
+    QMenu *m_objectMenu{nullptr};
     QActionGroup *m_themeGroup{nullptr};
     QActionGroup *m_languageGroup{nullptr};
 
@@ -171,6 +205,40 @@ private:
     QAction *m_propertiesAction{nullptr};
     QAction *m_aboutAction{nullptr};
     QAction *m_aboutQtAction{nullptr};
+    QAction *m_editModeAction{nullptr};
+    QAction *m_exportEditedAction{nullptr};
+    QAction *m_organizerAction{nullptr};
+    QAction *m_draftsAction{nullptr};
+    QAction *m_newDocumentAction{nullptr};
+    QAction *m_annotateAction{nullptr};
+    QAction *m_nativeTextAction{nullptr};
+    QAction *m_undoAction{nullptr};
+    QAction *m_redoAction{nullptr};
+    QAction *m_insertImageAction{nullptr};
+    QAction *m_duplicatePageObjectAction{nullptr};
+    QAction *m_groupAction{nullptr};
+    QAction *m_ungroupAction{nullptr};
+    QAction *m_lockAction{nullptr};
+    QAction *m_visibleAction{nullptr};
+    QAction *m_frontAction{nullptr};
+    QAction *m_backAction{nullptr};
+    QAction *m_alignLeftAction{nullptr};
+    QAction *m_alignCenterAction{nullptr};
+    QAction *m_alignRightAction{nullptr};
+    QAction *m_alignTopAction{nullptr};
+    QAction *m_alignMiddleAction{nullptr};
+    QAction *m_alignBottomAction{nullptr};
+    QAction *m_distributeHAction{nullptr};
+    QAction *m_distributeVAction{nullptr};
+    QAction *m_selectToolAction{nullptr};
+    QAction *m_textToolAction{nullptr};
+    QAction *m_rectToolAction{nullptr};
+    QAction *m_ellipseToolAction{nullptr};
+    QAction *m_lineToolAction{nullptr};
+    QAction *m_inkToolAction{nullptr};
+    QAction *m_highlightToolAction{nullptr};
+    QAction *m_stampToolAction{nullptr};
+    QActionGroup *m_toolGroup{nullptr};
 };
 
 }  // namespace df

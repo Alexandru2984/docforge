@@ -67,6 +67,12 @@ public:
     void goToPage(int page);
     void goToLocation(int page, const QPointF &point);
 
+    // Geometry in viewport coordinates for overlay editors and hit testing.
+    QRectF pageViewportRect(int page) const;
+    QPointF pageToViewport(int page, const QPointF &pagePoint) const;
+    QPointF viewportToPage(int page, const QPointF &viewportPoint) const;
+    qreal zoomFactorForPage(int page) const;
+
     bool hasSelection() const;
     QString selectedText() const;
     void copySelection();
@@ -89,6 +95,7 @@ signals:
     void externalLinkActivated(const QUrl &url);
     void internalLinkActivated(int page, const QPointF &location);
     void pageRendered(int page);
+    void layoutChanged();
 
 protected:
     void paintEvent(QPaintEvent *event) override;

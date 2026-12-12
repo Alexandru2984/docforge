@@ -38,11 +38,15 @@ private:
     QLabel *m_title{nullptr};
     QLabel *m_subtitle{nullptr};
     QLabel *m_recentLabel{nullptr};
+    QPushButton *m_newButton{nullptr};
     QPushButton *m_openButton{nullptr};
     QPushButton *m_mergeButton{nullptr};
     QPushButton *m_splitButton{nullptr};
     QPushButton *m_compressButton{nullptr};
     QPushButton *m_jobsButton{nullptr};
+    QPushButton *m_organizerButton{nullptr};
+    QPushButton *m_libraryButton{nullptr};
+    QPushButton *m_draftsButton{nullptr};
     QPushButton *m_clearButton{nullptr};
 };
 

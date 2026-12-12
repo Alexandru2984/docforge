@@ -12,6 +12,9 @@
 
 #include <algorithm>
 
+#include "editor/EditorDocument.h"
+#include "editor/EditorOverlay.h"
+#include "editor/NativeText.h"
 #include "pdf/PdfView.h"
 #include "pdf/ThumbnailList.h"
 
@@ -44,6 +47,10 @@ PdfTab::PdfTab(QWidget *parent)
 
     connect(m_view, &PdfView::pageChanged, this, [this](int page) {
         m_thumbnails->setCurrentPage(page);
+        if (m_editor)
+            m_editor->setActivePage(page);
+        if (m_editorOverlay)
+            m_editorOverlay->setActivePage(page);
         emit pageChanged(page);
     });
     connect(m_view, &PdfView::zoomChanged, this, &PdfTab::zoomChanged);
@@ -56,6 +63,15 @@ PdfTab::PdfTab(QWidget *parent)
             &PdfView::goToPage);
     connect(m_thumbnails, &ThumbnailList::pageActivated, this,
             [this](int) { emit pageChanged(m_view->currentPage()); });
+    m_editor = new EditorDocument(this);
+    m_editorOverlay = new EditorOverlay(m_view, m_view->viewport());
+    m_editorOverlay->setDocument(m_editor);
+    m_editorOverlay->hide();
+    connect(m_editorOverlay, &EditorOverlay::statusMessage, this,
+            &PdfTab::editorStatusMessage);
+    connect(m_editor, &EditorDocument::changed, this, [this] {
+        emit editorModifiedChanged(m_editor->isModified());
+    });
     connect(m_searchModel, &QPdfSearchModel::countChanged, this, [this] {
         const int count = m_searchModel->count();
         emit searchCountChanged(count);
@@ -125,6 +141,12 @@ bool PdfTab::openFile(const QString &path, QString *error, QWidget *dialogParent
     m_bookmarkModel->setDocument(m_document);
     m_linkModel->setDocument(m_document);
     m_thumbnails->setDocument(m_document);
+    QList<QSizeF> sizes;
+    for (int page = 0; page < m_document->pageCount(); ++page)
+        sizes.append(m_document->pagePointSize(page));
+    m_editor->reset();
+    m_editor->setSource(m_path, sizes);
+    m_editorOverlay->setActivePage(0);
     emit titleChanged();
     emit pageChanged(0);
     emit zoomChanged(m_view->zoomFactor());
@@ -139,7 +161,40 @@ void PdfTab::closeDocument()
     m_linkModel->setDocument(nullptr);
     m_document->close();
     m_thumbnails->setDocument(nullptr);
+    m_editor->reset();
+    setEditorActive(false);
     m_path.clear();
+}
+
+void PdfTab::setEditorActive(bool active)
+{
+    if (m_editorActive == active)
+        return;
+    m_editorActive = active && hasDocument();
+    m_editorOverlay->setVisible(m_editorActive);
+    if (m_editorActive) {
+        m_editorOverlay->refreshGeometry();
+        m_editorOverlay->raise();
+        m_editorOverlay->setFocus(Qt::ShortcutFocusReason);
+        m_editorOverlay->setActivePage(m_view->currentPage());
+    }
+    emit editorActiveChanged(m_editorActive);
+}
+
+bool PdfTab::isEditorModified() const
+{
+    return m_editor && m_editor->isModified();
+}
+
+bool PdfTab::loadNativeText(QString *error)
+{
+    if (!hasDocument())
+        return false;
+    QList<NativeTextRun> runs;
+    if (!NativeTextService::listRuns(m_path, &runs, error))
+        return false;
+    m_editorOverlay->setNativeRuns(runs);
+    return true;
 }
 
 bool PdfTab::hasDocument() const
@@ -164,7 +219,7 @@ void PdfTab::setThumbnailsVisible(bool visible)
     m_thumbnails->setVisible(visible);
     if (visible && m_splitter) {
         const int total = m_splitter->width();
-        m_splitter->setSizes({180, std::max(320, total - 180)});
+        m_splitter->setSizes({200, std::max(320, total - 200)});
     }
     if (visible)
         m_thumbnails->refreshVisible();

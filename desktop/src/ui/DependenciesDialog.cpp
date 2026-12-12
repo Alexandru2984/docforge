@@ -1,5 +1,7 @@
 #include "ui/DependenciesDialog.h"
 
+#include "processing/HelperRuntime.h"
+
 #include <QApplication>
 #include <QBrush>
 #include <QDialogButtonBox>
@@ -66,7 +68,8 @@ void DependenciesDialog::probe()
 void DependenciesDialog::populate()
 {
     const QList<Capability> &tools = m_capabilities.all();
-    m_table->setRowCount(tools.size());
+    const HelperRuntime &helper = HelperRuntime::instance();
+    m_table->setRowCount(tools.size() + 1);
     int available = 0;
     for (int row = 0; row < tools.size(); ++row) {
         const Capability &tool = tools.at(row);
@@ -105,8 +108,35 @@ void DependenciesDialog::populate()
         m_table->setItem(row, 4, purpose);
         m_table->resizeRowToContents(row);
     }
+    const int helperRow = tools.size();
+    m_table->setItem(helperRow, 0,
+                     new QTableWidgetItem(tr("DocForge helper runtime")));
+    auto *helperStatus = new QTableWidgetItem(
+        helper.available() ? tr("Available") : tr("Missing (optional)"));
+    helperStatus->setForeground(QBrush(
+        helper.available() ? QColor(0x2e, 0x7d, 0x32) : QColor(0x8a, 0x6d, 0x1f)));
+    m_table->setItem(helperRow, 1, helperStatus);
+    m_table->setItem(helperRow, 2,
+                     new QTableWidgetItem(helper.available()
+                                              ? helper.pythonVersion()
+                                              : QStringLiteral("—")));
+    m_table->setItem(helperRow, 3,
+                     new QTableWidgetItem(
+                         helper.available()
+                             ? helper.pythonPath()
+                             : tr("Create desktop/.venv with pikepdf and reportlab")));
+    m_table->setItem(helperRow, 4,
+                     new QTableWidgetItem(
+                         tr("Native text replacement, editor export, page "
+                            "organizer and annotations")));
+    m_table->resizeRowToContents(helperRow);
+    if (helper.available())
+        ++available;
+    m_table->sortItems(0, Qt::AscendingOrder);
     m_summary->setText(
-        tr("%1 of %2 tools available on this computer.").arg(available).arg(tools.size()));
+        tr("%1 of %2 tools available on this computer.")
+            .arg(available)
+            .arg(tools.size() + 1));
 }
 
 }  // namespace df

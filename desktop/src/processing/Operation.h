@@ -25,6 +25,9 @@ enum class OperationKind {
     MetadataStrip,
     Repair,
     Linearize,
+    EditorExport,
+    OrganizePlan,
+    Annotate,
 };
 
 enum class SplitMode {
@@ -123,10 +126,21 @@ struct MetadataOptions
     QString producer;
 };
 
+// The plan is a JSON document produced by the editor or page organizer. It is
+// executed by the project-scoped Python helper runtime and published through
+// the same staging and validation path as the native operations.
+struct HelperPlanOptions
+{
+    QString planJson;
+    QString outputName;
+    QString helper;  // editor_export.py or organizer.py
+};
+
 using OperationOptions =
     std::variant<std::monostate, MergeOptions, SplitOptions, PagesOptions,
                  ReorderOptions, RotateOptions, BlankOptions, CompressOptions,
-                 RenderImagesOptions, ImagesToPdfOptions, MetadataOptions>;
+                 RenderImagesOptions, ImagesToPdfOptions, MetadataOptions,
+                 HelperPlanOptions>;
 
 struct Operation
 {
