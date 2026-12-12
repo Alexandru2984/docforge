@@ -80,6 +80,7 @@ PdfView::PdfView(QWidget *parent)
                 m_cacheBytes += entry.bytes;
                 trimCache();
                 viewport()->update();
+                emit pageRendered(page);
             });
 
     m_rendererResetTimer.setSingleShot(true);
@@ -745,6 +746,16 @@ void PdfView::wheelEvent(QWheelEvent *event)
         return;
     }
     QAbstractScrollArea::wheelEvent(event);
+}
+
+bool PdfView::hasPageImage(int page) const
+{
+    const QString prefix = QStringLiteral("%1:").arg(page);
+    for (auto it = m_cache.constBegin(); it != m_cache.constEnd(); ++it) {
+        if (it.key().startsWith(prefix) && !it.value().image.isNull())
+            return true;
+    }
+    return false;
 }
 
 bool PdfView::hasSelection() const

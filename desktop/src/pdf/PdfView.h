@@ -72,6 +72,9 @@ public:
     void copySelection();
     void clearSelection();
 
+    // True once a rendered image for the page is available in the view cache.
+    bool hasPageImage(int page) const;
+
     int searchResultCount() const;
     int currentSearchResult() const { return m_searchResultIndex; }
     void resetSearchState();
@@ -85,6 +88,7 @@ signals:
     void selectionChanged(bool hasSelection);
     void externalLinkActivated(const QUrl &url);
     void internalLinkActivated(int page, const QPointF &location);
+    void pageRendered(int page);
 
 protected:
     void paintEvent(QPaintEvent *event) override;

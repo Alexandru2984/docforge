@@ -77,11 +77,13 @@ void TestPdfView::cleanup()
 void TestPdfView::rendersPage()
 {
     QVERIFY(m_pageRect.isValid());
-    const QRect pageArea = m_pageRect.toRect();
-    QVERIFY(pageArea.isValid());
+    m_view->viewport()->repaint();
+    QTRY_VERIFY_WITH_TIMEOUT(m_view->hasPageImage(0), 15000);
 
-    // Rendering is asynchronous; wait until the page background and text are
-    // actually composited instead of relying on a fixed delay.
+    const QRect pageArea = m_pageRect.toRect();
+
+    // The renderer reported a finished image; confirm that it was composited
+    // with dark text pixels inside the page rectangle.
     auto sample = [this, pageArea](int *light, int *dark) {
         const QImage image = m_view->viewport()->grab().toImage();
         const QRect area = pageArea.intersected(image.rect());
@@ -102,7 +104,7 @@ void TestPdfView::rendersPage()
     };
     int light = 0;
     int dark = 0;
-    QTRY_VERIFY_WITH_TIMEOUT(sample(&light, &dark), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(sample(&light, &dark), 5000);
     QVERIFY2(light > 50, "No rendered page background was found");
     QVERIFY2(dark > 2, "No rendered text pixels were found");
 }
