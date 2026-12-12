@@ -237,10 +237,31 @@ jobs:
           cmake -S . -B build-sanitized -G Ninja -DCMAKE_BUILD_TYPE=Debug \
             '-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer' \
             '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined'
-          cmake --build build-sanitized -j2 --target docforge-db-tests
+          cmake --build build-sanitized -j2 --target docforge-db-tests docforge-api docforge-worker
           UBSAN_OPTIONS=halt_on_error=1 python3 tests/postgres-publication-faults.py -- \
             ctest --test-dir build-sanitized -R '^job-lifecycle$' \
               --no-tests=error --output-on-failure --timeout 60
+      - name: Evaluate ThreadSanitizer on concurrent publication
+        env:
+          DOCFORGE_TEST_DATABASE: host=127.0.0.1 dbname=docforge user=docforge password=app_test_pw
+          TSAN_OPTIONS: halt_on_error=1
+        run: |
+          cmake -S . -B build-threaded -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            '-DCMAKE_CXX_FLAGS=-fsanitize=thread -fno-omit-frame-pointer' \
+            '-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=thread'
+          cmake --build build-threaded -j2 --target docforge-db-tests
+          if ctest --test-dir build-threaded -R '^job-lifecycle$' --no-tests=error \
+            --output-on-failure --timeout 60 > /tmp/docforge-threaded.log 2>&1; then
+            cat /tmp/docforge-threaded.log
+          else
+            cat /tmp/docforge-threaded.log
+            if grep -q '^FATAL: ThreadSanitizer: unexpected memory mapping' /tmp/docforge-threaded.log &&
+               ! grep -Eq 'WARNING: ThreadSanitizer|\[ RUN ' /tmp/docforge-threaded.log; then
+              echo 'ThreadSanitizer could not initialize its shadow memory on this runner.' >> "$GITHUB_STEP_SUMMARY"
+            else
+              exit 1
+            fi
+          fi
       - name: Start API and worker
         env:
           DOCFORGE_ENV: development
@@ -260,10 +281,14 @@ jobs:
           DOCFORGE_WORKER_CONCURRENCY: "1"
           DOCFORGE_BOOTSTRAP_ADMIN_EMAIL: admin@example.test
           DOCFORGE_BOOTSTRAP_ADMIN_PASSWORD: Test-Password-123!
+          ASAN_OPTIONS: abort_on_error=1
+          UBSAN_OPTIONS: halt_on_error=1
         run: |
           mkdir -p "$DOCFORGE_STORAGE_ROOT/tmp"
-          nohup ./build/docforge-api > /tmp/docforge-api.log 2>&1 &
-          nohup ./build/docforge-worker > /tmp/docforge-worker.log 2>&1 &
+          nohup ./build-sanitized/docforge-api > /tmp/docforge-api.log 2>&1 &
+          echo "$!" > /tmp/docforge-ci-api.pid
+          nohup ./build-sanitized/docforge-worker > /tmp/docforge-worker.log 2>&1 &
+          echo "$!" > /tmp/docforge-ci-worker.pid
           for i in $(seq 1 40); do
             if curl -fsS http://127.0.0.1:18100/health >/dev/null; then exit 0; fi
             sleep 1
@@ -312,6 +337,16 @@ jobs:
         run: |
           for browser in firefox webkit; do
             DOCFORGE_E2E_BROWSER="$browser" npx playwright test nginx.spec.ts smoke.spec.ts editor.spec.ts organizer.spec.ts
+          done
+      - name: Check instrumented services
+        if: always()
+        run: |
+          for service in api worker; do
+            test -f "/tmp/docforge-ci-$service.pid"
+            kill -0 "$(cat "/tmp/docforge-ci-$service.pid")"
+            if grep -E 'AddressSanitizer|UndefinedBehaviorSanitizer|runtime error:' "/tmp/docforge-$service.log"; then
+              exit 1
+            fi
           done
       - name: Upload failure artifacts
         if: failure()
