@@ -80,6 +80,8 @@ public:
 
     // True once a rendered image for the page is available in the view cache.
     bool hasPageImage(int page) const;
+    // The cached rendered image for a page, if available.
+    QImage pageImage(int page) const;
 
     int searchResultCount() const;
     int currentSearchResult() const { return m_searchResultIndex; }

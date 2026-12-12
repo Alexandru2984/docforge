@@ -792,12 +792,17 @@ void PdfView::wheelEvent(QWheelEvent *event)
 
 bool PdfView::hasPageImage(int page) const
 {
+    return !pageImage(page).isNull();
+}
+
+QImage PdfView::pageImage(int page) const
+{
     const QString prefix = QStringLiteral("%1:").arg(page);
     for (auto it = m_cache.constBegin(); it != m_cache.constEnd(); ++it) {
         if (it.key().startsWith(prefix) && !it.value().image.isNull())
-            return true;
+            return it.value().image;
     }
-    return false;
+    return {};
 }
 
 bool PdfView::hasSelection() const
