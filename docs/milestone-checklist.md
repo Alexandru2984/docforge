@@ -13,20 +13,20 @@ Baseline: `d14ce5fc22d5cc93540a52c61775515aa88b1b68` (1.3.0), production
 The starting point is deployed 1.7.1 (`f834494be414d6512ceb6d748167689efcac4526`)
 and repository revision `01463ba09472ad65775d9f2624b55b8bc4875348`.
 
-| Gate | Existing evidence | Remaining work | Release impact |
+| Gate | Final evidence | Status | Release impact |
 | --- | --- | --- | --- |
-| Publication and recovery | Atomic document publication, attempt-scoped recovery, quota and pre-commit interruption tests | Drop the final acknowledgment deterministically, exercise rollback and unavailable reconciliation, and check retries and source deletion | Required |
-| Authorization | Synthetic owner, member, administrator and token boundary checks | Extend to remaining private and administrative mutations | Required |
-| Document output | Representative conversions, page geometry, forms and independent PDF/A validation | Exercise editor export and representative complex documents, and fix incorrect output within supported formats | Required for supported behavior |
-| Instrumentation and supply chain | ASan/UBSan lifecycle, leak-checked unit tests, frontend and runtime inventories | Evaluate worker instrumentation and add practical transitive validator inventory | Record evidence and tooling limits |
-| Backup and recovery | Synthetic concurrent restore with file hash checks | Restore a snapshot taken across an active publication and reconcile its manifest | Required |
-| Browser and production | Hosted cross-browser smoke and Lighthouse, public production smoke | Verify exact commit, preserve rollback and run authenticated smoke if an administrator issues an invitation | Public verification required. Record any account-access blocker. |
+| Publication and recovery | Deterministic dropped commit acknowledgment, pre-commit interruption, unavailable reconciliation, retries, source deletion and quota contention | Verified in isolated PostgreSQL | Required gate passed |
+| Authorization | Synthetic owner, member, administrator and scoped token checks cover private resources, mutations and administration | Verified in isolated NGINX and API | Required gate passed |
+| Document output | Independent readers verify representative conversions, rotated geometry, form appearances, native annotations, compression and PDF/A | Verified for documented fixtures | Required gate passed |
+| Instrumentation and supply chain | ASan/UBSan across lifecycle and browser integration, unit leak checks, TSan lifecycle, native/Python and validator inventory | Verified with documented limits | Required evidence recorded |
+| Backup and recovery | Restored staged and committed publications, checked hashes and reconciled a restored interrupted lease | Verified in isolated restores | Required gate passed |
+| Browser and production | CI for `efa4adaf029a07b37a921fee09cfb5db88614f2a`, public Chromium verification and retained 1.7.1 artifacts | 2.0.0 deployed | Public gate passed |
+| Dedicated authenticated production account | An existing signed-in administrator must issue the synthetic account invitation | Blocked on the Admin UI invitation | Documented production verification limitation |
 
-The deferred features and documented limits in the
-[release-readiness report](release-readiness.md) do not extend these gates.
+The [release-readiness report](release-readiness.md) records the verified
+2.0.0 release and the scope of each gate.
 
-The [release-readiness report](release-readiness.md) tracks the 1.7.1 gates.
-Hosted and production verification have separate entries there.
+### Historical 1.7.1 gates
 
 - [x] Confirm the published 1.7.0 source and the baseline CI run.
 - [x] Test atomic output publication, lease recovery and quota contention in

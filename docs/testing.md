@@ -17,6 +17,12 @@ private PostgreSQL socket and the isolated test DSN. The browser suite uses
 instrumented API and worker builds, alongside the dedicated C++ leak and
 concurrency checks.
 
+For 2.0, the nested resource regression runs on Ubuntu 24.04's pikepdf 8.7.1
+in CI and was also run with pikepdf 10.3.0 on the build host. The fixtures
+use independent PDF readers for geometry, text, page size and conformance
+checks. Production authenticated smoke requires an invitation for a dedicated
+synthetic account.
+
 ## Historical results (2026-12-11)
 
 Environment: production-like Linux VPS, GCC 15.2, Drogon 1.9.11, PostgreSQL 18,

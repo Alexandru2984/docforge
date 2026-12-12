@@ -7,8 +7,8 @@ form filling, comparison and a durable processing queue.
 
 Production instance: **https://docforge.micutu.com**
 
-Current release evidence and remaining stable-release gates are in the
-[release-readiness report](docs/release-readiness.md).
+The production release is 2.0.0. Verification results and known limitations
+are recorded in the [release-readiness report](docs/release-readiness.md).
 
 ![DocForge landing page](docs/screenshots/landing.png)
 

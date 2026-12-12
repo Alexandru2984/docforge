@@ -104,6 +104,7 @@ copied into this repository.
 | LibreOffice Writer and Calc | `4:26.2.7.3-0ubuntu0.26.04.1` (Ubuntu 26.04 packages) |
 | qpdf, pikepdf, ReportLab | 12.3.2, 10.3.0, 4.4.10 (Ubuntu 26.04 packages) |
 | Tesseract, OCRmyPDF | 5.5.0, 16.13.0 (Ubuntu 26.04 packages) |
+| OpenJDK | 25.0.5.1 (production validator launcher default) |
 
 Ubuntu versions include distribution backports. Installed Poppler matches
 the fixed 26.04 version in [USN-8950-1](https://ubuntu.com/security/notices/USN-8950-1).

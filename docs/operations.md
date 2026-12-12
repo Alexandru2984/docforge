@@ -97,6 +97,12 @@ document paths, sizes and SHA-256 digests in the dump against the storage
 archive. The `--local-copy` mode skips offsite writes and retention processing
 for a separately scoped release backup.
 
+An archive taken during output preparation can contain staged files and an
+active publication manifest. Those files become visible as documents only
+after publication commits. An isolated 2.0 restore verified that maintenance
+requeues a stale restored attempt and reconciles its manifest after confirming
+there are no published references.
+
 ## Restore verification (isolated)
 
 Never test restores against production data. On a disposable database:

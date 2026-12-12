@@ -114,6 +114,11 @@ configuration changes. Restart only the DocForge API and worker. Verify the
 public route, the service health and the application version before calling the
 deployment complete.
 
+The 2.0.0 activation retained the 1.7.1 directories for rollback. Both releases
+use schema 001–006. The
+[release-readiness report](release-readiness.md#production-activation-and-rollback)
+records the deployed revision, browser checks and rollback command.
+
 ## Environment
 
 `/etc/docforge/docforge.env` is loaded by both services. Required secrets:

@@ -1,8 +1,8 @@
 # Roadmap and known gaps
 
-The [release-readiness report](release-readiness.md) tracks the eligibility
-for stable 2.0 and the evidence collected for publication, authorization,
-conversion, recovery and operations.
+The [release-readiness report](release-readiness.md) records the evidence for
+DocForge 2.0.0 and the scope of publication, authorization, conversion,
+recovery and production verification.
 
 ## Implemented through 1.6
 
