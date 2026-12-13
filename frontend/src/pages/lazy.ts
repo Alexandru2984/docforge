@@ -35,3 +35,4 @@ export const RegisterPage = named(() => import('./AuthPages'), 'RegisterPage');
 export const VerifyEmailPage = named(() => import('./AuthPages'), 'VerifyEmailPage');
 export const ForgotPasswordPage = named(() => import('./AuthPages'), 'ForgotPasswordPage');
 export const ResetPasswordPage = named(() => import('./AuthPages'), 'ResetPasswordPage');
+export const SharePage = named(() => import('./SharePage'), 'SharePage');

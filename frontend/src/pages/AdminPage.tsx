@@ -652,7 +652,7 @@ export function AdminPage() {
           <div className="mt-4">
             <p className="text-sm font-medium">{t('admin.features')}</p>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {['ocr', 'office_convert', 'redaction', 'encryption', 'editor', 'comparison', 'signatures'].map((feature) => (
+              {['ocr', 'office_convert', 'redaction', 'encryption', 'editor', 'comparison', 'signatures', 'sharing'].map((feature) => (
                 <Checkbox
                   key={feature}
                   checked={Boolean((settings.features as Record<string, boolean> | undefined)?.[feature] ?? true)}

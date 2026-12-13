@@ -9,6 +9,7 @@ import {
   FileSearch,
   BookOpen,
   LayoutGrid,
+  Link2,
   Lock,
   MoreHorizontal,
   Pencil,
@@ -18,6 +19,7 @@ import {
 import { api, downloadDocument } from '@/lib/api';
 import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
+import { ShareDialog } from '@/components/share-dialog';
 import { useToast } from '@/lib/toast';
 import type { Doc, DocVersion, VersionListResponse } from '@/lib/types';
 import {
@@ -46,6 +48,7 @@ export function ViewerPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [versions, setVersions] = useState<DocVersion[]>([]);
   const [versionEdit, setVersionEdit] = useState<DocVersion | null>(null);
@@ -296,6 +299,15 @@ export function ViewerPage() {
                   }}
                 >
                   {t('nav.tools')}
+                </MenuItem>
+                <MenuItem
+                  icon={<Link2 className="size-4" />}
+                  onClick={() => {
+                    close();
+                    setShareOpen(true);
+                  }}
+                >
+                  {t('share.menu')}
                 </MenuItem>
                 <div className="my-1 border-t border-line" />
                 <MenuItem
@@ -569,6 +581,8 @@ export function ViewerPage() {
           <Wrench className="size-3.5" /> {t('nav.tools')}
         </ButtonLink>
       </div>
+
+      <ShareDialog documentId={doc.id} documentName={doc.name} open={shareOpen} onClose={() => setShareOpen(false)} />
 
       <Dialog
         open={deleteOpen}

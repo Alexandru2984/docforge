@@ -15,6 +15,7 @@ namespace df {
 void register_auth_routes(AppState &state);
 void register_document_routes(AppState &state);
 void register_draft_routes(AppState &state);
+void register_share_routes(AppState &state);
 void register_job_routes(AppState &state);
 void register_workflow_routes(AppState &state);
 void register_admin_routes(AppState &state);
@@ -84,6 +85,7 @@ int main()
         register_auth_routes(state);
         register_document_routes(state);
         register_draft_routes(state);
+        register_share_routes(state);
         register_job_routes(state);
         register_workflow_routes(state);
         register_admin_routes(state);
@@ -147,6 +149,10 @@ int main()
                 state.db.execute(
                     "DELETE FROM audit_log WHERE created_at < now() - "
                     "interval '365 days'");
+                state.db.execute(
+                    "DELETE FROM share_links WHERE expires_at < now() - "
+                    "interval '30 days' OR revoked_at < now() - "
+                    "interval '30 days'");
             }
             catch (const std::exception &e)
             {

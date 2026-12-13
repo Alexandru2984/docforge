@@ -14,6 +14,7 @@ security:
   - BearerAuth: []
 tags:
   - name: Authentication
+  - name: Sharing
   - name: Documents
   - name: Jobs
   - name: Administration
@@ -580,6 +581,93 @@ paths:
         - { in: path, name: id, required: true, schema: { type: string, format: uuid } }
       responses:
         '204': { description: Deleted permanently }
+  /documents/{id}/shares:
+    post:
+      tags: [Sharing]
+      summary: Create a public download link for a document (shown once)
+      description: >
+        Requires the documents:write scope and the "sharing" feature. The
+        returned URL carries the 256-bit token in its fragment (/s#token), so
+        it never reaches server logs. At most 100 active links per account and
+        30 new links per hour.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                expires_in_hours: { type: integer, minimum: 1, maximum: 720, default: 168 }
+                password: { type: string, minLength: 6, maxLength: 200 }
+                max_downloads: { type: integer, minimum: 1, maximum: 10000 }
+      responses:
+        '201': { description: "{ share, url }" }
+        '400': { description: Invalid expiry, password or download limit }
+        '403': { description: Sharing is disabled or the token lacks documents:write }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Too many active links }
+  /shares:
+    get:
+      tags: [Sharing]
+      summary: Active share links of the account (optionally one document)
+      parameters:
+        - { name: document_id, in: query, schema: { type: string, format: uuid } }
+      responses:
+        '200': { description: "{ shares: ShareLink[], enabled: boolean }" }
+  /shares/{id}:
+    delete:
+      tags: [Sharing]
+      summary: Revoke a share link
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /public/shares/lookup:
+    post:
+      tags: [Sharing]
+      security: []
+      summary: Describe the document behind a share token
+      description: Password attempts are limited per link and per client IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, minLength: 43, maxLength: 43 }
+                password: { type: string }
+      responses:
+        '200': { description: "{ name, mime, size_bytes, page_count, expires_at, password_protected, downloads_remaining }" }
+        '401': { description: share_password_required or invalid_password }
+        '404': { description: Unknown, revoked or disabled link }
+        '410': { description: share_expired or share_exhausted }
+        '429': { description: Too many attempts }
+  /public/shares/download:
+    post:
+      tags: [Sharing]
+      security: []
+      summary: Download the shared file (counts toward the download limit)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &shareDownload
+              type: object
+              required: [token]
+              properties:
+                token: { type: string }
+                password: { type: string }
+          application/x-www-form-urlencoded:
+            schema: *shareDownload
+      responses:
+        '200': { description: The file as an attachment }
+        '401': { description: share_password_required or invalid_password }
+        '404': { description: Unknown, revoked or disabled link }
+        '410': { description: share_expired, share_exhausted or file_missing }
   /drafts:
     get:
       tags: [Documents]

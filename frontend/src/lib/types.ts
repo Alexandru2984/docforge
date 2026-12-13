@@ -384,3 +384,26 @@ export interface DraftSummary {
   payload_bytes: number;
   payload?: { pages: Record<string, unknown[]> };
 }
+
+export interface ShareLink {
+  id: string;
+  document_id: string;
+  document_name: string;
+  password_protected: boolean;
+  max_downloads: number | null;
+  download_count: number;
+  expires_at: string;
+  created_at: string;
+  last_downloaded_at: string | null;
+  exhausted: boolean;
+}
+
+export interface PublicShare {
+  name: string;
+  mime: string;
+  size_bytes: number;
+  page_count: number;
+  expires_at: string;
+  password_protected: boolean;
+  downloads_remaining: number | null;
+}

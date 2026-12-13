@@ -13,6 +13,7 @@ import {
   Trash2,
   FolderInput,
   Info,
+  Link2,
   Loader2,
   PenLine,
   ScanText,
@@ -24,6 +25,7 @@ import { useToast } from '@/lib/toast';
 import { errorMessage } from '@/lib/i18n';
 import type { Doc, Folder } from '@/lib/types';
 import { cn, formatBytes, formatDate } from '@/lib/utils';
+import { ShareDialog } from '@/components/share-dialog';
 import {
   Badge,
   Button,
@@ -118,6 +120,7 @@ export function DocumentCard({
   const [moveOpen, setMoveOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [name, setName] = useState(doc.name);
   const [folder, setFolder] = useState(doc.folder_id ?? '');
   const [busy, setBusy] = useState(false);
@@ -279,6 +282,15 @@ export function DocumentCard({
                     {t('common.download')}
                   </MenuItem>
                   <MenuItem
+                    icon={<Link2 className="size-4" />}
+                    onClick={() => {
+                      close();
+                      setShareOpen(true);
+                    }}
+                  >
+                    {t('share.menu')}
+                  </MenuItem>
+                  <MenuItem
                     icon={<Copy className="size-4" />}
                     onClick={() => {
                       close();
@@ -410,6 +422,13 @@ export function DocumentCard({
       >
         <p className="text-sm text-muted">{doc.name}</p>
       </Dialog>
+
+      <ShareDialog
+        documentId={doc.id}
+        documentName={doc.name}
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+      />
 
       <Dialog
         open={detailsOpen}

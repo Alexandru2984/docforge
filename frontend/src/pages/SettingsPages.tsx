@@ -15,7 +15,7 @@ import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import { useTheme } from '@/lib/theme';
 import { useToast } from '@/lib/toast';
-import type { User } from '@/lib/types';
+import type { ShareLink, User } from '@/lib/types';
 import {
   Button,
   Card,
@@ -27,6 +27,7 @@ import {
 } from '@/components/ui';
 import { formatBytes, formatDateTime, copyText, describeUserAgent } from '@/lib/utils';
 import { TwoFactorCard } from '@/components/two-factor';
+import { ShareList } from '@/components/share-dialog';
 
 interface ApiToken {
   id: string;
@@ -466,6 +467,8 @@ export function SecurityPage() {
       <div className="grid gap-5 lg:grid-cols-2">
         <TwoFactorCard user={user} />
 
+        <SharedLinksCard />
+
         <Card className="p-4">
           <h2 className="font-serif text-lg font-semibold">{t('security.sessions')}</h2>
           <ul className="mt-3 divide-y divide-line">
@@ -535,5 +538,25 @@ export function SecurityPage() {
         )}
       </Card>
     </div>
+  );
+}
+
+function SharedLinksCard() {
+  const { t } = useI18n();
+  const [shares, setShares] = useState<ShareLink[] | null>(null);
+  const load = () => {
+    api<{ shares: ShareLink[] }>('/shares')
+      .then((result) => setShares(result.shares))
+      .catch(() => setShares([]));
+  };
+  useEffect(load, []);
+  return (
+    <Card className="p-4">
+      <h2 className="font-serif text-lg font-semibold">{t('share.manageTitle')}</h2>
+      <p className="mt-1 text-xs text-muted">{t('share.manageBody')}</p>
+      <div className="mt-3">
+        {shares === null ? null : <ShareList shares={shares} onRevoked={load} showDocument />}
+      </div>
+    </Card>
   );
 }

@@ -40,6 +40,7 @@ import {
   ViewerPage,
   WorkflowEditorPage,
   WorkflowsPage,
+  SharePage,
 } from '@/pages/lazy';
 
 class ErrorBoundary extends Component<
@@ -115,6 +116,7 @@ export function App() {
           <Route path="/ro/help" element={<HelpPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/ro/privacy" element={<PrivacyPage />} />
+          <Route path="/s" element={<SharePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 

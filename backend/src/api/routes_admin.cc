@@ -79,7 +79,7 @@ Json::Value validate_setting(const std::string &key, const Json::Value &value)
             return fail("features must be an object");
         static const std::set<std::string> allowed = {
             "ocr", "office_convert", "redaction", "encryption",
-            "editor", "comparison", "signatures"};
+            "editor", "comparison", "signatures", "sharing"};
         Json::Value out(Json::objectValue);
         for (const auto &name : value.getMemberNames())
         {
