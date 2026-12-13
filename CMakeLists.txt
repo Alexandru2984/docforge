@@ -40,6 +40,7 @@ add_library(docforge_core STATIC
   backend/src/core/storage.cc
   backend/src/core/settings.cc
   backend/src/core/auth.cc
+  backend/src/core/otp.cc
   backend/src/core/mailer.cc
   backend/src/core/jobs.cc
   backend/src/core/documents.cc

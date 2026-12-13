@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 
-#include "core/auth.h"
+#include "core/otp.h"
 #include "core/page_plan.h"
 #include "core/workflow_spec.h"
 #include "core/util.h"
@@ -326,4 +326,16 @@ TEST(Base32, RoundTripsEveryLength)
     }
     EXPECT_EQ(base32_decode("mzxw6ytb"), std::optional<std::string>("fooba"));
     EXPECT_FALSE(base32_decode("MZXW6YT1").has_value());
+}
+
+TEST(RecoveryCodes, NormalizesGroupedCodes)
+{
+    EXPECT_EQ(normalize_recovery_code("ABCDE-FGH27"), "abcdefgh27");
+    EXPECT_EQ(normalize_recovery_code(" abcde fgh27 "), "abcdefgh27");
+    EXPECT_EQ(normalize_recovery_code("abcdefgh27"), "abcdefgh27");
+    EXPECT_EQ(normalize_recovery_code("abcde-fgh2"), "");
+    EXPECT_EQ(normalize_recovery_code("abcde-fgh271"), "");
+    EXPECT_EQ(normalize_recovery_code("abcde-fgh18"), "");
+    EXPECT_EQ(normalize_recovery_code("123456"), "");
+    EXPECT_EQ(normalize_recovery_code(""), "");
 }

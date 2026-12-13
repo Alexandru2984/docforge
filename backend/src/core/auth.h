@@ -8,6 +8,7 @@
 
 #include "core/config.h"
 #include "core/db.h"
+#include "core/otp.h"
 #include "core/settings.h"
 
 namespace df {
@@ -108,6 +109,14 @@ class Auth
     bool consume_totp(const std::string &user_id, const std::string &secret,
                       const std::string &code) const;
 
+    // Replaces all recovery codes of a user and returns the new plaintext
+    // codes (shown once). Only keyed hashes are stored.
+    std::vector<std::string> issue_recovery_codes(pqxx::work &tx,
+                                                  const std::string &user_id) const;
+    bool consume_recovery_code(const std::string &user_id,
+                               const std::string &code) const;
+    long long recovery_codes_remaining(const std::string &user_id) const;
+
     void log_event(const std::string &user_id, const std::string &kind,
                    const std::string &ip, const std::string &user_agent,
                    const Json::Value &detail = Json::Value()) const;
@@ -121,11 +130,5 @@ class Auth
 };
 
 inline constexpr int kMfaPendingTtlSeconds = 600;
-
-std::string base32_encode(std::string_view data);
-std::optional<std::string> base32_decode(std::string_view value);
-// Returns the matching TOTP time step within the +/-1 step window.
-std::optional<long long> totp_match_step(std::string_view secret_base32,
-                                         std::string_view code, long long now);
 
 }  // namespace df

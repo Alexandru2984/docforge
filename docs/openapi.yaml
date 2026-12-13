@@ -268,7 +268,37 @@ paths:
       tags: [Authentication]
       summary: Enable TOTP with a valid code
       responses:
-        '200': { description: Enabled }
+        '200':
+          description: Enabled; ten single-use recovery codes are returned once
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  recovery_codes: { type: array, items: { type: string, example: abcde-fgh27 } }
+  /auth/totp/recovery-codes:
+    get:
+      tags: [Authentication]
+      summary: Number of unused recovery codes
+      responses:
+        '200': { description: "{ remaining: integer }" }
+        '409': { description: Two-factor authentication is not enabled }
+    post:
+      tags: [Authentication]
+      summary: Replace all recovery codes (password plus authenticator or recovery code)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password: { type: string, format: password }
+                code: { type: string }
+      responses:
+        '200': { description: "{ recovery_codes: string[] } shown once" }
+        '401': { description: Password or code is incorrect }
   /auth/totp/disable:
     post:
       tags: [Authentication]
@@ -282,7 +312,7 @@ paths:
               required: [password, code]
               properties:
                 password: { type: string, format: password }
-                code: { type: string, description: Current authenticator code }
+                code: { type: string, description: Current authenticator code or an unused recovery code }
       responses:
         '200': { description: Disabled }
         '401': { description: Password or code is incorrect }

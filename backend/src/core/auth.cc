@@ -1,4 +1,5 @@
 #include "core/auth.h"
+#include "core/otp.h"
 
 #include <algorithm>
 #include <array>
@@ -54,30 +55,6 @@ bool safe_method(const drogon::HttpRequestPtr &req)
            method == drogon::Options;
 }
 
-std::string hotp(std::string_view secret, uint64_t counter)
-{
-    std::string message(8, '\0');
-    for (int i = 7; i >= 0; --i)
-    {
-        message[static_cast<size_t>(i)] = static_cast<char>(counter & 0xFF);
-        counter >>= 8;
-    }
-    // TOTP (RFC 6238) is defined over HMAC-SHA1 for universal compatibility.
-    unsigned char sha1[20];
-    unsigned int len = 20;
-    HMAC(EVP_sha1(), secret.data(), static_cast<int>(secret.size()),
-         reinterpret_cast<const unsigned char *>(message.data()), message.size(),
-         sha1, &len);
-    int offset = sha1[19] & 0x0F;
-    uint32_t binary = ((sha1[offset] & 0x7F) << 24) |
-                      ((sha1[offset + 1] & 0xFF) << 16) |
-                      ((sha1[offset + 2] & 0xFF) << 8) |
-                      (sha1[offset + 3] & 0xFF);
-    uint32_t code = binary % 1000000;
-    char out[8];
-    std::snprintf(out, sizeof(out), "%06u", code);
-    return out;
-}
 
 // Last-seen is informational; throttle the write to once per five minutes.
 void touch_session(Db &db, const std::string &session_id)
@@ -571,28 +548,6 @@ std::string Auth::totp_uri(const std::string &email,
            "&issuer=DocForge&algorithm=SHA1&digits=6&period=30";
 }
 
-std::optional<long long> totp_match_step(std::string_view secret_base32,
-                                         std::string_view code, long long now)
-{
-    auto normalized = replace_all(trim(code), " ", "");
-    if (normalized.size() != 6 ||
-        !std::all_of(normalized.begin(), normalized.end(),
-                     [](unsigned char c) { return std::isdigit(c) != 0; }))
-        return std::nullopt;
-    auto raw = base32_decode(secret_base32);
-    if (!raw || raw->empty())
-        return std::nullopt;
-    long long counter = now / 30;
-    std::optional<long long> matched;
-    // Compare every candidate so timing does not reveal which step matched.
-    for (int offset = -1; offset <= 1; ++offset)
-    {
-        auto expected = hotp(*raw, static_cast<uint64_t>(counter + offset));
-        if (constant_time_equal(expected, normalized) && !matched)
-            matched = counter + offset;
-    }
-    return matched;
-}
 
 bool Auth::totp_verify(const std::string &secret, const std::string &code,
                        long long now) const
@@ -633,54 +588,65 @@ void Auth::log_event(const std::string &user_id, const std::string &kind,
     }
 }
 
-std::string base32_encode(std::string_view data)
+
+namespace {
+
+std::string recovery_code_hash(const Config &config, const std::string &user_id,
+                               const std::string &normalized)
 {
-    static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    // Keyed with the server secret: 50-bit codes must not be brute-forced
+    // offline from a database copy alone.
+    auto mac = hmac_sha256_raw(config.session_secret,
+                               "mfa-recovery:" + user_id + ":" + normalized);
+    static constexpr char hex[] = "0123456789abcdef";
     std::string out;
-    uint32_t buffer = 0;
-    int bits = 0;
-    for (unsigned char c : data)
+    for (unsigned char c : mac)
     {
-        buffer = ((buffer << 8) | c) & 0xFFFFu;
-        bits += 8;
-        while (bits >= 5)
-        {
-            out.push_back(alphabet[(buffer >> (bits - 5)) & 31]);
-            bits -= 5;
-        }
+        out.push_back(hex[c >> 4]);
+        out.push_back(hex[c & 15]);
     }
-    if (bits > 0)
-        out.push_back(alphabet[(buffer << (5 - bits)) & 31]);
     return out;
 }
 
-std::optional<std::string> base32_decode(std::string_view value)
+}  // namespace
+
+std::vector<std::string> Auth::issue_recovery_codes(pqxx::work &tx,
+                                                    const std::string &user_id) const
 {
-    uint32_t buffer = 0;
-    int bits = 0;
-    std::string out;
-    for (char c : value)
+    tx.exec("DELETE FROM mfa_recovery_codes WHERE user_id=$1", pqxx::params{user_id});
+    std::vector<std::string> codes;
+    while (codes.size() < 10)
     {
-        if (c == '=' || c == ' ' || c == '-')
+        auto raw = lower(base32_encode(random_bytes(7))).substr(0, 10);
+        if (std::find(codes.begin(), codes.end(), raw) != codes.end())
             continue;
-        int val = -1;
-        if (c >= 'A' && c <= 'Z')
-            val = c - 'A';
-        else if (c >= 'a' && c <= 'z')
-            val = c - 'a';
-        else if (c >= '2' && c <= '7')
-            val = c - '2' + 26;
-        else
-            return std::nullopt;
-        buffer = ((buffer << 5) | static_cast<uint32_t>(val)) & 0xFFFFu;
-        bits += 5;
-        if (bits >= 8)
-        {
-            out.push_back(static_cast<char>((buffer >> (bits - 8)) & 0xFF));
-            bits -= 8;
-        }
+        tx.exec("INSERT INTO mfa_recovery_codes(user_id, code_hash) VALUES ($1,$2)",
+                pqxx::params{user_id, recovery_code_hash(config_, user_id, raw)});
+        codes.push_back(raw.substr(0, 5) + "-" + raw.substr(5));
     }
-    return out;
+    return codes;
+}
+
+bool Auth::consume_recovery_code(const std::string &user_id,
+                                 const std::string &code) const
+{
+    auto normalized = normalize_recovery_code(code);
+    if (normalized.empty())
+        return false;
+    auto rows = db_.query(
+        "UPDATE mfa_recovery_codes SET used_at=now() WHERE user_id=$1 AND "
+        "code_hash=$2 AND used_at IS NULL RETURNING id",
+        pqxx::params{user_id, recovery_code_hash(config_, user_id, normalized)});
+    return !rows.empty();
+}
+
+long long Auth::recovery_codes_remaining(const std::string &user_id) const
+{
+    auto rows = db_.query(
+        "SELECT count(*)::text AS n FROM mfa_recovery_codes WHERE user_id=$1 "
+        "AND used_at IS NULL",
+        pqxx::params{user_id});
+    return rows.empty() ? 0 : rows[0].as_i64("n");
 }
 
 }  // namespace df

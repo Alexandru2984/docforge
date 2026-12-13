@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Check,
   Copy,
   KeyRound,
   Monitor,
   Moon,
   Plus,
-  Shield,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -19,7 +17,6 @@ import { useTheme } from '@/lib/theme';
 import { useToast } from '@/lib/toast';
 import type { User } from '@/lib/types';
 import {
-  Badge,
   Button,
   Card,
   Dialog,
@@ -29,6 +26,7 @@ import {
   Select,
 } from '@/components/ui';
 import { formatBytes, formatDateTime, copyText } from '@/lib/utils';
+import { TwoFactorCard } from '@/components/two-factor';
 
 interface ApiToken {
   id: string;
@@ -434,13 +432,8 @@ export function SecurityPage() {
   const { t, language } = useI18n();
   const { user } = useAuth();
   const toast = useToast();
-  const [secret, setSecret] = useState('');
-  const [uri, setUri] = useState('');
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
   const [sessions, setSessions] = useState<Session[]>([]);
   const [events, setEvents] = useState<Array<{ kind: string; ip: string; created_at: string }>>([]);
-  const [busy, setBusy] = useState(false);
   usePageMeta({ title: 'Security — DocForge', noindex: true });
 
   const load = () => {
@@ -468,137 +461,7 @@ export function SecurityPage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-2">
-        <Card className="p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-serif text-lg font-semibold">{t('security.totp')}</h2>
-              <p className="mt-1 text-xs text-muted">
-                {user.totp_enabled ? t('security.totpEnabled') : t('security.totpDisabled')}
-              </p>
-            </div>
-            <Badge tone={user.totp_enabled ? 'success' : 'neutral'}>
-              {user.totp_enabled ? t('common.enabled') : t('common.disabled')}
-            </Badge>
-          </div>
-
-          {!user.totp_enabled ? (
-            <div className="mt-4 space-y-3">
-              {!secret ? (
-                <form
-                  className="space-y-3"
-                  onSubmit={async (event) => {
-                    event.preventDefault();
-                    setBusy(true);
-                    try {
-                      const response = await api<{ secret: string; otpauth_uri: string }>(
-                        '/auth/totp/setup',
-                        { method: 'POST', json: { password } },
-                      );
-                      setPassword('');
-                      setSecret(response.secret);
-                      setUri(response.otpauth_uri);
-                    } catch (reason) {
-                      toast.error(t('common.error'), errorMessage(t, reason));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  <Field label={t('security.setupTotpPassword')}>
-                    <Input
-                      type="password"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      autoComplete="current-password"
-                    />
-                  </Field>
-                  <Button type="submit" variant="outline" disabled={!password} loading={busy}>
-                    <Shield className="size-4" /> {t('security.setupTotp')}
-                  </Button>
-                </form>
-              ) : (
-                <>
-                  <p className="text-xs text-muted">{t('security.totpHint')}</p>
-                  <div className="rounded-lg border border-line bg-surface-2 p-3">
-                    <p className="text-[10px] font-medium uppercase tracking-wide text-muted">
-                      {t('security.totpSecret')}
-                    </p>
-                    <code className="mt-1 block break-all font-mono text-xs">{secret}</code>
-                    <p className="mt-2 text-[10px] text-muted">{uri}</p>
-                  </div>
-                  <Field label={t('security.totpVerify')}>
-                    <Input
-                      value={code}
-                      onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                      inputMode="numeric"
-                      className="text-center font-mono tracking-[0.3em]"
-                    />
-                  </Field>
-                  <Button
-                    onClick={async () => {
-                      setBusy(true);
-                      try {
-                        await api('/auth/totp/enable', { method: 'POST', json: { code } });
-                        toast.success(t('security.totpEnabledToast'));
-                        window.location.reload();
-                      } catch (reason) {
-                        toast.error(t('common.error'), errorMessage(t, reason));
-                      } finally {
-                        setBusy(false);
-                      }
-                    }}
-                    loading={busy}
-                  >
-                    <Check className="size-4" /> {t('security.enableTotp')}
-                  </Button>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="mt-4 space-y-3">
-              <p className="text-xs text-muted">{t('security.disableTotpHint')}</p>
-              <Field label={t('settings.currentPassword')}>
-                <Input
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                />
-              </Field>
-              <Field label={t('security.disableTotpCode')}>
-                <Input
-                  value={code}
-                  onChange={(event) => setCode(event.target.value.replace(/\s/g, '').slice(0, 20))}
-                  autoComplete="one-time-code"
-                  inputMode="text"
-                  className="font-mono tracking-[0.2em]"
-                />
-              </Field>
-              <Button
-                variant="danger"
-                disabled={!password || code.length < 6}
-                onClick={async () => {
-                  setBusy(true);
-                  try {
-                    await api('/auth/totp/disable', {
-                      method: 'POST',
-                      json: { password, code },
-                    });
-                    toast.success(t('security.totpDisabledToast'));
-                    window.location.reload();
-                  } catch (reason) {
-                    toast.error(t('common.error'), errorMessage(t, reason));
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                loading={busy}
-              >
-                {t('security.disableTotp')}
-              </Button>
-            </div>
-          )}
-        </Card>
+        <TwoFactorCard user={user} />
 
         <Card className="p-4">
           <h2 className="font-serif text-lg font-semibold">{t('security.sessions')}</h2>

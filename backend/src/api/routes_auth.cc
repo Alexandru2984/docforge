@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cctype>
 
 #include <drogon/drogon.h>
 
@@ -73,14 +74,39 @@ void require_password(AppState &state, const AuthContext &ctx,
 
 // Second-factor attempts are limited per account in addition to per IP, so a
 // distributed attacker cannot keep guessing against one account.
+// Accepts a current authenticator code or an unused recovery code.
 bool verify_second_factor(AppState &state, const std::string &user_id,
-                          const std::string &code)
+                          const std::string &code, const HttpRequestPtr &req)
 {
-    if (trim(code).empty())
+    auto compact = replace_all(trim(code), " ", "");
+    if (compact.empty())
         return false;
     enforce_rate(state, "totp-user:" + user_id, 10, 900);
-    auto secret = totp_secret_for(state, user_id);
-    return state.auth.consume_totp(user_id, secret, code);
+    bool numeric = compact.size() == 6 &&
+                   std::all_of(compact.begin(), compact.end(), [](unsigned char c) {
+                       return std::isdigit(c) != 0;
+                   });
+    if (numeric)
+    {
+        auto secret = totp_secret_for(state, user_id);
+        return state.auth.consume_totp(user_id, secret, compact);
+    }
+    if (!state.auth.consume_recovery_code(user_id, compact))
+        return false;
+    Json::Value detail(Json::objectValue);
+    detail["remaining"] =
+        Json::Value::Int64(state.auth.recovery_codes_remaining(user_id));
+    state.auth.log_event(user_id, "recovery_code_used", client_ip(req),
+                         request_user_agent(req), detail);
+    return true;
+}
+
+Json::Value codes_json(const std::vector<std::string> &codes)
+{
+    Json::Value out(Json::arrayValue);
+    for (const auto &code : codes)
+        out.append(code);
+    return out;
 }
 
 }  // namespace
@@ -232,7 +258,7 @@ void register_auth_routes(AppState &state)
               }
               if (totp_enabled)
               {
-                  if (!verify_second_factor(state, row["id"], code))
+                  if (!verify_second_factor(state, row["id"], code, req))
                   {
                       state.auth.log_event(row["id"], "totp_failed", ip,
                                            request_user_agent(req));
@@ -267,7 +293,7 @@ void register_auth_routes(AppState &state)
                                  "This session is already verified");
               auto body = request_json(req);
               auto code = json_str(body, "code");
-              if (!verify_second_factor(state, ctx->user.id, code))
+              if (!verify_second_factor(state, ctx->user.id, code, req))
               {
                   state.auth.log_event(ctx->user.id, "totp_failed",
                                        client_ip(req), request_user_agent(req));
@@ -552,6 +578,7 @@ void register_auth_routes(AppState &state)
               auto body = request_json(req);
               auto code = json_str(body, "code");
               enforce_rate(state, "totp-user:" + ctx->user.id, 10, 900);
+              std::vector<std::string> recovery_codes;
               state.db.run([&](pqxx::work &tx) {
                   auto row = tx.exec(
                       "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users "
@@ -569,10 +596,13 @@ void register_auth_routes(AppState &state)
                   tx.exec("UPDATE users SET totp_enabled=true, totp_last_step=$2, "
                           "updated_at=now() WHERE id=$1",
                           pqxx::params{ctx->user.id, std::to_string(*step)});
+                  recovery_codes = state.auth.issue_recovery_codes(tx, ctx->user.id);
               });
               state.auth.log_event(ctx->user.id, "totp_enabled", client_ip(req),
                                    request_user_agent(req));
-              return json_response(Json::Value(Json::objectValue));
+              Json::Value out(Json::objectValue);
+              out["recovery_codes"] = codes_json(recovery_codes);
+              return json_response(out);
           });
 
     route(state, "/api/v1/auth/totp/disable", {drogon::Post},
@@ -590,20 +620,62 @@ void register_auth_routes(AppState &state)
                                  "Two-factor authentication is not enabled");
               require_password(state, *ctx, req, json_str(body, "password"));
               if (!verify_second_factor(state, ctx->user.id,
-                                        json_str(body, "code")))
+                                        json_str(body, "code"), req))
               {
                   state.auth.log_event(ctx->user.id, "totp_failed",
                                        client_ip(req), request_user_agent(req));
                   throw ApiError(401, "invalid_code",
                                  "The verification code is invalid");
               }
-              state.db.execute(
-                  "UPDATE users SET totp_enabled=false, totp_secret_enc=NULL, "
-                  "totp_last_step=NULL, updated_at=now() WHERE id=$1",
-                  pqxx::params{ctx->user.id});
+              state.db.run([&](pqxx::work &tx) {
+                  tx.exec("UPDATE users SET totp_enabled=false, totp_secret_enc=NULL, "
+                          "totp_last_step=NULL, updated_at=now() WHERE id=$1",
+                          pqxx::params{ctx->user.id});
+                  tx.exec("DELETE FROM mfa_recovery_codes WHERE user_id=$1",
+                          pqxx::params{ctx->user.id});
+              });
               state.auth.log_event(ctx->user.id, "totp_disabled", client_ip(req),
                                    request_user_agent(req));
               return json_response(Json::Value(Json::objectValue));
+          });
+
+    route(state, "/api/v1/auth/totp/recovery-codes", {drogon::Get, drogon::Post},
+          [&state](const HttpRequestPtr &req) {
+              HttpResponsePtr error;
+              auto ctx = require_auth(state, req, error);
+              if (!ctx)
+                  return error;
+              if (ctx->via_bearer)
+                  throw ApiError(403, "forbidden",
+                                 "Two-factor setup requires a browser session");
+              if (!ctx->user.totp_enabled)
+                  throw ApiError(409, "totp_not_enabled",
+                                 "Two-factor authentication is not enabled");
+              Json::Value out(Json::objectValue);
+              if (req->method() == drogon::Get)
+              {
+                  out["remaining"] = Json::Value::Int64(
+                      state.auth.recovery_codes_remaining(ctx->user.id));
+                  return json_response(out);
+              }
+              auto body = request_json(req);
+              require_password(state, *ctx, req, json_str(body, "password"));
+              if (!verify_second_factor(state, ctx->user.id,
+                                        json_str(body, "code"), req))
+              {
+                  state.auth.log_event(ctx->user.id, "totp_failed",
+                                       client_ip(req), request_user_agent(req));
+                  throw ApiError(401, "invalid_code",
+                                 "The verification code is invalid");
+              }
+              std::vector<std::string> codes;
+              state.db.run([&](pqxx::work &tx) {
+                  codes = state.auth.issue_recovery_codes(tx, ctx->user.id);
+              });
+              state.auth.log_event(ctx->user.id, "recovery_codes_regenerated",
+                                   client_ip(req), request_user_agent(req));
+              out["recovery_codes"] = codes_json(codes);
+              return json_response(out);
           });
 
     route(state, "/api/v1/auth/api-tokens", {drogon::Get, drogon::Post},

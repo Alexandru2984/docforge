@@ -136,6 +136,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [totpRequired, setTotpRequired] = useState(false);
   const [code, setCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   usePageMeta({ title: 'Sign in — DocForge', noindex: true });
@@ -188,18 +189,48 @@ export function LoginPage() {
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         {error && <Alert tone="danger">{error}</Alert>}
         {totpRequired ? (
-          <Field label={t('auth.totpCode')} required>
-            <Input
-              value={code}
-              onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoFocus
-              className="text-center font-mono text-xl tracking-[0.35em]"
-              placeholder="000000"
-              required
-            />
-          </Field>
+          <div className="space-y-2">
+            <Field label={useRecovery ? t('auth.recoveryCode') : t('auth.totpCode')} required>
+              {useRecovery ? (
+                <Input
+                  key="recovery"
+                  value={code}
+                  onChange={(event) =>
+                    setCode(event.target.value.replace(/[^0-9a-zA-Z-]/g, '').slice(0, 11))
+                  }
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  autoFocus
+                  className="text-center font-mono text-lg tracking-[0.2em]"
+                  placeholder="xxxxx-xxxxx"
+                  required
+                />
+              ) : (
+                <Input
+                  key="totp"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  className="text-center font-mono text-xl tracking-[0.35em]"
+                  placeholder="000000"
+                  required
+                />
+              )}
+            </Field>
+            <button
+              type="button"
+              className="text-xs font-medium text-accent hover:underline"
+              onClick={() => {
+                setUseRecovery((value) => !value);
+                setCode('');
+              }}
+            >
+              {useRecovery ? t('auth.useAuthenticator') : t('auth.useRecoveryCode')}
+            </button>
+          </div>
         ) : (
           <>
             <Field label={t('auth.email')} required>
