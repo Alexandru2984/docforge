@@ -79,6 +79,21 @@ std::string hotp(std::string_view secret, uint64_t counter)
     return out;
 }
 
+// Last-seen is informational; throttle the write to once per five minutes.
+void touch_session(Db &db, const std::string &session_id)
+{
+    try
+    {
+        db.execute("UPDATE sessions SET last_seen_at=now() WHERE id=$1 AND "
+                   "last_seen_at < now() - interval '5 minutes'",
+                   pqxx::params{session_id});
+    }
+    catch (const std::exception &e)
+    {
+        LOG_WARN << "session activity update failed: " << printable_error(e.what());
+    }
+}
+
 }  // namespace
 
 Auth::Auth(const Config &config, Db &db, Settings &settings)
@@ -158,7 +173,8 @@ NewSession Auth::create_session(const std::string &user_id,
         pqxx::params{session.id, user_id, sha256_hex(session.token),
                      sha256_hex(session.csrf), mfa_pending,
                      ip.empty() ? "127.0.0.1" : ip, user_agent,
-                     std::to_string(kSessionTtlSeconds)});
+                     std::to_string(mfa_pending ? kMfaPendingTtlSeconds
+                                                : kSessionTtlSeconds)});
     return session;
 }
 
@@ -169,14 +185,15 @@ std::string Auth::csrf_for_session(const std::string &session_id) const
 }
 
 void Auth::attach_session_cookie(drogon::HttpResponsePtr resp,
-                                 const std::string &token) const
+                                 const std::string &token,
+                                 int max_age_seconds) const
 {
     drogon::Cookie cookie(cookie_name(config_), token);
     cookie.setPath("/");
     cookie.setHttpOnly(true);
     cookie.setSecure(config_.secure_cookies);
     cookie.setSameSite(drogon::Cookie::SameSite::kLax);
-    cookie.setMaxAge(kSessionTtlSeconds);
+    cookie.setMaxAge(max_age_seconds > 0 ? max_age_seconds : kSessionTtlSeconds);
     resp->addCookie(cookie);
 }
 
@@ -237,6 +254,7 @@ std::optional<AuthContext> Auth::authenticate(const drogon::HttpRequestPtr &req,
         ctx.user.totp_enabled = row.as_bool("totp_enabled");
         ctx.user.storage_quota_bytes = row.as_i64("storage_quota_bytes");
         ctx.api_token_id = row["token_id"];
+        ctx.ip = client_ip(req);
         ctx.via_bearer = true;
         try
         {
@@ -319,7 +337,9 @@ std::optional<AuthContext> Auth::authenticate(const drogon::HttpRequestPtr &req,
     ctx.user.storage_quota_bytes = row.as_i64("storage_quota_bytes");
     ctx.session_id = row["session_id"];
     ctx.session_token = cookie;
+    ctx.ip = client_ip(req);
     ctx.mfa_pending = mfa_pending;
+    touch_session(db_, ctx.session_id);
     return ctx;
 }
 
@@ -359,6 +379,7 @@ std::optional<AuthContext> Auth::authenticate_session_only(
     ctx.user = load_user(rows[0]["id"]);
     ctx.session_id = rows[0]["session_id"];
     ctx.session_token = cookie;
+    ctx.ip = client_ip(req);
     ctx.mfa_pending = rows[0].as_bool("mfa_pending");
     return ctx;
 }
@@ -550,25 +571,47 @@ std::string Auth::totp_uri(const std::string &email,
            "&issuer=DocForge&algorithm=SHA1&digits=6&period=30";
 }
 
-bool Auth::totp_verify(const std::string &secret, const std::string &code,
-                       long long now) const
+std::optional<long long> totp_match_step(std::string_view secret_base32,
+                                         std::string_view code, long long now)
 {
     auto normalized = replace_all(trim(code), " ", "");
-    if (normalized.size() != 6)
-        return false;
-    auto raw = base32_decode(secret);
-    if (!raw)
-        return false;
-    if (now == 0)
-        now = epoch_now();
+    if (normalized.size() != 6 ||
+        !std::all_of(normalized.begin(), normalized.end(),
+                     [](unsigned char c) { return std::isdigit(c) != 0; }))
+        return std::nullopt;
+    auto raw = base32_decode(secret_base32);
+    if (!raw || raw->empty())
+        return std::nullopt;
     long long counter = now / 30;
+    std::optional<long long> matched;
+    // Compare every candidate so timing does not reveal which step matched.
     for (int offset = -1; offset <= 1; ++offset)
     {
         auto expected = hotp(*raw, static_cast<uint64_t>(counter + offset));
-        if (constant_time_equal(expected, normalized))
-            return true;
+        if (constant_time_equal(expected, normalized) && !matched)
+            matched = counter + offset;
     }
-    return false;
+    return matched;
+}
+
+bool Auth::totp_verify(const std::string &secret, const std::string &code,
+                       long long now) const
+{
+    return totp_match_step(secret, code, now == 0 ? epoch_now() : now)
+        .has_value();
+}
+
+bool Auth::consume_totp(const std::string &user_id, const std::string &secret,
+                        const std::string &code) const
+{
+    auto step = totp_match_step(secret, code, epoch_now());
+    if (!step)
+        return false;
+    auto rows = db_.query(
+        "UPDATE users SET totp_last_step=$2 WHERE id=$1 AND "
+        "(totp_last_step IS NULL OR totp_last_step < $2::bigint) RETURNING id",
+        pqxx::params{user_id, std::to_string(*step)});
+    return !rows.empty();
 }
 
 void Auth::log_event(const std::string &user_id, const std::string &kind,
@@ -594,10 +637,11 @@ std::string base32_encode(std::string_view data)
 {
     static constexpr char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
     std::string out;
-    int buffer = 0, bits = 0;
+    uint32_t buffer = 0;
+    int bits = 0;
     for (unsigned char c : data)
     {
-        buffer = (buffer << 8) | c;
+        buffer = ((buffer << 8) | c) & 0xFFFFu;
         bits += 8;
         while (bits >= 5)
         {
@@ -612,7 +656,8 @@ std::string base32_encode(std::string_view data)
 
 std::optional<std::string> base32_decode(std::string_view value)
 {
-    int buffer = 0, bits = 0;
+    uint32_t buffer = 0;
+    int bits = 0;
     std::string out;
     for (char c : value)
     {
@@ -627,7 +672,7 @@ std::optional<std::string> base32_decode(std::string_view value)
             val = c - '2' + 26;
         else
             return std::nullopt;
-        buffer = (buffer << 5) | val;
+        buffer = ((buffer << 5) | static_cast<uint32_t>(val)) & 0xFFFFu;
         bits += 5;
         if (bits >= 8)
         {

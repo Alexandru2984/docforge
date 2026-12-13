@@ -484,23 +484,38 @@ export function SecurityPage() {
           {!user.totp_enabled ? (
             <div className="mt-4 space-y-3">
               {!secret ? (
-                <Button
-                  variant="outline"
-                  onClick={async () => {
+                <form
+                  className="space-y-3"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setBusy(true);
                     try {
                       const response = await api<{ secret: string; otpauth_uri: string }>(
                         '/auth/totp/setup',
-                        { method: 'POST' },
+                        { method: 'POST', json: { password } },
                       );
+                      setPassword('');
                       setSecret(response.secret);
                       setUri(response.otpauth_uri);
                     } catch (reason) {
                       toast.error(t('common.error'), errorMessage(t, reason));
+                    } finally {
+                      setBusy(false);
                     }
                   }}
                 >
-                  <Shield className="size-4" /> {t('security.setupTotp')}
-                </Button>
+                  <Field label={t('security.setupTotpPassword')}>
+                    <Input
+                      type="password"
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      autoComplete="current-password"
+                    />
+                  </Field>
+                  <Button type="submit" variant="outline" disabled={!password} loading={busy}>
+                    <Shield className="size-4" /> {t('security.setupTotp')}
+                  </Button>
+                </form>
               ) : (
                 <>
                   <p className="text-xs text-muted">{t('security.totpHint')}</p>
@@ -541,7 +556,8 @@ export function SecurityPage() {
             </div>
           ) : (
             <div className="mt-4 space-y-3">
-              <Field label={t('security.disableTotpHint')}>
+              <p className="text-xs text-muted">{t('security.disableTotpHint')}</p>
+              <Field label={t('settings.currentPassword')}>
                 <Input
                   type="password"
                   value={password}
@@ -549,15 +565,24 @@ export function SecurityPage() {
                   autoComplete="current-password"
                 />
               </Field>
+              <Field label={t('security.disableTotpCode')}>
+                <Input
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.replace(/\s/g, '').slice(0, 20))}
+                  autoComplete="one-time-code"
+                  inputMode="text"
+                  className="font-mono tracking-[0.2em]"
+                />
+              </Field>
               <Button
                 variant="danger"
-                disabled={!password}
+                disabled={!password || code.length < 6}
                 onClick={async () => {
                   setBusy(true);
                   try {
                     await api('/auth/totp/disable', {
                       method: 'POST',
-                      json: { password },
+                      json: { password, code },
                     });
                     toast.success(t('security.totpDisabledToast'));
                     window.location.reload();

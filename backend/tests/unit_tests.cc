@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 
+#include "core/auth.h"
 #include "core/page_plan.h"
 #include "core/workflow_spec.h"
 #include "core/util.h"
@@ -278,4 +279,51 @@ TEST(PagePlan, SupportsMultipleSourcesCustomBlanksAndSideMargins)
     EXPECT_DOUBLE_EQ(plan[1].blank_width_mm, 100);
     EXPECT_EQ(plan[2].input, 1);
     EXPECT_THROW(parse_page_plan(pages, {2, 2}), ApiError);
+}
+
+TEST(Totp, MatchesRfc6238VectorsAndReportsStep)
+{
+    // RFC 6238 appendix B, SHA-1 seed "12345678901234567890", truncated to
+    // six digits.
+    const std::string secret = base32_encode("12345678901234567890");
+    EXPECT_EQ(secret, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ");
+    EXPECT_EQ(totp_match_step(secret, "287082", 59), std::optional<long long>(1));
+    EXPECT_EQ(totp_match_step(secret, "081804", 1111111109),
+              std::optional<long long>(1111111109 / 30));
+    EXPECT_EQ(totp_match_step(secret, "005924", 1234567890),
+              std::optional<long long>(1234567890 / 30));
+    // The previous and next steps are accepted and identified exactly.
+    EXPECT_EQ(totp_match_step(secret, "005924", 1234567890 + 30),
+              std::optional<long long>(1234567890 / 30));
+    EXPECT_EQ(totp_match_step(secret, "005924", 1234567890 - 30),
+              std::optional<long long>(1234567890 / 30));
+    EXPECT_FALSE(totp_match_step(secret, "005924", 1234567890 + 90));
+    EXPECT_EQ(totp_match_step(secret, " 005 924 ", 1234567890),
+              std::optional<long long>(1234567890 / 30));
+}
+
+TEST(Totp, RejectsMalformedCodesAndSecrets)
+{
+    const std::string secret = base32_encode("12345678901234567890");
+    EXPECT_FALSE(totp_match_step(secret, "", 59));
+    EXPECT_FALSE(totp_match_step(secret, "28708", 59));
+    EXPECT_FALSE(totp_match_step(secret, "2870821", 59));
+    EXPECT_FALSE(totp_match_step(secret, "28708a", 59));
+    EXPECT_FALSE(totp_match_step("not base32!", "287082", 59));
+    EXPECT_FALSE(totp_match_step("", "287082", 59));
+}
+
+TEST(Base32, RoundTripsEveryLength)
+{
+    std::string data;
+    for (int length = 0; length <= 40; ++length)
+    {
+        auto encoded = base32_encode(data);
+        auto decoded = base32_decode(encoded);
+        ASSERT_TRUE(decoded.has_value()) << length;
+        EXPECT_EQ(*decoded, data) << length;
+        data.push_back(static_cast<char>(0xFF - length * 7));
+    }
+    EXPECT_EQ(base32_decode("mzxw6ytb"), std::optional<std::string>("fooba"));
+    EXPECT_FALSE(base32_decode("MZXW6YT1").has_value());
 }

@@ -1016,7 +1016,7 @@ const en: Record<string, string> = {
   'security.totpVerify': 'Enter the 6-digit code',
   'security.enableTotp': 'Enable two-factor authentication',
   'security.disableTotp': 'Disable two-factor authentication',
-  'security.disableTotpHint': 'Confirm with your account password.',
+  'security.disableTotpHint': 'Confirm with your password and a current authenticator code.',
   'security.totpHint':
     'Add the secret to any TOTP authenticator (Aegis, 1Password, Bitwarden, Google Authenticator).',
   'security.events': 'Security events',
@@ -1253,6 +1253,11 @@ const en: Record<string, string> = {
   'app.office': 'Office',
   'app.text': 'Text',
   'app.noActivity': 'No activity in this period.',
+  'security.setupTotpPassword': 'Confirm your password to start setup',
+  'security.disableTotpCode': 'Authenticator code',
+  'error.invalidCode': 'The verification code is invalid or was already used.',
+  'error.mfaLocked': 'Too many invalid codes. Sign in again.',
+  'error.invalidLink': 'This link is invalid or has expired.',
 };
 
 const ro: Record<string, string> = {
@@ -2245,7 +2250,7 @@ const ro: Record<string, string> = {
   'security.totpVerify': 'Introdu codul de 6 cifre',
   'security.enableTotp': 'Activează autentificarea în doi pași',
   'security.disableTotp': 'Dezactivează autentificarea în doi pași',
-  'security.disableTotpHint': 'Confirmă cu parola contului.',
+  'security.disableTotpHint': 'Confirmă cu parola și un cod actual din aplicația de autentificare.',
   'security.totpHint':
     'Adaugă secretul în orice aplicație TOTP (Aegis, 1Password, Bitwarden, Google Authenticator).',
   'security.events': 'Evenimente de securitate',
@@ -2483,6 +2488,11 @@ const ro: Record<string, string> = {
   'app.office': 'Office',
   'app.text': 'Text',
   'app.noActivity': 'Nicio activitate în această perioadă.',
+  'security.setupTotpPassword': 'Confirmă parola pentru a începe configurarea',
+  'security.disableTotpCode': 'Cod din aplicația de autentificare',
+  'error.invalidCode': 'Codul de verificare este invalid sau a fost deja folosit.',
+  'error.mfaLocked': 'Prea multe coduri invalide. Autentifică-te din nou.',
+  'error.invalidLink': 'Linkul este invalid sau a expirat.',
 };
 
 const dictionaries: Record<Language, Record<string, string>> = { en, ro };
@@ -2574,7 +2584,9 @@ export function errorMessage(t: I18nValue['t'], error: unknown): string {
     too_many_jobs: 'error.tooManyJobs',
     rate_limited: 'error.rateLimited',
     not_encrypted: 'error.encrypted',
-    invalid_token: 'error.inviteRequired',
+    invalid_token: 'error.invalidLink',
+    invalid_code: 'error.invalidCode',
+    mfa_locked: 'error.mfaLocked',
     csrf_failed: 'error.sessionExpired',
     authentication_required: 'error.unauthorized',
     forbidden: 'error.forbidden',

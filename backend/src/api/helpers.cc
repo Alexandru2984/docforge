@@ -158,7 +158,7 @@ void audit(AppState &state, const AuthContext *ctx, const std::string &action,
                          target_id,
                          json_dump(detail.isNull() ? Json::Value(Json::objectValue)
                                                    : detail),
-                         "127.0.0.1"});
+                         ctx && !ctx->ip.empty() ? ctx->ip : "127.0.0.1"});
     }
     catch (const std::exception &e)
     {

@@ -52,6 +52,37 @@ std::string totp_secret_for(AppState &state, const std::string &user_id)
     return decrypt_totp_secret(state, user_id, row["secret"]);
 }
 
+// Password re-verification is rate limited per account so a stolen session
+// cannot be used as a password-guessing oracle (each guess also costs an
+// Argon2id evaluation).
+void require_password(AppState &state, const AuthContext &ctx,
+                      const HttpRequestPtr &req, const std::string &password,
+                      const char *message = "Password is incorrect")
+{
+    enforce_rate(state, "reauth:" + ctx.user.id, 10, 900);
+    auto rows = state.db.query("SELECT password_hash FROM users WHERE id=$1",
+                               pqxx::params{ctx.user.id});
+    if (rows.empty() || password.empty() ||
+        !state.auth.verify_password(password, rows[0]["password_hash"]))
+    {
+        state.auth.log_event(ctx.user.id, "reauth_failed", client_ip(req),
+                             request_user_agent(req));
+        throw ApiError(401, "invalid_password", message);
+    }
+}
+
+// Second-factor attempts are limited per account in addition to per IP, so a
+// distributed attacker cannot keep guessing against one account.
+bool verify_second_factor(AppState &state, const std::string &user_id,
+                          const std::string &code)
+{
+    if (trim(code).empty())
+        return false;
+    enforce_rate(state, "totp-user:" + user_id, 10, 900);
+    auto secret = totp_secret_for(state, user_id);
+    return state.auth.consume_totp(user_id, secret, code);
+}
+
 }  // namespace
 
 void register_auth_routes(AppState &state);
@@ -195,13 +226,13 @@ void register_auth_routes(AppState &state)
                   out["totp_required"] = true;
                   out["csrf_token"] = state.auth.csrf_for_session(session.id);
                   auto response = json_response(out);
-                  state.auth.attach_session_cookie(response, session.token);
+                  state.auth.attach_session_cookie(response, session.token,
+                                                   kMfaPendingTtlSeconds);
                   return response;
               }
               if (totp_enabled)
               {
-                  auto secret = totp_secret_for(state, row["id"]);
-                  if (!state.auth.totp_verify(secret, code))
+                  if (!verify_second_factor(state, row["id"], code))
                   {
                       state.auth.log_event(row["id"], "totp_failed", ip,
                                            request_user_agent(req));
@@ -231,24 +262,47 @@ void register_auth_routes(AppState &state)
               auto ctx = state.auth.authenticate_session_only(req, error, true);
               if (!ctx)
                   return error;
+              if (!ctx->mfa_pending)
+                  throw ApiError(409, "mfa_not_pending",
+                                 "This session is already verified");
               auto body = request_json(req);
               auto code = json_str(body, "code");
-              auto secret = totp_secret_for(state, ctx->user.id);
-              if (!state.auth.totp_verify(secret, code))
+              if (!verify_second_factor(state, ctx->user.id, code))
               {
                   state.auth.log_event(ctx->user.id, "totp_failed",
                                        client_ip(req), request_user_agent(req));
+                  auto failures = state.db.query(
+                      "UPDATE sessions SET mfa_failures=mfa_failures+1 WHERE id=$1 "
+                      "RETURNING mfa_failures",
+                      pqxx::params{ctx->session_id});
+                  if (!failures.empty() && failures[0].as_i64("mfa_failures") >= 5)
+                  {
+                      state.auth.revoke_session(ctx->session_id);
+                      auto response = api_error_response(ApiError(
+                          401, "mfa_locked",
+                          "Too many invalid codes. Sign in again."));
+                      state.auth.clear_session_cookie(response);
+                      return response;
+                  }
                   throw ApiError(401, "invalid_code",
                                  "The verification code is invalid");
               }
-              state.db.execute(
-                  "UPDATE sessions SET mfa_pending=false WHERE id=$1",
-                  pqxx::params{ctx->session_id});
+              // Rotate the session token when the second factor completes so
+              // a token observed before verification never gains full access.
+              state.auth.revoke_session(ctx->session_id);
+              auto session = state.auth.create_session(
+                  ctx->user.id, client_ip(req), request_user_agent(req), false);
+              ctx->session_id = session.id;
+              ctx->session_token = session.token;
               ctx->mfa_pending = false;
+              state.db.execute("UPDATE users SET last_login_at=now() WHERE id=$1",
+                               pqxx::params{ctx->user.id});
               state.auth.log_event(ctx->user.id, "login_success", client_ip(req),
                                    request_user_agent(req),
                                    Json::Value(Json::objectValue));
-              return json_response(session_json(state, *ctx));
+              auto response = json_response(session_json(state, *ctx));
+              state.auth.attach_session_cookie(response, session.token);
+              return response;
           });
 
     route(state, "/api/v1/auth/logout", {drogon::Post},
@@ -360,6 +414,9 @@ void register_auth_routes(AppState &state)
                           pqxx::params{user_id, password_hash});
                   tx.exec("UPDATE sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
                           pqxx::params{user_id});
+                  // Recovery must also cut off credentials an attacker created.
+                  tx.exec("UPDATE api_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL",
+                          pqxx::params{user_id});
                   tx.exec("UPDATE auth_tokens SET used_at=now() WHERE user_id=$1 "
                           "AND kind='reset_password' AND used_at IS NULL",
                           pqxx::params{user_id});
@@ -381,13 +438,8 @@ void register_auth_routes(AppState &state)
               auto body = request_json(req);
               auto current = json_str(body, "current_password");
               auto next = json_str(body, "new_password");
-              auto rows = state.db.query(
-                  "SELECT password_hash FROM users WHERE id=$1",
-                  pqxx::params{ctx->user.id});
-              if (rows.empty() ||
-                  !state.auth.verify_password(current, rows[0]["password_hash"]))
-                  throw ApiError(401, "invalid_password",
-                                 "Current password is incorrect");
+              require_password(state, *ctx, req, current,
+                               "Current password is incorrect");
               auto error_text =
                   Auth::password_error(next, ctx->user.email);
               if (!error_text.empty())
@@ -470,6 +522,8 @@ void register_auth_routes(AppState &state)
               if (ctx->via_bearer)
                   throw ApiError(403, "forbidden",
                                  "Two-factor setup requires a browser session");
+              auto setup_body = request_json(req);
+              require_password(state, *ctx, req, json_str(setup_body, "password"));
               auto secret = state.auth.totp_new_secret();
               auto encrypted = aes_gcm_encrypt(state.config.encryption_key, secret,
                                                 "totp:" + ctx->user.id);
@@ -497,17 +551,24 @@ void register_auth_routes(AppState &state)
                                  "Two-factor setup requires a browser session");
               auto body = request_json(req);
               auto code = json_str(body, "code");
+              enforce_rate(state, "totp-user:" + ctx->user.id, 10, 900);
               state.db.run([&](pqxx::work &tx) {
                   auto row = tx.exec(
-                      "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users WHERE id=$1 FOR UPDATE",
+                      "SELECT COALESCE(totp_secret_enc,'') AS secret FROM users "
+                      "WHERE id=$1 AND NOT totp_enabled FOR UPDATE",
                       pqxx::params{ctx->user.id});
-                  auto encrypted = row.empty() ? std::string{} : row[0]["secret"].as<std::string>();
+                  if (row.empty())
+                      throw ApiError(409, "totp_already_enabled",
+                                     "Two-factor authentication is already enabled");
+                  auto encrypted = row[0]["secret"].as<std::string>();
                   auto secret = decrypt_totp_secret(state, ctx->user.id, encrypted);
-                  if (!state.auth.totp_verify(secret, code))
+                  auto step = totp_match_step(secret, code, epoch_now());
+                  if (!step)
                       throw ApiError(400, "invalid_code",
                                      "The verification code is invalid");
-                  tx.exec("UPDATE users SET totp_enabled=true, updated_at=now() WHERE id=$1",
-                          pqxx::params{ctx->user.id});
+                  tx.exec("UPDATE users SET totp_enabled=true, totp_last_step=$2, "
+                          "updated_at=now() WHERE id=$1",
+                          pqxx::params{ctx->user.id, std::to_string(*step)});
               });
               state.auth.log_event(ctx->user.id, "totp_enabled", client_ip(req),
                                    request_user_agent(req));
@@ -524,17 +585,21 @@ void register_auth_routes(AppState &state)
                   throw ApiError(403, "forbidden",
                                  "Two-factor setup requires a browser session");
               auto body = request_json(req);
-              auto rows = state.db.query(
-                  "SELECT password_hash FROM users WHERE id=$1",
-                  pqxx::params{ctx->user.id});
-              if (rows.empty() || !state.auth.verify_password(
-                                      json_str(body, "password"),
-                                      rows[0]["password_hash"]))
-                  throw ApiError(401, "invalid_password",
-                                 "Password is incorrect");
+              if (!ctx->user.totp_enabled)
+                  throw ApiError(409, "totp_not_enabled",
+                                 "Two-factor authentication is not enabled");
+              require_password(state, *ctx, req, json_str(body, "password"));
+              if (!verify_second_factor(state, ctx->user.id,
+                                        json_str(body, "code")))
+              {
+                  state.auth.log_event(ctx->user.id, "totp_failed",
+                                       client_ip(req), request_user_agent(req));
+                  throw ApiError(401, "invalid_code",
+                                 "The verification code is invalid");
+              }
               state.db.execute(
                   "UPDATE users SET totp_enabled=false, totp_secret_enc=NULL, "
-                  "updated_at=now() WHERE id=$1",
+                  "totp_last_step=NULL, updated_at=now() WHERE id=$1",
                   pqxx::params{ctx->user.id});
               state.auth.log_event(ctx->user.id, "totp_disabled", client_ip(req),
                                    request_user_agent(req));
@@ -705,14 +770,7 @@ void register_auth_routes(AppState &state)
                   throw ApiError(403, "forbidden",
                                  "Account deletion requires a browser session");
               auto body = request_json(req);
-              auto rows = state.db.query(
-                  "SELECT password_hash FROM users WHERE id=$1",
-                  pqxx::params{ctx->user.id});
-              if (rows.empty() ||
-                  !state.auth.verify_password(json_str(body, "password"),
-                                              rows[0]["password_hash"]))
-                  throw ApiError(401, "invalid_password",
-                                 "Password is incorrect");
+              require_password(state, *ctx, req, json_str(body, "password"));
               state.documents.delete_account(ctx->user.id);
               state.auth.log_event({}, "account_deleted", client_ip(req),
                                    request_user_agent(req));

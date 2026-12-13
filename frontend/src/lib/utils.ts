@@ -134,3 +134,17 @@ export function useDebouncedValue<T>(value: T, delay = 300): T {
   }, [value, delay]);
   return debounced;
 }
+
+export function safeNext(value: string | null): string {
+  // Only same-origin application paths. Backslashes and control characters
+  // are rejected because URL parsers treat a backslash like "/".
+  if (!value || !value.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(value)) return '/app';
+  try {
+    const base = new URL('https://docforge.invalid');
+    const parsed = new URL(value, base);
+    if (parsed.origin !== base.origin) return '/app';
+    return parsed.pathname + parsed.search + parsed.hash;
+  } catch {
+    return '/app';
+  }
+}

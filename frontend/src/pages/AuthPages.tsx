@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useI18n, errorMessage } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
+import { safeNext } from '@/lib/utils';
 import type { Capabilities } from '@/lib/types';
 import { Alert, Button, Field, Input, Spinner } from '@/components/ui';
 import { Logo } from '@/components/layout';
@@ -125,10 +126,6 @@ function PasswordInput({
   );
 }
 
-function safeNext(value: string | null): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//')) return '/app';
-  return value;
-}
 
 export function LoginPage() {
   const { t } = useI18n();
@@ -160,6 +157,15 @@ export function LoginPage() {
         navigate(safeNext(params.get('next')), { replace: true });
       }
     } catch (reason) {
+      const code_ = reason && typeof reason === 'object' && 'code' in reason
+        ? String((reason as { code: unknown }).code)
+        : '';
+      // The pending session is gone; restart from the password step.
+      if (totpRequired && ['mfa_locked', 'session_expired', 'authentication_required'].includes(code_)) {
+        setTotpRequired(false);
+        setCode('');
+        setPassword('');
+      }
       setError(errorMessage(t, reason));
     } finally {
       setLoading(false);

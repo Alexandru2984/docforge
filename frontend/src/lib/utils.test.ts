@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, formatBytes, normalizePageSpec } from './utils';
+import { clamp, formatBytes, normalizePageSpec, safeNext } from './utils';
 
 describe('formatBytes', () => {
   it('formats common sizes', () => {
@@ -20,5 +20,27 @@ describe('clamp', () => {
 describe('normalizePageSpec', () => {
   it('keeps valid page selections', () => {
     expect(normalizePageSpec(' 1-3, 5 ,, 8-z ')).toBe('1-3,5,8-z');
+  });
+});
+
+describe('safeNext', () => {
+  it('keeps same-origin application paths', () => {
+    expect(safeNext('/app/library?folder=root#top')).toBe('/app/library?folder=root#top');
+    expect(safeNext('/app')).toBe('/app');
+  });
+  it('rejects external, protocol-relative and ambiguous targets', () => {
+    for (const value of [
+      null,
+      '',
+      'https://evil.example',
+      '//evil.example',
+      '/\\evil.example',
+      '/\\/evil.example',
+      'javascript:alert(1)',
+      '/app\u0000',
+      '/app\n//evil.example',
+    ]) {
+      expect(safeNext(value)).toBe('/app');
+    }
   });
 });

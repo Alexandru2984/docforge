@@ -154,6 +154,10 @@ paths:
     post:
       tags: [Authentication]
       summary: Complete a pending two-factor login
+      description: >-
+        Pending sessions expire after 10 minutes. Each code can be used once.
+        A successful verification replaces the pending session cookie with a
+        new session token; five invalid codes revoke the pending session.
       requestBody:
         required: true
         content:
@@ -163,7 +167,10 @@ paths:
               required: [code]
               properties: { code: { type: string } }
       responses:
-        '200': { description: Session activated }
+        '200': { description: Session activated with a rotated cookie }
+        '401': { description: "Invalid or reused code (invalid_code), or pending session locked (mfa_locked)" }
+        '409': { description: Session is not waiting for a second factor }
+        '429': { description: Too many attempts for this account or address }
   /auth/me:
     get:
       tags: [Authentication]
@@ -243,9 +250,19 @@ paths:
   /auth/totp/setup:
     post:
       tags: [Authentication]
-      summary: Start TOTP setup
+      summary: Start TOTP setup (requires the account password)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties: { password: { type: string, format: password } }
       responses:
         '200': { description: Secret and otpauth URI }
+        '401': { description: Password is incorrect }
+        '429': { description: Too many password confirmations }
   /auth/totp/enable:
     post:
       tags: [Authentication]
@@ -255,9 +272,20 @@ paths:
   /auth/totp/disable:
     post:
       tags: [Authentication]
-      summary: Disable TOTP after password confirmation
+      summary: Disable TOTP after password and second-factor confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password, code]
+              properties:
+                password: { type: string, format: password }
+                code: { type: string, description: Current authenticator code }
       responses:
         '200': { description: Disabled }
+        '401': { description: Password or code is incorrect }
   /auth/sessions:
     get:
       tags: [Authentication]

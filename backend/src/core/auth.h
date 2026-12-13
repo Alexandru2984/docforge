@@ -31,6 +31,7 @@ struct AuthContext
     std::string session_token;
     std::string api_token_id;
     std::vector<std::string> scopes;
+    std::string ip;
     bool via_bearer{false};
     bool mfa_pending{false};
 };
@@ -59,7 +60,8 @@ class Auth
                               const std::string &user_agent, bool mfa_pending);
     std::string csrf_for_session(const std::string &session_id) const;
     void attach_session_cookie(drogon::HttpResponsePtr resp,
-                               const std::string &token) const;
+                               const std::string &token,
+                               int max_age_seconds = 0) const;
     void clear_session_cookie(drogon::HttpResponsePtr resp) const;
 
     std::optional<AuthContext> authenticate(const drogon::HttpRequestPtr &req,
@@ -101,6 +103,10 @@ class Auth
                          const std::string &secret) const;
     bool totp_verify(const std::string &secret, const std::string &code,
                      long long now = 0) const;
+    // Verifies a code and atomically records its time step so the same code
+    // cannot be used twice (RFC 6238 section 5.2).
+    bool consume_totp(const std::string &user_id, const std::string &secret,
+                      const std::string &code) const;
 
     void log_event(const std::string &user_id, const std::string &kind,
                    const std::string &ip, const std::string &user_agent,
@@ -114,7 +120,12 @@ class Auth
     Settings &settings_;
 };
 
+inline constexpr int kMfaPendingTtlSeconds = 600;
+
 std::string base32_encode(std::string_view data);
 std::optional<std::string> base32_decode(std::string_view value);
+// Returns the matching TOTP time step within the +/-1 step window.
+std::optional<long long> totp_match_step(std::string_view secret_base32,
+                                         std::string_view code, long long now);
 
 }  // namespace df
