@@ -24,11 +24,12 @@ only for account messages, if configured.
 
 | Area | Implemented |
 | --- | --- |
-| Accounts | Registration (open/invite/closed modes), login, email verification, password reset, password change, sessions, account deletion, TOTP two-factor authentication |
+| Accounts | Registration (open/invite/closed modes), login, email verification, password reset, password change, sessions, account deletion, TOTP two-factor authentication with QR setup and single-use recovery codes, localized security event history, password-confirmed JSON export of all account data |
 | Drafts & trash | Server-side editable editor drafts with autosave, optimistic concurrency, recovery, rename/duplicate/delete; document trash with restore, permanent deletion and expiry |
 | Documents | Drag-and-drop upload, private library, previews, search, sorting, folders, favorites, tags, quotas, temporary processing, bulk move/tag/download, downloads |
 | Viewer | PDF.js rendering, lazy multi-page rendering, thumbnails, outline, text layer, selection, search with highlights, links, zoom, fit width/page, rotation, fullscreen, continuous/single page, password-protected PDFs |
 | Editor | Text, images, rectangles, ellipses, lines, highlights, ink, visual signatures, multi-selection, grouping, alignment/distribution, layer ordering, locking, visibility, rotation, aspect lock, text formatting, stamps, copy/paste, undo/redo, keyboard shortcuts, overlay PDF export and persistent drafts |
+| In-browser tools | Merge, extract, remove, rotate, reverse, reorder, odd/even split and images-to-PDF run entirely in the visitor's browser (pdf-lib, lazy loaded) on the public tool pages: no upload and no account required |
 | Page tools | Merge, split (each page/chunks/ranges), extract, remove, reorder, rotate, reverse, odd/even separation, insert blank pages, N-up imposition, saddle-stitch booklets, margin cropping, attachment extraction |
 | Workflows | Saved, validated multi-step workflows with templates, per-step modes, execution history, cancellation and owner-scoped definitions |
 | Batch | Independent processing of up to ten documents with partial success, per-document errors, folder output and ZIP download |
@@ -42,10 +43,11 @@ only for account messages, if configured.
 | OCR | OCRmyPDF/Tesseract, Romanian + English, searchable PDFs, deskew, auto-rotate, skip/redo/force modes |
 | Security tools | Metadata editing/removal, sanitization, AES-256 encryption/decryption, area redaction with verification, signature detection and modification warnings |
 | Forms & analysis | Hierarchical AcroForm inspection/filling with validation, embedded-font appearance generation, flattening, technical inspection/preflight, native annotation visual creation/inspection/deletion, embedded image/attachment extraction, blank-page removal, visual/text comparison with HTML/JSON reports, document duplication |
+| Sharing | Expiring, revocable share links per document with optional password, download limit, QR code and native share sheet; anonymous `/s#token` download page; brute-force limits and owner-side link management |
 | Jobs | PostgreSQL-backed durable queue, attempt-scoped worker leases, heartbeats, progress, cancellation, retries after worker loss, source-job output attribution, timeouts, quotas, output ZIP bundles |
 | Administration | Users, invitations, jobs, limits, feature flags, storage/queue/email statistics, audit log, security events |
-| Workspace | Ctrl/Cmd+K command palette over tools, sections and authorized documents; bulk move/tag/download; responsive EN/RO interface |
-| Platform | REST API with OpenAPI, scoped API tokens, EN/RO interface, light/dark/system theme, responsive layout, axe accessibility smoke tests, public bundle budgets and production-like NGINX CI |
+| Workspace | Ctrl/Cmd+K command palette over tools, sections and authorized documents; keyboard shortcuts (`?` lists them); getting-started checklist; job completion toasts, tab badge and optional system notifications; storage quota warning; bulk move/tag/download; mobile bottom navigation and responsive EN/RO interface |
+| Platform | REST API with OpenAPI, scoped API tokens, EN/RO interface, light/dark/system theme, installable web app manifest and icons, PNG social previews per language, responsive layout, axe accessibility smoke tests, public bundle budgets and production-like NGINX CI |
 
 ### Screenshots
 
@@ -187,8 +189,11 @@ cd frontend && npm test
 DOCFORGE_E2E_EMAIL=... DOCFORGE_E2E_PASSWORD=... npx playwright test
 ```
 
-The E2E suite covers public pages, mobile layout, login, upload, PDF viewing,
-compression, UI-driven redaction with verification, and editor overlay export.
+The E2E suite covers public pages, mobile layout, login, two-factor recovery,
+upload, PDF viewing, compression, UI-driven redaction with verification, editor
+overlay export, in-browser tools, share links and the production-like NGINX
+static serving. Social preview PNGs and app icons are rendered from their SVG
+sources with `npm run render:images` (uses Playwright's Chromium) and committed.
 See [docs/testing.md](docs/testing.md).
 
 ## Deployment
@@ -220,8 +225,13 @@ NGINX/Tunnel configuration, certificate handling, rollback and smoke tests.
   is never modified.
 - Redaction rasterizes affected pages and verifies optional terms are absent from
   the exported text layer.
-- CSP, HSTS, frame denial, referrer policy and no-store caching for private
-  responses.
+- CSP, HSTS, frame denial, referrer policy, cross-origin opener/resource
+  policies and no-store caching for private responses.
+- Second factor: TOTP codes cannot be replayed, failed attempts lock the
+  challenge, recovery codes are hashed and single-use, and sensitive changes
+  require recent re-authentication.
+- Share links store only a SHA-256 hash of a 256-bit token; the token travels
+  in the URL fragment, so it never reaches server logs or referrers.
 
 Known limitations and residual risks are documented in
 [docs/security.md](docs/security.md). Report vulnerabilities privately as
@@ -252,8 +262,10 @@ For current test evidence, open findings and release status, see the
 - Cryptographic signature *trust* and qualified/eIDAS status are not evaluated;
   DocForge reports cryptographic integrity and signer information, not legal
   qualification. Server-side PDF signing is not implemented.
-- PDF/A conversion, N-up/booklet imposition, PDF-to-office conversion and form
-  flattening are not implemented.
+- PDF/A output is only claimed as compliant when veraPDF validates it.
+  PDF-to-DOCX is text-first or best-effort layout, not a faithful round trip.
+- In-browser tools are limited to 100 MiB per file, 250 MiB in total and
+  20 files (50 images); larger work uses the server tools.
 - Size targets are best-effort; DocForge reports when a target was not reached.
 - Redacted pages become images; this is intentional and destroys their text
   layer, but pristine copies may exist in backups.

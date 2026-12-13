@@ -4,6 +4,37 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## 2.1.0 — Sharing, in-browser tools and account security
+
+Requires migrations 007–009 and the updated NGINX files from `deploy/`.
+
+- Reject replayed TOTP codes, cap second-factor attempts per pending session
+  and per account, expire pending sessions after ten minutes and issue a new
+  session once the second factor succeeds.
+- Require the password to start 2FA setup and the password plus a code to
+  disable it; rate limit password re-verification; revoke API tokens on
+  password reset; record client addresses in the audit log; track session
+  activity.
+- Add single-use 2FA recovery codes and a QR code during setup.
+- Cap ZIP bundles at 1 GB and 30 per hour per account, bound the rate limiter's
+  memory, treat `%`/`_` literally in library search and return 404/400/409
+  instead of 500 for malformed ids, rejected values and duplicate folders.
+- Keep users signed in when a confirmation password is wrong.
+- Add expiring, revocable share links with optional password, download limit,
+  QR code and an anonymous download page (`/s`), behind the `sharing` feature
+  flag.
+- Run merge, extract, remove, rotate, reverse, reorder, odd/even and
+  images-to-PDF in the visitor's browser on the public tool pages.
+- Add a getting-started checklist, job completion notifications, keyboard
+  shortcuts, a storage quota warning and a password-confirmed account data
+  export.
+- Rework the mobile layout: bottom navigation, no horizontal overflow, two
+  column cards, folder chips, localized security events.
+- Publish PNG social previews per language, a web app manifest and icons, and
+  send cross-origin opener/resource policies.
+- Complete the Romanian translations and test translation parity.
+- Upgrade Vitest to 5.1.
+
 ## 2.0.0 — Stable document workspace
 
 - Verify job publication when a database acknowledgment is lost and preserve

@@ -57,7 +57,18 @@ DocForge is a public-facing document processor. Assets:
 - Sessions expire after 14 days; all sessions are revoked on password reset,
   account disable or explicit revocation.
 - TOTP (RFC 6238, SHA-1/6 digits/30 s window ±1) available to every user. TOTP
-  secrets are encrypted at rest; disabling requires the account password.
+  secrets are encrypted at rest. A code is accepted at most once (the last used
+  time step is stored). Starting setup requires the account password; disabling
+  requires the password and a current code or a recovery code.
+- Second-factor attempts are limited per IP, per account (10 per 15 minutes)
+  and per pending session (5, then the session is revoked). Pending sessions
+  expire after ten minutes and are replaced by a new session on success.
+- Ten single-use recovery codes are issued on enrollment, stored as keyed
+  hashes and can be regenerated with a password and a code.
+- Password re-verification (password change, 2FA changes, account deletion,
+  data export) is limited to 10 attempts per 15 minutes per account. A wrong
+  confirmation password does not end the session.
+- A completed password reset also revokes all API tokens.
 - API tokens are bearer-only for document/job endpoints; profile, session,
   security, account and admin endpoints reject bearer credentials.
 - Folder changes require document write scope, workflow validation requires
@@ -89,7 +100,9 @@ DocForge is a public-facing document processor. Assets:
 - CSP: `default-src 'self'`, no inline scripts, `object-src 'none'`,
   `frame-ancestors 'none'`, worker limited to self/blob for PDF.js.
 - HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
-  restrictive `Permissions-Policy`.
+  restrictive `Permissions-Policy`, `Cross-Origin-Opener-Policy: same-origin`
+  and `Cross-Origin-Resource-Policy: same-origin` (`cross-origin` only for
+  social preview images and icons). HSTS preload is not submitted.
 - API and private content: `Cache-Control: no-store`, `X-Robots-Tag: noindex`.
 - NGINX origin guard rejects direct public origin access; upload body limits and
   separate auth/API rate limits.
@@ -241,6 +254,30 @@ with an active factor, use the password-protected removal flow.
 The worker checks the lease before registering outputs and honors accepted
 cancellation during finalization. See the [independent review](independent-review.md)
 for coverage and remaining output-publication risks.
+
+## Sharing, in-browser tools and data export
+
+- Share links carry a 256-bit random token in the URL fragment (`/s#token`), so
+  it is not sent in requests for the page, logged by NGINX or leaked through
+  `Referer`. The database stores only its SHA-256 hash. The token is sent to
+  the API in a POST body.
+- Links are owner-scoped, expire (1 hour to 30 days), can be revoked, can
+  require a password (Argon2id) and can cap downloads; the download counter is
+  incremented atomically with the limit check. Unknown, revoked, trashed and
+  disabled-account links all return the same `404 share_not_found`.
+- Public lookups and downloads are rate limited per IP; password attempts are
+  limited per link (20 per 15 minutes) and per IP (40 per 15 minutes). Each
+  account can hold at most 100 active links and create 30 per hour. The
+  `sharing` feature flag disables creation and public access at once.
+- The share page is `noindex` and is excluded in `robots.txt`.
+- In-browser tools process files with pdf-lib inside the page; nothing is
+  uploaded. Inputs are bounded (100 MiB per file, 250 MiB total, 20 files, 50
+  images, 40 megapixels per image). Page-removing operations copy kept pages
+  into a new document so removed content is not carried over. Encrypted PDFs
+  are rejected.
+- Account data export requires a browser session and the account password, is
+  limited to 5 per hour and contains metadata only: no file contents, password,
+  TOTP secret, token or storage key hashes.
 
 ## Backup confidentiality
 

@@ -115,7 +115,16 @@ public route, the service health and the application version before calling the
 deployment complete.
 
 The 2.0.0 activation retained the 1.7.1 directories for rollback. Both releases
-use schema 001–006. The
+use schema 001–006.
+
+The 2.1.0 release adds migrations 007 (two-factor replay protection and
+re-authentication), 008 (recovery codes) and 009 (share links). They only add
+tables and columns, so the 2.0.0 binaries keep working on the migrated schema
+and a binary rollback does not require a schema rollback. Apply them with
+`sudo scripts/migrate.sh` before activating the new API and worker. The release
+also changes all three NGINX files listed below (share page location, web app
+manifest MIME type, `noindex` for `/s`, cross-origin opener/resource policies);
+install them together and run `nginx -t` before the reload. The
 [release-readiness report](release-readiness.md#production-activation-and-rollback)
 records the deployed revision, browser checks and rollback command.
 
@@ -162,6 +171,10 @@ Project config:
 - security headers and private no-store/noindex headers
 - reuses the pre-existing Cloudflare real-IP and origin-guard includes
 - rejects non-Cloudflare direct origin requests (`$from_cloudflare_origin`)
+- serves `/s` (share download page) as a static page with `noindex`
+- sends `Cross-Origin-Opener-Policy: same-origin` everywhere and
+  `Cross-Origin-Resource-Policy: same-origin`, except `cross-origin` for social
+  preview images and icons so other sites can embed link previews
 
 Validate and reload only after a successful test:
 
