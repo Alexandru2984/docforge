@@ -79,13 +79,16 @@ flow drafts and existing-annotation editing are implemented.
 - Existing annotation editing covers Square/Text note/Highlight/Underline/Line;
   FreeText/Ink editing, appearance generation and signature editing are not
   implemented. Edited annotations lose stale appearance streams so readers
-  regenerate them.
+  regenerate them. Annotation edits are published as new PDFs and are not
+  embedded in editor drafts.
 - Overlay collision detection is advisory and heuristic; it does not understand
   complete semantic layout. Explicit Fit text and overflow warnings exist.
 - Flowing reconstruction remains approximate and loses original fonts, columns,
   images and exact layout; it is an explicit, warned operation.
 - Flowing editing is continuous with a paginated preview, not a fully WYSIWYG
-  page editor. Page numbers/headers are configurable and verified.
+  page editor. Page numbers/headers are configurable and verified. First-page
+  differences are limited to suppressing the header/footer, not distinct
+  first-page text.
 - Workspace panel visibility is saved through the window state; a layout reset
   action exists, but named workspaces do not.
 - Windows and macOS builds have not been executed.

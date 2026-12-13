@@ -235,9 +235,11 @@ minimal developer run may skip helper suites only without that variable.
 
 - Windows and macOS builds.
 - OCR, PDF/A, Office conversion.
-- Direct editing of existing annotations.
+- Direct existing-annotation edits are not stored in editor drafts; they publish
+  a new PDF through the job system.
 - Exact reconstruction of arbitrary PDF layouts (the available reconstruction is
-  explicitly approximate).
+  explicitly approximate). Existing image objects and editing guides are not
+  implemented.
 - Subjective visual design, platform-specific Windows/macOS behavior and
   third-party reader appearance remain manual.
 - Distribution/licensing.
