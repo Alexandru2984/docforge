@@ -13,8 +13,8 @@ DOCFORGE_REQUIRE_HELPERS=1 ctest --test-dir build/dev --output-on-failure
 ```
 
 20 CTest executables · **169 executed test cases** · **169 passed** · **0 failed**
-· **0 skipped** in the mandatory helper-enabled run. Final Desktop CI for 0.4
-is recorded in the implementation report after the milestone push.
+· **0 skipped** in the mandatory helper-enabled run. Desktop CI run
+49044086847 passed 20/20 suites on Qt 6.8.3 with no `SKIP!` lines.
 
 | Suite | Level | Covers |
 | --- | --- | --- |

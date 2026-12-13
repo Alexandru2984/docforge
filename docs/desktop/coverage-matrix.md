@@ -2,6 +2,7 @@
 
 Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
 20 CTest executables, 169 executed test cases, 169 passed, 0 failed, 0 skipped.
+Desktop CI run 49044086847 passed 20/20 suites with no skips.
 
 ## Manual checklist mapped to automated coverage
 

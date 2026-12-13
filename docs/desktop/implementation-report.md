@@ -174,9 +174,11 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   draft round-trip are automated.
 - Annotation manager editing/deletion and widget/AcroForm preservation are
   verified with qpdf.
-- Current mandatory helper-enabled run: **20 suites, 169 executed cases, 169
-  passed, 0 failed, 0 skipped** locally. Final CI result is recorded after the
-  milestone push.
+- Mandatory helper-enabled local run: **20 suites, 169 executed cases, 169
+  passed, 0 failed, 0 skipped**. Desktop CI for the 0.4 implementation (commit
+  `3943fdd`) is green at run `49044086847` on Qt 6.8.3 with the helper venv and
+  `DOCFORGE_REQUIRE_HELPERS=1`; 20/20 suites passed and the CI log contains no
+  `SKIP!` lines.
 
 ## Acceptance coverage expansion
 
