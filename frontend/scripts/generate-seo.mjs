@@ -48,6 +48,12 @@ const staticRoutes = Object.entries(publicSeo).flatMap(([route, data]) =>
   }),
 );
 
+// Social networks do not render SVG previews; the PNGs come from
+// scripts/render-images.mjs.
+function ogImage(lang) {
+  return `${origin}/${lang === 'ro' ? 'og-ro.png' : 'og.png'}`;
+}
+
 function webPageJsonLd(route, name) {
   return {
     '@context': 'https://schema.org',
@@ -96,11 +102,15 @@ function injectHead(html, data) {
     ['property', 'og:url'],
     ['property', 'og:type'],
     ['property', 'og:image'],
+    ['property', 'og:image:width'],
+    ['property', 'og:image:height'],
+    ['property', 'og:image:alt'],
     ['property', 'og:site_name'],
     ['name', 'robots'],
     ['name', 'twitter:card'],
     ['name', 'twitter:title'],
     ['name', 'twitter:description'],
+    ['name', 'twitter:image'],
   ]) {
     out = replaceTag(
       out,
@@ -118,12 +128,16 @@ function injectHead(html, data) {
     meta('property', 'og:description', data.description),
     meta('property', 'og:url', canonical),
     meta('property', 'og:type', 'website'),
-    meta('property', 'og:image', `${origin}/og.svg`),
+    meta('property', 'og:image', ogImage(data.lang)),
+    meta('property', 'og:image:width', '1200'),
+    meta('property', 'og:image:height', '630'),
+    meta('property', 'og:image:alt', data.lang === 'ro' ? 'DocForge — documente, fără compromisuri' : 'DocForge — documents, without compromise'),
     meta('property', 'og:site_name', siteName),
     meta('property', 'og:locale', data.lang === 'ro' ? 'ro_RO' : 'en_US'),
     meta('name', 'twitter:card', 'summary_large_image'),
     meta('name', 'twitter:title', data.title),
     meta('name', 'twitter:description', data.description),
+    meta('name', 'twitter:image', ogImage(data.lang)),
     meta('name', 'robots', data.noindex ? 'noindex, nofollow' : 'index, follow'),
     data.noindex ? '' : `<link rel="canonical" href="${escapeHtml(canonical)}">`,
   ];

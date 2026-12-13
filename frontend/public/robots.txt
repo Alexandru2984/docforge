@@ -12,5 +12,7 @@ Disallow: /api/
 Disallow: /register
 Disallow: /reset-password
 Disallow: /verify-email
+Disallow: /forgot-password
+Disallow: /s$
 
 Sitemap: https://docforge.micutu.com/sitemap.xml

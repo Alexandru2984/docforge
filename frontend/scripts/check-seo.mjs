@@ -111,6 +111,15 @@ for (const url of locs) {
       fail(`${url} has invalid JSON-LD`);
     }
   }
+  const ogImage = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/)?.[1];
+  const expectedImage = `${origin}/${romanian ? 'og-ro.png' : 'og.png'}`;
+  if (ogImage !== expectedImage) fail(`${url} og:image is ${ogImage ?? 'missing'}`);
+  if (!html.includes(`name="twitter:image" content="${expectedImage}"`)) {
+    fail(`${url} is missing twitter:image`);
+  }
+  if (!html.includes('rel="manifest"') || !html.includes('rel="apple-touch-icon"')) {
+    fail(`${url} is missing the manifest or touch icon link`);
+  }
   if (!/id="seo-fallback"/.test(html)) {
     fail(`${url} has no static fallback content`);
   }
@@ -146,6 +155,21 @@ for (const rule of ['Disallow: /app/', 'Disallow: /api/', 'Sitemap:']) {
   if (!robots.includes(rule)) fail(`robots.txt is missing ${rule}`);
 }
 if (!robots.includes('Allow: /tools')) fail('robots.txt does not allow /tools');
+
+// Installability and social preview assets referenced by every page.
+const manifest = JSON.parse(await read(path.join(dist, 'manifest.webmanifest')));
+for (const icon of manifest.icons ?? []) {
+  try {
+    await readFile(path.join(dist, icon.src));
+  } catch {
+    fail(`manifest icon ${icon.src} is missing`);
+  }
+}
+if (!manifest.icons?.some((icon) => icon.purpose === 'maskable')) fail('manifest has no maskable icon');
+for (const file of ['og.png', 'og-ro.png', 'apple-touch-icon.png']) {
+  const bytes = await readFile(path.join(dist, file)).catch(() => null);
+  if (!bytes || bytes.subarray(1, 4).toString() !== 'PNG') fail(`${file} is missing or not a PNG`);
+}
 
 const toolCount = Object.keys(tools).length;
 console.log(
