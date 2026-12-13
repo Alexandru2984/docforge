@@ -91,7 +91,7 @@ export function LandingPage() {
           <div className="relative mx-auto w-full max-w-md animate-rise lg:max-w-none">
             <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-accent/10 via-transparent to-warn/10 blur-2xl" />
             <div className="relative rotate-[-1.2deg] rounded-2xl border border-line bg-surface p-3 shadow-2xl">
-              <div className="flex items-center justify-between border-b border-line px-2 pb-3">
+              <div className="flex items-center gap-3 border-b border-line px-2 pb-3">
                 <div className="flex items-center gap-1.5">
                   <span className="size-2.5 rounded-full bg-danger/50" />
                   <span className="size-2.5 rounded-full bg-warn/50" />
@@ -121,10 +121,10 @@ export function LandingPage() {
                 </div>
                 <div className="rounded-lg border border-line bg-white p-4 shadow-inner dark:bg-[#211d1a]">
                   <p className="font-serif text-sm font-semibold text-stone-900 dark:text-stone-100">
-                    Contract de servicii
+                    {t('landing.mockDocument')}
                   </p>
                   <p className="mt-1 text-[10px] text-stone-500">
-                    4 pagini · 1.2 MB · semnătură detectată
+                    {t('landing.mockMeta')}
                   </p>
                   <div className="mt-3 space-y-1.5">
                     <div className="h-1.5 w-full rounded bg-stone-200 dark:bg-stone-700" />
@@ -135,7 +135,7 @@ export function LandingPage() {
                   </div>
                   <div className="mt-4 flex items-center gap-2 rounded-md border border-amber-300/60 bg-amber-50 px-2 py-1.5 text-[10px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                     <Fingerprint className="size-3" />
-                    Semnătură digitală validă
+                    {t('landing.mockSignature')}
                   </div>
                 </div>
               </div>
@@ -143,7 +143,7 @@ export function LandingPage() {
                 {[
                   { icon: ScanText, label: 'OCR ron+eng' },
                   { icon: Lock, label: 'AES-256' },
-                  { icon: FileSearch, label: 'Redactare' },
+                  { icon: FileSearch, label: t('landing.mockRedaction') },
                 ].map((item) => (
                   <div
                     key={item.label}
@@ -158,7 +158,7 @@ export function LandingPage() {
             <div className="absolute -right-3 -top-3 rotate-3 rounded-xl border border-line bg-surface px-3 py-2 text-[10px] font-medium shadow-lg sm:-right-6">
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="size-3.5 text-accent" />
-                Procesare privată
+                {t('landing.mockPrivate')}
               </span>
             </div>
           </div>

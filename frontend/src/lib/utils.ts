@@ -148,3 +148,27 @@ export function safeNext(value: string | null): string {
     return '/app';
   }
 }
+
+/** Short, human-readable device label from a User-Agent string. */
+export function describeUserAgent(userAgent: string): string {
+  const ua = userAgent || '';
+  if (!ua.trim()) return 'Unknown device';
+  const browser =
+    /Edg\//.test(ua) ? 'Edge'
+    : /OPR\/|Opera/.test(ua) ? 'Opera'
+    : /Firefox\//.test(ua) ? 'Firefox'
+    : /(Chrome|CriOS)\//.test(ua) ? 'Chrome'
+    : /Safari\//.test(ua) && /Version\//.test(ua) ? 'Safari'
+    : /curl\//i.test(ua) ? 'curl'
+    : /python/i.test(ua) ? 'Python client'
+    : 'Browser';
+  const os =
+    /Android/.test(ua) ? 'Android'
+    : /iPhone|iPad|iPod/.test(ua) ? 'iOS'
+    : /Windows/.test(ua) ? 'Windows'
+    : /Mac OS X|Macintosh/.test(ua) ? 'macOS'
+    : /CrOS/.test(ua) ? 'ChromeOS'
+    : /Linux/.test(ua) ? 'Linux'
+    : '';
+  return os ? `${browser} · ${os}` : browser;
+}

@@ -82,7 +82,7 @@ export function DashboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric
           icon={<FileText className="size-4" />}
           label={t('app.metricsDocuments')}
@@ -412,14 +412,14 @@ function Metric({
   progress?: number;
 }) {
   const content = (
-    <Card className="h-full p-4 transition-colors hover:border-accent/30">
+    <Card className="h-full p-3 transition-colors hover:border-accent/30 sm:p-4">
       <div className="flex items-center justify-between">
         <span className="flex size-8 items-center justify-center rounded-lg bg-accent/10 text-accent">
           {icon}
         </span>
       </div>
-      <p className="mt-3 text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 font-serif text-2xl font-semibold tracking-tight">{value}</p>
+      <p className="mt-2 truncate text-xs font-medium text-muted sm:mt-3">{label}</p>
+      <p className="mt-1 truncate font-serif text-xl font-semibold tracking-tight sm:text-2xl">{value}</p>
       <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-muted">{hint}</p>
       {progress !== undefined && (
         <Progress value={progress} className="mt-3 h-1.5" />

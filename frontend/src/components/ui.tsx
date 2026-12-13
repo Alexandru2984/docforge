@@ -224,7 +224,7 @@ export function Card({
     <Component
       id={id}
       className={cn(
-        'rounded-xl border border-line bg-surface shadow-[0_1px_0_rgba(28,25,23,0.02)]',
+        'min-w-0 rounded-xl border border-line bg-surface shadow-[0_1px_0_rgba(28,25,23,0.02)]',
         className,
       )}
     >

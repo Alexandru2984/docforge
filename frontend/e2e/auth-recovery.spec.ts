@@ -61,27 +61,49 @@ test('invitation, password recovery and active two-factor enrollment', async ({
     expect(signedIn.ok()).toBeTruthy();
     const auth = await signedIn.json();
     const memberHeaders = { Origin: baseURL!, 'X-CSRF-Token': auth.csrf_token };
-    const setup = await member.post('/api/v1/auth/totp/setup', { headers: memberHeaders });
+    expect((await member.post('/api/v1/auth/totp/setup', { headers: memberHeaders })).status()).toBe(401);
+    const setup = await member.post('/api/v1/auth/totp/setup', {
+      headers: memberHeaders, data: { password: newPassword },
+    });
     expect(setup.ok()).toBeTruthy();
     const { secret } = await setup.json();
-    expect((await member.post('/api/v1/auth/totp/enable', {
-      headers: memberHeaders, data: { code: currentTotp(secret) },
-    })).ok()).toBeTruthy();
-    expect((await member.post('/api/v1/auth/totp/setup', { headers: memberHeaders })).status()).toBe(409);
+    const enableCode = currentTotp(secret);
+    const enabled = await member.post('/api/v1/auth/totp/enable', {
+      headers: memberHeaders, data: { code: enableCode },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    const { recovery_codes: recoveryCodes } = await enabled.json();
+    expect(recoveryCodes).toHaveLength(10);
+    expect((await member.post('/api/v1/auth/totp/setup', {
+      headers: memberHeaders, data: { password: newPassword },
+    })).status()).toBe(409);
     expect((await member.post('/api/v1/auth/logout', { headers: memberHeaders })).status()).toBe(204);
     const pending = await (await signIn()).json();
     expect(pending.totp_required).toBe(true);
     expect((await member.get('/api/v1/documents')).status()).toBe(403);
+    const pendingHeaders = { Origin: baseURL!, 'X-CSRF-Token': pending.csrf_token };
+    // The code used to enable 2FA cannot be replayed.
+    const replay = await member.post('/api/v1/auth/totp/verify', {
+      headers: pendingHeaders, data: { code: enableCode },
+    });
+    expect(replay.status()).toBe(401);
     const verified = await member.post('/api/v1/auth/totp/verify', {
-      headers: { Origin: baseURL!, 'X-CSRF-Token': pending.csrf_token },
-      data: { code: currentTotp(secret) },
+      headers: pendingHeaders, data: { code: recoveryCodes[0] },
     });
     expect(verified.ok()).toBeTruthy();
     expect((await member.get('/api/v1/documents')).ok()).toBeTruthy();
     const verification = await verified.json();
     const verifiedHeaders = { Origin: baseURL!, 'X-CSRF-Token': verification.csrf_token };
+    const remaining = await (await member.get('/api/v1/auth/totp/recovery-codes')).json();
+    expect(remaining.remaining).toBe(9);
     expect((await member.post('/api/v1/auth/totp/disable', {
       headers: verifiedHeaders, data: { password: newPassword },
+    })).status()).toBe(401);
+    expect((await member.post('/api/v1/auth/totp/disable', {
+      headers: verifiedHeaders, data: { password: newPassword, code: recoveryCodes[0] },
+    })).status()).toBe(401);
+    expect((await member.post('/api/v1/auth/totp/disable', {
+      headers: verifiedHeaders, data: { password: newPassword, code: recoveryCodes[1] },
     })).ok()).toBeTruthy();
   } finally {
     await member.dispose();

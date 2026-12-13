@@ -254,7 +254,7 @@ export function AdminPage() {
 
       {tab === 'overview' && stats && (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <AdminStat label={t('admin.userCount')} value={String(stats.users.total)} hint={`${stats.users.active} ${t('common.active')}`} />
             <AdminStat label={t('admin.documentCount')} value={String(stats.documents.count)} hint={formatBytes(stats.documents.bytes, language)} />
             <AdminStat label={t('admin.jobsRunning')} value={String(stats.queue.running ?? 0)} hint={`${stats.queue.queued ?? 0} ${t('admin.jobsQueued')}`} />
@@ -765,10 +765,10 @@ export function AdminPage() {
 
 function AdminStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <Card className="p-4">
-      <p className="text-xs font-medium text-muted">{label}</p>
-      <p className="mt-1 font-serif text-2xl font-semibold tracking-tight">{value}</p>
-      {hint && <p className="mt-1 text-[11px] text-muted">{hint}</p>}
+    <Card className="p-3 sm:p-4">
+      <p className="truncate text-xs font-medium text-muted">{label}</p>
+      <p className="mt-1 break-words font-serif text-lg font-semibold leading-tight tracking-tight sm:text-2xl">{value}</p>
+      {hint && <p className="mt-1 line-clamp-2 text-[11px] text-muted">{hint}</p>}
     </Card>
   );
 }

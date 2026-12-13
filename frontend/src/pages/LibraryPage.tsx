@@ -69,13 +69,19 @@ export function LibraryPage() {
   const [bulkTag, setBulkTag] = useState('');
   usePageMeta({ title: 'Library — DocForge', noindex: true });
 
+  // React to "?upload=1" on every navigation, not only on mount, so the
+  // mobile upload shortcut also works while the library is already open.
+  const uploadRequested = params.get('upload') === '1';
   useEffect(() => {
-    if (params.get('upload') === '1') {
-      setUploadOpen(true);
-      const next = new URLSearchParams(params);
-      next.delete('upload');
-      setParams(next, { replace: true });
-    }
+    if (!uploadRequested) return;
+    setUploadOpen(true);
+    const next = new URLSearchParams(params);
+    next.delete('upload');
+    setParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uploadRequested]);
+
+  useEffect(() => {
     const presetFolder = params.get('folder');
     if (presetFolder) setFolder(presetFolder);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -254,8 +260,9 @@ export function LibraryPage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[220px_1fr]">
-        <aside className="space-y-3">
-          <div className="rounded-xl border border-line bg-surface p-2">
+        <aside className="min-w-0 space-y-3">
+          {/* Folders render as a horizontally scrolling chip row on small screens. */}
+          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:-mx-6 sm:px-6 lg:mx-0 lg:block lg:rounded-xl lg:border lg:border-line lg:bg-surface lg:p-2">
             <button
               type="button"
               onClick={() => {
@@ -263,8 +270,8 @@ export function LibraryPage() {
                 setFavorite(false);
               }}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
-                folder === 'all' && !favorite ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+                'flex shrink-0 items-center justify-between gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm lg:w-full lg:rounded-lg lg:border-0 lg:bg-transparent lg:py-2',
+                folder === 'all' && !favorite ? 'border-accent/40 bg-surface-2 font-medium lg:bg-surface-2' : 'text-muted hover:bg-surface-2',
               )}
             >
               <span className="inline-flex items-center gap-2">
@@ -280,8 +287,8 @@ export function LibraryPage() {
                 setFolder('all');
               }}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
-                favorite ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+                'flex shrink-0 items-center justify-between gap-2 rounded-full border border-line bg-surface px-3 py-1.5 text-sm lg:w-full lg:rounded-lg lg:border-0 lg:bg-transparent lg:py-2',
+                favorite ? 'border-accent/40 bg-surface-2 font-medium lg:bg-surface-2' : 'text-muted hover:bg-surface-2',
               )}
             >
               <span className="inline-flex items-center gap-2">
@@ -289,16 +296,16 @@ export function LibraryPage() {
                 {t('library.favorites')}
               </span>
             </button>
-            <div className="my-2 border-t border-line" />
-            <p className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <div className="my-2 hidden border-t border-line lg:block" />
+            <p className="hidden px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted lg:block">
               {t('library.folders')}
             </p>
             {folderList.slice(1).map((item) => (
               <div
                 key={item.id}
                 className={cn(
-                  'group flex items-center gap-1 rounded-lg px-1 text-sm',
-                  folder === item.id ? 'bg-surface-2 font-medium' : 'text-muted hover:bg-surface-2',
+                  'group flex max-w-56 shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-1 text-sm lg:max-w-none lg:rounded-lg lg:border-0 lg:bg-transparent',
+                  folder === item.id ? 'border-accent/40 bg-surface-2 font-medium lg:bg-surface-2' : 'text-muted hover:bg-surface-2',
                 )}
               >
                 <button
@@ -307,12 +314,12 @@ export function LibraryPage() {
                     setFolder(item.id);
                     setFavorite(false);
                   }}
-                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-2 text-left"
+                  className="flex min-w-0 flex-1 items-center justify-between gap-2 px-2 py-1.5 text-left lg:py-2"
                 >
                   <span className="min-w-0 truncate">{item.name}</span>
                   <span className="shrink-0 text-xs">{item.count}</span>
                 </button>
-                <div className="hidden shrink-0 items-center group-hover:flex focus-within:flex">
+                <div className="hidden shrink-0 items-center group-hover:flex focus-within:flex pointer-coarse:flex">
                   <button
                     type="button"
                     className="rounded p-1 hover:bg-surface hover:text-ink"
@@ -340,11 +347,11 @@ export function LibraryPage() {
               </div>
             ))}
             {folderList.length === 1 && (
-              <p className="px-3 py-2 text-xs text-muted">{t('library.noFolder')}</p>
+              <p className="hidden px-3 py-2 text-xs text-muted lg:block">{t('library.noFolder')}</p>
             )}
           </div>
           {capabilities && (
-            <div className="rounded-xl border border-line bg-surface p-3 text-xs text-muted">
+            <div className="hidden rounded-xl border border-line bg-surface p-3 text-xs text-muted lg:block">
               <p className="font-medium text-ink">{t('library.storage')}</p>
               <p className="mt-1">{formatBytes(capabilities.user_quota_bytes, language)}</p>
               <p className="mt-2 leading-relaxed">{t('landing.privacyPoint1')}</p>
@@ -511,7 +518,7 @@ export function LibraryPage() {
                 }
               />
             ) : view === 'grid' ? (
-              <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
                 {documents.map((doc) => (
                   <DocumentCard
                     key={doc.id}

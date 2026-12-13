@@ -25,7 +25,7 @@ import {
   Progress,
   Select,
 } from '@/components/ui';
-import { formatBytes, formatDateTime, copyText } from '@/lib/utils';
+import { formatBytes, formatDateTime, copyText, describeUserAgent } from '@/lib/utils';
 import { TwoFactorCard } from '@/components/two-factor';
 
 interface ApiToken {
@@ -285,7 +285,9 @@ export function SettingsPage() {
                   <p className="truncate text-sm">
                     {session.current ? t('settings.currentSession') : session.ip || t('common.unknown')}
                   </p>
-                  <p className="truncate text-[10px] text-muted">{session.user_agent}</p>
+                  <p className="truncate text-[10px] text-muted" title={session.user_agent}>
+                    {describeUserAgent(session.user_agent)}
+                  </p>
                   <p className="text-[10px] text-muted">{formatDateTime(session.last_seen_at, language)}</p>
                 </div>
                 {!session.current && (
@@ -434,6 +436,7 @@ export function SecurityPage() {
   const toast = useToast();
   const [sessions, setSessions] = useState<Session[]>([]);
   const [events, setEvents] = useState<Array<{ kind: string; ip: string; created_at: string }>>([]);
+  const [showAllEvents, setShowAllEvents] = useState(false);
   usePageMeta({ title: 'Security — DocForge', noindex: true });
 
   const load = () => {
@@ -472,7 +475,9 @@ export function SecurityPage() {
                   <p className="truncate text-sm">
                     {session.current ? t('settings.currentSession') : session.ip}
                   </p>
-                  <p className="truncate text-[10px] text-muted">{session.user_agent}</p>
+                  <p className="truncate text-[10px] text-muted" title={session.user_agent}>
+                    {describeUserAgent(session.user_agent)}
+                  </p>
                   <p className="text-[10px] text-muted">{formatDateTime(session.last_seen_at, language)}</p>
                 </div>
                 {!session.current && (
@@ -500,16 +505,33 @@ export function SecurityPage() {
         {events.length === 0 ? (
           <p className="mt-2 text-sm text-muted">{t('security.noEvents')}</p>
         ) : (
-          <ul className="mt-3 divide-y divide-line text-sm">
-            {events.map((event, index) => (
-              <li key={`${event.created_at}-${index}`} className="flex items-center justify-between gap-2 py-2">
-                <span>{event.kind.replaceAll('_', ' ')}</span>
-                <span className="text-xs text-muted">
-                  {event.ip} · {formatDateTime(event.created_at, language)}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="mt-3 divide-y divide-line text-sm">
+              {events.slice(0, showAllEvents ? events.length : 10).map((event, index) => {
+                const key = `event.${event.kind}`;
+                const label = t(key);
+                const failed = /failed|locked/.test(event.kind);
+                return (
+                  <li
+                    key={`${event.created_at}-${index}`}
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 py-2"
+                  >
+                    <span className={failed ? 'text-danger' : undefined}>
+                      {label === key ? event.kind.replaceAll('_', ' ') : label}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {event.ip} · {formatDateTime(event.created_at, language)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            {events.length > 10 && (
+              <Button variant="ghost" size="sm" className="mt-2" onClick={() => setShowAllEvents((value) => !value)}>
+                {showAllEvents ? t('common.showLess') : t('common.showMore')}
+              </Button>
+            )}
+          </>
         )}
       </Card>
     </div>

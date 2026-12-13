@@ -327,6 +327,50 @@ const navItems = [
   { to: '/app/security', key: 'nav.security', icon: Shield },
 ] as const;
 
+// Full-screen document views keep their own toolbars at the bottom.
+function hidesBottomNav(pathname: string): boolean {
+  return /^\/app\/(documents\/[^/]+|organize\/|compare\/)/.test(pathname);
+}
+
+function MobileNav() {
+  const { t } = useI18n();
+  const item = (to: string, label: string, Icon: typeof LayoutGrid, end = false) => (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cn(
+          'flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium',
+          isActive ? 'text-accent' : 'text-muted',
+        )
+      }
+    >
+      <Icon className="size-5" />
+      <span className="max-w-full truncate">{label}</span>
+    </NavLink>
+  );
+  return (
+    <nav
+      aria-label={t('nav.mobile')}
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 backdrop-blur lg:hidden"
+    >
+      <div className="mx-auto flex max-w-md items-end gap-1">
+        {item('/app', t('nav.dashboard'), LayoutGrid, true)}
+        {item('/app/library', t('nav.library'), FolderOpen)}
+        <Link
+          to="/app/library?upload=1"
+          aria-label={t('library.upload')}
+          className="-mt-5 flex size-12 shrink-0 items-center justify-center rounded-2xl bg-accent text-accent-contrast shadow-lg shadow-accent/30 transition-transform active:scale-95"
+        >
+          <Upload className="size-5" />
+        </Link>
+        {item('/app/tools', t('nav.tools'), Briefcase)}
+        {item('/app/jobs', t('nav.jobs'), Gauge)}
+      </div>
+    </nav>
+  );
+}
+
 export function AppShell() {
   const { t } = useI18n();
   const { user, logout, storageUsed } = useAuth();
@@ -492,13 +536,15 @@ export function AppShell() {
             <Button
               variant="ghost"
               size="sm"
-              className="hidden gap-2 text-muted sm:flex"
+              className="gap-2 text-muted"
               onClick={() => setCommandOpen(true)}
               aria-label={t('palette.open')}
             >
               <Search className="size-4" />
               <span className="hidden text-xs md:inline">{t('palette.title')}</span>
-              <span className="rounded border border-line px-1 py-0.5 text-[9px]">Ctrl K</span>
+              <kbd className="hidden rounded border border-line px-1 py-0.5 font-sans text-[9px] pointer-fine:md:inline">
+                Ctrl K
+              </kbd>
             </Button>
             <LanguageToggle />
             <ThemeMenu />
@@ -535,10 +581,17 @@ export function AppShell() {
             </PopMenu>
           </div>
         </header>
-        <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
+        <main
+          id="main"
+          className={cn(
+            'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8',
+            !hidesBottomNav(location.pathname) && 'pb-28 lg:pb-8',
+          )}
+        >
           <Outlet />
         </main>
       </div>
+      {!hidesBottomNav(location.pathname) && <MobileNav />}
     </div>
   );
 }
