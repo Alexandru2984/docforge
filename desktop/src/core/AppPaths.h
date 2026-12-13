@@ -16,6 +16,7 @@ public:
     static QString logsDir();
     static QString libraryDir();
     static QString draftsDir();
+    static QString versionsDir();
 
     static bool ensureDirs(QString *error = nullptr);
 };

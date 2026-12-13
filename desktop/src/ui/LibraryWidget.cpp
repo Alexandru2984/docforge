@@ -699,6 +699,23 @@ void LibraryWidget::showContextMenu(const QPoint &position)
     menu.addAction(tr("Toggle favorite"), this, &LibraryWidget::toggleFavorite);
     menu.addAction(tr("Edit tags…"), this, &LibraryWidget::editTags);
     menu.addAction(tr("Set collection…"), this, &LibraryWidget::setCollection);
+    const qint64 id = selectedId();
+    LibraryItem selectedItem;
+    if (m_database) {
+        for (const LibraryItem &item : m_database->libraryItems()) {
+            if (item.id == id) {
+                selectedItem = item;
+                break;
+            }
+        }
+    }
+    if (!selectedItem.managedPath.isEmpty()) {
+        menu.addSeparator();
+        menu.addAction(tr("Version history…"), this,
+                       [this, id] { emit versionHistoryRequested(id); });
+        menu.addAction(tr("Move to trash"), this,
+                       [this, id] { emit trashRequested(id); });
+    }
     menu.addSeparator();
     menu.addAction(tr("Remove from library"), this, &LibraryWidget::removeSelected);
     menu.exec(m_table->viewport()->mapToGlobal(position));

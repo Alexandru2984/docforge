@@ -736,6 +736,14 @@ private:
                                    : fallback)));
         }
 
+        for (const QString &key :
+             {QStringLiteral("validation"), QStringLiteral("validator"),
+              QStringLiteral("profile"), QStringLiteral("conversion"),
+              QStringLiteral("removed_pages"), QStringLiteral("decorated_pages"),
+              QStringLiteral("fields_filled"), QStringLiteral("fields_flattened")}) {
+            if (payload.contains(key))
+                m_resultDetails.insert(key, payload.value(key).toVariant());
+        }
         QStringList outputPaths;
         for (const QJsonValue &value :
              payload.value(QStringLiteral("files")).toArray()) {

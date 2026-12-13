@@ -20,8 +20,9 @@ web backend, PostgreSQL and Drogon are not part of the desktop product.
 | Application | `src/app` | Theme tokens and stylesheet, SVG icon rendering, language and lifecycle |
 | PDF | `src/pdf` | Viewer widget, page layout math, tab document model, thumbnails |
 | Editor | `src/editor` | Overlay object model, undo, text layout, scene overlay, inspector, layers, native text detection, export plan |
-| Processing | `src/processing` | Tool discovery, helper runtime, bounded `QProcess` runner, typed operations, staging/validation/publication, jobs |
-| UI | `src/ui` | Main window, home, library, page organizer, drafts, annotation dialog, flowing-document editor, document tools, forms and technical inspector |
+| Processing | `src/processing` | Tool discovery, helper runtime, bounded `QProcess` runner, typed operations, staging/validation/publication, jobs, printing, reconstruction and image inspection |
+| Workflow | `src/workflow` | Workflow definitions/validation/templates, sequential executor and batch executor |
+| UI | `src/ui` | Main window, home, library, page organizer, drafts, annotations, flow editor, document tools, forms, workflow studio, batch processing, versions, trash, backup, print, image editing, technical inspector and command palette |
 
 ## Visual system
 
@@ -106,6 +107,22 @@ conversion and validation are reported separately; veraPDF is optional and
 currently unavailable. `InspectionService` runs read-only PDF inspection in a
 worker future; `FormDialog` and `TechnicalInspectorDialog` update when it
 finishes, keeping inspection off the GUI thread.
+
+## Workflows and lifecycle
+
+`Workflow` owns ordered validated steps and type propagation; `WorkflowExecutor`
+runs each step through the same `Processor` staging/publication path using a
+task-owned intermediate directory. `JobManager` owns workflow and batch tasks,
+history details, cancellation and partial-success mapping. `BatchExecutor`
+independently processes bounded inputs and preserves successful outputs when an
+item fails.
+
+`Database` schema v3 stores workflows, job details, version metadata and trash
+state. `DocumentLifecycle` performs explicit managed-document version, restore,
+trash and permanent-deletion operations; external references are excluded.
+`BackupService` and the backup helper produce a consistent SQLite snapshot,
+manifest and verified file hashes, and restore only into a new isolated folder.
+`CommandPaletteDialog` searches existing actions and local catalog entries.
 
 ## Flowing documents
 

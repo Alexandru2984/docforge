@@ -20,7 +20,8 @@ bundled in the repository.
 | LibreOffice | MPL-2.0 | Optional, separate process; isolated profile |
 | Tesseract | Apache-2.0 | Optional, separate process; OCR language data |
 | OCRmyPDF | MPL-2.0 | Project helper runtime; orchestrated by the OCR helper |
-| Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; not installed |
+| veraPDF | GPL-3.0 | Official installer downloaded into the git-ignored `desktop/.verapdf/1.30.4`; SHA-256 and GPG signature verified; not committed |
+| Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; project-scoped veraPDF 1.30.4 distribution; GPL redistribution review required |
 
 ## Project-scoped Python runtime
 
@@ -33,7 +34,10 @@ bundled in the repository.
 
 The helper scripts in `desktop/resources/helpers` are project code adapted from
 the verified DocForge Web tool implementations and use these libraries. They
-are executed locally; no helper code is loaded from a network service.
+are executed locally; no helper code is loaded from a network service. The
+project-scoped veraPDF binary is installed by `desktop/scripts/install-verapdf.sh`
+from the official `software.verapdf.org` distribution; its signing key is
+committed only as a public verification key.
 
 ## Assets
 

@@ -127,10 +127,66 @@ void Settings::setProcessingConcurrency(int value)
     settings.setValue(QStringLiteral("processing/concurrency"), value);
 }
 
+bool Settings::editorShowRulers()
+{
+    return store().value(QStringLiteral("editor/rulers"), false).toBool();
+}
+
+void Settings::setEditorShowRulers(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("editor/rulers"), value);
+}
+
+bool Settings::editorShowGrid()
+{
+    return store().value(QStringLiteral("editor/grid"), false).toBool();
+}
+
+void Settings::setEditorShowGrid(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("editor/grid"), value);
+}
+
+bool Settings::editorSnapGrid()
+{
+    return store().value(QStringLiteral("editor/snapGrid"), false).toBool();
+}
+
+void Settings::setEditorSnapGrid(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("editor/snapGrid"), value);
+}
+
+bool Settings::editorSnapObjects()
+{
+    return store().value(QStringLiteral("editor/snapObjects"), true).toBool();
+}
+
+void Settings::setEditorSnapObjects(bool value)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("editor/snapObjects"), value);
+}
+
+QString Settings::editorUnit()
+{
+    return store().value(QStringLiteral("editor/unit"), QStringLiteral("pt")).toString();
+}
+
+void Settings::setEditorUnit(const QString &unit)
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("editor/unit"), unit);
+}
+
 void Settings::resetWorkspace()
 {
     QSettings settings;
     settings.remove(QStringLiteral("window"));
+    settings.remove(QStringLiteral("editor"));
     settings.remove(QStringLiteral("files/lastDirectory"));
     settings.sync();
 }

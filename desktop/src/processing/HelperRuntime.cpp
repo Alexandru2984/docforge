@@ -11,6 +11,7 @@
 #include <mutex>
 
 #include "core/AppPaths.h"
+#include "processing/Capabilities.h"
 
 namespace df {
 namespace {
@@ -187,6 +188,9 @@ ProcessResult HelperRuntime::run(const QString &script,
                                  QStringLiteral("1"));
     spec.extraEnvironment.insert(QStringLiteral("PYTHONNOUSERSITE"),
                                  QStringLiteral("1"));
+    const QString verapdf = Capabilities::findVeraPdf();
+    if (!verapdf.isEmpty())
+        spec.extraEnvironment.insert(QStringLiteral("DOCFORGE_VERAPDF"), verapdf);
     return runProcess(spec, cancel);
 }
 

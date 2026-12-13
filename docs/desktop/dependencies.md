@@ -38,10 +38,17 @@ resources. Missing helpers disable only helper-backed features.
 | LibreOffice (`soffice`) | 26.2 | Office-to-PDF and PDF-to-DOCX through isolated profiles |
 | Tesseract | 5.5 (`eng`, `ron`, `osd`) | OCR language data |
 | Java | 17 | veraPDF prerequisite |
-| veraPDF | not installed | PDF/A validation; conversion reports validation as unavailable |
+| veraPDF | 1.30.4 project-scoped | Independent PDF/A validation; installed through `scripts/install-verapdf.sh` with SHA-256 and GPG verification |
 | img2pdf | not installed | Not used by the current helpers |
+| OpenSSL | system | Cryptographic signing/verification is not integrated in this milestone |
 
-PDF/A conversion additionally uses Ghostscript. `pdf_to_docx.py` and
+veraPDF provenance: official distribution
+`verapdf-greenfield-1.30.4-installer.zip`, SHA-256
+`04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23`, signed by
+key fingerprint `13DD102B4DD69354D12DE5A83184863278B17FE7`. The repository
+does not commit the validator binary; the installer script downloads it into the
+git-ignored project directory. PDF/A conversion additionally uses Ghostscript.
+`pdf_to_docx.py` and
 `office_to_pdf.py` run LibreOffice with a task-owned profile, high macro
 security, `--headless`, `--norestore`, `--nolockcheck` and `--nodefault`. OCR runs
 through the helper interpreter (`sys.executable -m ocrmypdf`), not through an

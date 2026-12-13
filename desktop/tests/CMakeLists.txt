@@ -48,3 +48,14 @@ docforge_add_test(tst_libraryworkflow)
 docforge_add_test(tst_annotationworkflow)
 docforge_add_test(tst_newdocument)
 docforge_add_test(tst_documenttools)
+# Performance executable is built but not registered as a CTest case.
+add_executable(docforge_performance bench_performance.cpp)
+target_link_libraries(docforge_performance PRIVATE docforge_desktop_lib Qt6::Test)
+target_compile_definitions(docforge_performance PRIVATE
+    DOCFORGE_FIXTURE_DIR="${DOCFORGE_FIXTURE_DIR}"
+    DOCFORGE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
+add_dependencies(docforge_performance docforge_fixtures)
+docforge_add_test(tst_workflow)
+docforge_add_test(tst_lifecycle)
+docforge_add_test(tst_printing)
+docforge_add_test(tst_editoraids)

@@ -28,6 +28,37 @@ namespace {
 
 constexpr qreal kHandleSize = 7.0;
 constexpr qreal kRotateOffset = 26.0;
+constexpr qreal kRulerSize = 22.0;
+
+qreal unitFactor(EditorOverlay::Unit unit)
+{
+    switch (unit) {
+    case EditorOverlay::Unit::Millimeters:
+        return 72.0 / 25.4;
+    case EditorOverlay::Unit::Centimeters:
+        return 72.0 / 2.54;
+    case EditorOverlay::Unit::Inches:
+        return 72.0;
+    case EditorOverlay::Unit::Points:
+    default:
+        return 1.0;
+    }
+}
+
+qreal niceUnitStep(EditorOverlay::Unit unit)
+{
+    switch (unit) {
+    case EditorOverlay::Unit::Millimeters:
+        return 10.0;
+    case EditorOverlay::Unit::Centimeters:
+        return 1.0;
+    case EditorOverlay::Unit::Inches:
+        return 0.5;
+    case EditorOverlay::Unit::Points:
+    default:
+        return 50.0;
+    }
+}
 
 QPointF rotatePoint(const QPointF &point, const QPointF &center, qreal degrees)
 {
@@ -68,6 +99,157 @@ EditorOverlay::EditorOverlay(PdfView *viewer, QWidget *parent)
         refreshGeometry();
     }
     hide();
+}
+
+void EditorOverlay::setShowRulers(bool show)
+{
+    m_showRulers = show;
+    update();
+}
+
+void EditorOverlay::setShowGrid(bool show)
+{
+    m_showGrid = show;
+    update();
+}
+
+void EditorOverlay::setGridSize(qreal points)
+{
+    m_gridSize = std::clamp(points, 2.0, 200.0);
+    update();
+}
+
+void EditorOverlay::setSnapToGrid(bool snap)
+{
+    m_snapGrid = snap;
+    update();
+}
+
+void EditorOverlay::setSnapToObjects(bool snap)
+{
+    m_snapObjects = snap;
+    update();
+}
+
+void EditorOverlay::setUnit(Unit unit)
+{
+    m_unit = unit;
+    update();
+}
+
+void EditorOverlay::addGuide(const QLineF &guide)
+{
+    if (qFuzzyCompare(guide.x1(), guide.x2()))
+        m_guides.append(QLineF(guide.x1(), 0, guide.x1(), 1));
+    else
+        m_guides.append(QLineF(0, guide.y1(), 1, guide.y1()));
+    update();
+}
+
+void EditorOverlay::clearGuides()
+{
+    m_guides.clear();
+    update();
+}
+
+QString EditorOverlay::unitLabel(Unit unit)
+{
+    switch (unit) {
+    case Unit::Millimeters:
+        return QStringLiteral("mm");
+    case Unit::Centimeters:
+        return QStringLiteral("cm");
+    case Unit::Inches:
+        return QStringLiteral("in");
+    case Unit::Points:
+    default:
+        return QStringLiteral("pt");
+    }
+}
+
+qreal EditorOverlay::pointsForUnit(qreal value, Unit unit)
+{
+    return value * unitFactor(unit);
+}
+
+QPointF EditorOverlay::snapCandidates(QPointF point, qreal thresholdX,
+                                      qreal thresholdY) const
+{
+    m_activeSnapLines.clear();
+    if (!m_viewer || !m_document)
+        return point;
+    const int page = activePage();
+    const QRectF pageRect = m_viewer->pageViewportRect(page);
+    if (!pageRect.isValid())
+        return point;
+    const QPointF bottomRight = pagePoint(pageRect.bottomRight());
+    const qreal width = bottomRight.x();
+    const qreal height = bottomRight.y();
+    QList<qreal> xs{0.0, width / 2.0, width};
+    QList<qreal> ys{0.0, height / 2.0, height};
+    if (m_snapGrid && m_gridSize > 0) {
+        xs.append(std::round(point.x() / m_gridSize) * m_gridSize);
+        ys.append(std::round(point.y() / m_gridSize) * m_gridSize);
+    }
+    for (const QLineF &guide : m_guides) {
+        if (qFuzzyCompare(guide.x1(), guide.x2()))
+            xs.append(guide.x1());
+        else
+            ys.append(guide.y1());
+    }
+    if (m_snapObjects) {
+        for (const EditorObject &object : m_document->objects()) {
+            if (object.page != page || !object.visible ||
+                m_document->selection().contains(object.id))
+                continue;
+            const QRectF rect = object.bounds();
+            xs.append(rect.left());
+            xs.append(rect.center().x());
+            xs.append(rect.right());
+            ys.append(rect.top());
+            ys.append(rect.center().y());
+            ys.append(rect.bottom());
+        }
+    }
+    qreal bestX = point.x();
+    qreal bestDistX = thresholdX;
+    for (qreal x : xs) {
+        const qreal distance = std::abs(point.x() - x);
+        if (distance < bestDistX) {
+            bestDistX = distance;
+            bestX = x;
+        }
+    }
+    qreal bestY = point.y();
+    qreal bestDistY = thresholdY;
+    for (qreal y : ys) {
+        const qreal distance = std::abs(point.y() - y);
+        if (distance < bestDistY) {
+            bestDistY = distance;
+            bestY = y;
+        }
+    }
+    if (bestX != point.x())
+        m_activeSnapLines.append(QLineF(bestX, 0, bestX, 1));
+    if (bestY != point.y())
+        m_activeSnapLines.append(QLineF(0, bestY, 1, bestY));
+    return QPointF(bestX, bestY);
+}
+
+QPointF EditorOverlay::snapPagePoint(const QPointF &point) const
+{
+    if (!m_viewer || !m_document ||
+        (QApplication::keyboardModifiers() & Qt::ControlModifier))
+        return point;
+    const QRectF pageRect = m_viewer->pageViewportRect(activePage());
+    if (!pageRect.isValid())
+        return point;
+    const QPointF bottomRight = pagePoint(pageRect.bottomRight());
+    const qreal thresholdX = 6.0 * std::max(0.1, bottomRight.x()) /
+                             std::max(1.0, pageRect.width());
+    const qreal thresholdY = 6.0 * std::max(0.1, bottomRight.y()) /
+                             std::max(1.0, pageRect.height());
+    return snapCandidates(point, thresholdX, thresholdY);
 }
 
 void EditorOverlay::setDocument(EditorDocument *document)
@@ -200,6 +382,10 @@ void EditorOverlay::paintEvent(QPaintEvent *)
     }
     painter.restore();
 
+    paintEditorAids(painter, page, pageRect);
+    if (m_showRulers)
+        paintRulers(painter, page, pageRect);
+
     if (m_nativeTextMode) {
         paintNativeText(painter, page);
         return;
@@ -210,6 +396,100 @@ void EditorOverlay::paintEvent(QPaintEvent *)
         painter.setBrush(withOpacity(tokens().accent, 0.12));
         painter.drawRect(m_marquee);
     }
+}
+
+void EditorOverlay::paintEditorAids(QPainter &painter, int page,
+                                     const QRectF &pageRect) const
+{
+    if (!m_viewer)
+        return;
+    const QPointF pageBottomRight = pagePoint(pageRect.bottomRight());
+    painter.save();
+    painter.setClipRect(pageRect);
+    if (m_showGrid && m_gridSize >= 2.0) {
+        painter.setPen(QPen(withOpacity(tokens().border, 0.45), 1));
+        for (qreal x = m_gridSize; x < pageBottomRight.x(); x += m_gridSize) {
+            const QPointF top = m_viewer->pageToViewport(page, QPointF(x, 0));
+            const QPointF bottom = m_viewer->pageToViewport(
+                page, QPointF(x, pageBottomRight.y()));
+            painter.drawLine(top, bottom);
+        }
+        for (qreal y = m_gridSize; y < pageBottomRight.y(); y += m_gridSize) {
+            const QPointF left = m_viewer->pageToViewport(page, QPointF(0, y));
+            const QPointF right = m_viewer->pageToViewport(
+                page, QPointF(pageBottomRight.x(), y));
+            painter.drawLine(left, right);
+        }
+    }
+    painter.setPen(QPen(tokens().accent, 1, Qt::DashLine));
+    for (const QLineF &guide : m_guides) {
+        QPointF from;
+        QPointF to;
+        if (qFuzzyCompare(guide.x1(), guide.x2())) {
+            from = m_viewer->pageToViewport(page, QPointF(guide.x1(), 0));
+            to = m_viewer->pageToViewport(page,
+                                          QPointF(guide.x1(), pageBottomRight.y()));
+        } else {
+            from = m_viewer->pageToViewport(page, QPointF(0, guide.y1()));
+            to = m_viewer->pageToViewport(
+                page, QPointF(pageBottomRight.x(), guide.y1()));
+        }
+        painter.drawLine(from, to);
+    }
+    painter.setPen(QPen(tokens().accent, 1, Qt::DotLine));
+    for (const QLineF &line : m_activeSnapLines) {
+        if (qFuzzyCompare(line.x1(), line.x2())) {
+            painter.drawLine(
+                m_viewer->pageToViewport(page, QPointF(line.x1(), 0)),
+                m_viewer->pageToViewport(page,
+                                         QPointF(line.x1(), pageBottomRight.y())));
+        } else {
+            painter.drawLine(
+                m_viewer->pageToViewport(page, QPointF(0, line.y1())),
+                m_viewer->pageToViewport(
+                    page, QPointF(pageBottomRight.x(), line.y1())));
+        }
+    }
+    painter.restore();
+}
+
+void EditorOverlay::paintRulers(QPainter &painter, int page,
+                                const QRectF &pageRect) const
+{
+    if (!m_viewer)
+        return;
+    painter.save();
+    painter.fillRect(QRectF(0, 0, width(), kRulerSize), tokens().panel);
+    painter.fillRect(QRectF(0, 0, kRulerSize, height()), tokens().panel);
+    painter.setPen(QPen(tokens().border, 1));
+    painter.drawLine(QPointF(0, kRulerSize), QPointF(width(), kRulerSize));
+    painter.drawLine(QPointF(kRulerSize, 0), QPointF(kRulerSize, height()));
+    QFont font = painter.font();
+    font.setPointSizeF(7.0);
+    painter.setFont(font);
+    const QPointF bottomRight = pagePoint(pageRect.bottomRight());
+    const qreal factor = unitFactor(m_unit);
+    const qreal step = niceUnitStep(m_unit) * factor;
+    painter.setPen(tokens().textMuted);
+    for (qreal x = 0; x <= bottomRight.x() + 0.1; x += step) {
+        const qreal viewX = m_viewer->pageToViewport(page, QPointF(x, 0)).x();
+        if (viewX < kRulerSize)
+            continue;
+        painter.drawLine(QPointF(viewX, kRulerSize - 5),
+                         QPointF(viewX, kRulerSize));
+        painter.drawText(QPointF(viewX + 2, kRulerSize - 7),
+                         QString::number(x / factor, 'g', 3));
+    }
+    for (qreal y = 0; y <= bottomRight.y() + 0.1; y += step) {
+        const qreal viewY = m_viewer->pageToViewport(page, QPointF(0, y)).y();
+        if (viewY < kRulerSize)
+            continue;
+        painter.drawLine(QPointF(kRulerSize - 5, viewY),
+                         QPointF(kRulerSize, viewY));
+        painter.drawText(QPointF(2, viewY - 2),
+                         QString::number(y / factor, 'g', 3));
+    }
+    painter.restore();
 }
 
 void EditorOverlay::paintObject(QPainter &painter, int page,
@@ -529,6 +809,17 @@ void EditorOverlay::mousePressEvent(QMouseEvent *event)
     if (event->button() != Qt::LeftButton)
         return;
 
+    if (m_showRulers &&
+        (event->position().y() < kRulerSize ||
+         event->position().x() < kRulerSize)) {
+        m_drag = DragMode::Guide;
+        m_dragGuideVertical = event->position().y() < kRulerSize;
+        m_dragGuideValue = m_dragGuideVertical ? pagePoint(event->position()).x()
+                                               : pagePoint(event->position()).y();
+        update();
+        return;
+    }
+
     if (m_tool == Tool::Ink) {
         m_drag = DragMode::Ink;
         m_inkPoints = QPolygonF{m_dragStart};
@@ -536,6 +827,7 @@ void EditorOverlay::mousePressEvent(QMouseEvent *event)
     }
     if (m_tool != Tool::Select) {
         m_drag = DragMode::Create;
+        m_dragStart = snapPagePoint(m_dragStart);
         return;
     }
 
@@ -627,7 +919,11 @@ void EditorOverlay::mouseMoveEvent(QMouseEvent *event)
         break;
     }
     case DragMode::Create:
-        m_lastPoint = page;
+        m_lastPoint = snapPagePoint(page);
+        update();
+        break;
+    case DragMode::Guide:
+        m_dragGuideValue = m_dragGuideVertical ? page.x() : page.y();
         update();
         break;
     case DragMode::Ink:
@@ -649,7 +945,12 @@ void EditorOverlay::mouseReleaseEvent(QMouseEvent *event)
         m_document->endChange();
         emit selectionChanged();
     } else if (m_drag == DragMode::Create) {
-        createObjectAt(m_dragStart, page);
+        createObjectAt(m_dragStart, snapPagePoint(page));
+    } else if (m_drag == DragMode::Guide) {
+        if (m_dragGuideVertical)
+            addGuide(QLineF(m_dragGuideValue, 0, m_dragGuideValue, 1));
+        else
+            addGuide(QLineF(0, m_dragGuideValue, 1, m_dragGuideValue));
     } else if (m_drag == DragMode::Ink) {
         m_inkPoints.append(page);
         if (m_inkPoints.size() >= 2) {
@@ -681,6 +982,7 @@ void EditorOverlay::mouseReleaseEvent(QMouseEvent *event)
     m_dragMoved = false;
     m_resizeHandle = -1;
     m_snapshots.clear();
+    m_activeSnapLines.clear();
     update();
 }
 
@@ -800,14 +1102,30 @@ void EditorOverlay::applyMove(const QPointF &delta)
 {
     if (!m_document || delta.isNull())
         return;
+    QPointF adjusted = delta;
+    if (!m_snapshots.isEmpty()) {
+        QRectF unionRect;
+        for (const ObjectSnapshot &snapshot : m_snapshots) {
+            const EditorObject *object = m_document->object(snapshot.id);
+            if (!object)
+                continue;
+            const QRectF bounds = object->rotationTransform().mapRect(snapshot.rect);
+            unionRect = unionRect.isNull() ? bounds : unionRect.united(bounds);
+        }
+        if (!unionRect.isNull()) {
+            const QRectF proposed = unionRect.translated(delta);
+            const QPointF snapped = snapPagePoint(proposed.topLeft());
+            adjusted += snapped - proposed.topLeft();
+        }
+    }
     for (const ObjectSnapshot &snapshot : m_snapshots) {
         EditorObject *object = m_document->object(snapshot.id);
         if (!object || object->locked)
             continue;
-        object->rect = snapshot.rect.translated(delta);
+        object->rect = snapshot.rect.translated(adjusted);
         object->points = snapshot.points;
         for (QPointF &point : object->points)
-            point += delta;
+            point += adjusted;
     }
     update();
 }
@@ -815,6 +1133,7 @@ void EditorOverlay::applyMove(const QPointF &delta)
 void EditorOverlay::applyResize(const QPointF &pagePosition, bool keepAspect,
                                 bool fromCenter)
 {
+    const QPointF snappedPosition = snapPagePoint(pagePosition);
     if (!m_document || m_snapshots.size() != 1 || m_resizeHandle < 0 ||
         m_resizeHandle > 7)
         return;
@@ -829,13 +1148,13 @@ void EditorOverlay::applyResize(const QPointF &pagePosition, bool keepAspect,
     qreal bottom = original.bottom();
     const int handle = m_resizeHandle;
     if (handle == 0 || handle == 3 || handle == 7)
-        left = pagePosition.x();
+        left = snappedPosition.x();
     if (handle == 1 || handle == 2 || handle == 5)
-        right = pagePosition.x();
+        right = snappedPosition.x();
     if (handle == 0 || handle == 1 || handle == 4)
-        top = pagePosition.y();
+        top = snappedPosition.y();
     if (handle == 2 || handle == 3 || handle == 6)
-        bottom = pagePosition.y();
+        bottom = snappedPosition.y();
     if (left > right)
         std::swap(left, right);
     if (top > bottom)

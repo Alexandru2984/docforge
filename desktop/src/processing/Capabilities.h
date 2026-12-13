@@ -34,6 +34,7 @@ public:
     void probeVersions(int timeoutMs = 900);
 
     QString summary() const;
+    static QString findVeraPdf();
 
 private:
     QList<Capability> m_tools;

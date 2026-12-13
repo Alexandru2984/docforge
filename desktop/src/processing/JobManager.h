@@ -5,6 +5,7 @@
 #include <QList>
 #include <QObject>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <atomic>
 #include <memory>
@@ -12,6 +13,8 @@
 #include "processing/Capabilities.h"
 #include "processing/Operation.h"
 #include "processing/Processor.h"
+#include "workflow/BatchExecutor.h"
+#include "workflow/Workflow.h"
 
 class QThreadPool;
 
@@ -22,9 +25,12 @@ class Database;
 enum class JobState {
     Queued,
     Running,
+    Canceling,
     Succeeded,
+    PartiallySucceeded,
     Failed,
     Canceled,
+    Interrupted,
 };
 
 struct JobInfo
@@ -39,6 +45,8 @@ struct JobInfo
     int progress{-1};
     QString message;
     QStringList outputs;
+    QVariantMap details;
+    qint64 historyId{0};
     QDateTime createdAt;
     QDateTime startedAt;
     QDateTime finishedAt;
@@ -59,6 +67,10 @@ public:
     // Returns 0 if the bounded queue is full.
     quint64 submit(const Operation &operation, const QStringList &inputs,
                    const QString &outputDir, const QString &baseName);
+    quint64 submitWorkflow(const WorkflowDefinition &workflow,
+                           const QStringList &inputs, const QString &outputDir,
+                           const QString &baseName);
+    quint64 submitBatch(const BatchRequest &request);
 
     void cancel(quint64 id);
     void cancelAll();

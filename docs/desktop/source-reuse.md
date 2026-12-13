@@ -25,6 +25,10 @@ runtime or Python environment. The web backend and frontend are not modified.
 | Attachments and inspection | `tools/attachments.py`, `tools/pdfinspect.py` | `desktop/resources/helpers/attachments.py`, `pdfinspect.py` |
 | Visual comparison | `tools/visualdiff.py` | `desktop/resources/helpers/visualdiff.py` |
 | Text comparison | web text-diff behavior | `desktop/resources/helpers/compare_text.py` (bounded line diff and reports) |
+| Workflow semantics | `backend/src/core/workflow_spec.*`, `workflows.*`, worker `do_workflow` | `desktop/src/workflow/Workflow.*`, `WorkflowExecutor.*` (native SQLite/Qt, no PostgreSQL/Drogon) |
+| Batch semantics | web worker `do_batch` | `desktop/src/workflow/BatchExecutor.*` (bounded queue, partial success, sanitized retry data) |
+| Reconstruction | Poppler word boxes, desktop-specific adaptation | `desktop/resources/helpers/reconstruct.py` |
+| Image placement handling | PDF content-stream/resource behavior | `desktop/resources/helpers/images.py` (direct placement subset) |
 
 ## Deliberate differences
 

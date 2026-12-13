@@ -16,6 +16,7 @@
 #include "core/Settings.h"
 #include "pdf/PdfTab.h"
 #include "pdf/ThumbnailList.h"
+#include "ui/CommandPaletteDialog.h"
 #include "ui/MainWindow.h"
 
 using namespace df;
@@ -45,6 +46,7 @@ private slots:
     void switchesTheme();
     void closesDocumentTab();
     void enablesDocumentToolActions();
+    void commandPaletteFiltersAndTriggers();
 
 private:
     QTabWidget *tabs() const;
@@ -230,6 +232,28 @@ void TestMainWindow::enablesDocumentToolActions()
     QTRY_VERIFY(forms->isEnabled());
     QTRY_VERIFY(inspector->isEnabled());
     QVERIFY(tools->text().contains(QStringLiteral("Document tools")));
+}
+
+void TestMainWindow::commandPaletteFiltersAndTriggers()
+{
+    auto *paletteAction = m_window->findChild<QAction *>(
+        QStringLiteral("CommandPaletteAction"));
+    QVERIFY(paletteAction);
+    QCOMPARE(paletteAction->shortcut(), QKeySequence(QStringLiteral("Ctrl+K")));
+    bool triggered = false;
+    CommandPaletteItem first;
+    first.title = QStringLiteral("Compress");
+    first.callback = [] {};
+    CommandPaletteItem second;
+    second.title = QStringLiteral("Backup");
+    second.subtitle = QStringLiteral("Local archive");
+    second.callback = [&triggered] { triggered = true; };
+    CommandPaletteDialog dialog({first, second});
+    QCOMPARE(dialog.visibleCount(), 2);
+    dialog.setSearchText(QStringLiteral("archive"));
+    QCOMPARE(dialog.visibleCount(), 1);
+    QVERIFY(dialog.triggerFirstVisible());
+    QVERIFY(triggered);
 }
 
 void TestMainWindow::closesDocumentTab()

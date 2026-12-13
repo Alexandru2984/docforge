@@ -222,6 +222,8 @@ void TestAnnotationWorkflow::addsAndPreservesAnnotations()
     QCOMPARE(QString::fromStdString(
                  editedSquare.getKey("/Contents").getStringValue()),
              QStringLiteral("Edited square annotation"));
+    QVERIFY(editedSquare.getKey("/AP").isDictionary());
+    QVERIFY(editedSquare.getKey("/AP").getKey("/N").isStream());
     const QPDFObjectHandle acro = editedPdf.getRoot().getKey("/AcroForm").getKey("/Fields");
     QCOMPARE(acro.getArrayNItems(), 1);
 

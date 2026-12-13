@@ -40,3 +40,4 @@ __pycache__/
 
 # project-scoped helper runtime
 .venv/
+desktop/.verapdf/

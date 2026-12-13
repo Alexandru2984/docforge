@@ -4,12 +4,12 @@ Updated: 2026-12-13
 
 ## Current milestone
 
-Milestone 0.5.0 — Local document-processing parity. The 0.4 editor workspace is
-preserved. OCR, Office-to-PDF, PDF-to-DOCX, table extraction, PDF/A conversion,
-form filling/flattening, redaction, text/visual comparison, imposition,
-encryption/decryption, sanitization, attachment extraction and a technical
-inspector are implemented as local jobs with staged validation and
-non-overwriting publication.
+Milestone 0.6.0 — Automation, local document lifecycle and professional
+reliability. The 0.5 document-processing workspace is preserved. Workflow
+Studio, batch processing, persisted job history, managed-document versions,
+local trash, verified backup/restore, independent veraPDF validation, native
+printing, existing-image editing, annotation appearance streams, editing aids
+and improved reconstruction are implemented.
 
 ## Completed and verified locally
 
@@ -77,6 +77,50 @@ non-overwriting publication.
       PDF validation, non-overwriting publication and job history.
 - [x] Process-group cancellation stops helper children (OCR, LibreOffice,
       Ghostscript) instead of orphaning them.
+- [x] Workflow Studio creates, edits, duplicates, renames, deletes, saves and
+      runs ordered workflows with tool-specific parameters, built-in templates,
+      each/combined execution modes and saved definitions.
+- [x] Workflow validation enforces bounded steps, compatible input/output types,
+      first-step constraints, single-output intermediate steps and a bounded
+      operation budget; execution reports the failing step and cleans its own
+      staged intermediates.
+- [x] Batch processing supports files, folders, drag-and-drop, duplicate
+      detection, output naming patterns, collision-safe publication, partial
+      success, per-item failure reporting, ZIP output and retry eligibility.
+- [x] Job center filtering/search, active and persisted history, step/batch
+      details, retry for workflow/batch jobs and interrupted-job recovery.
+- [x] Explicit version history for managed documents, revision names/notes,
+      text comparison, restore-as-new-version, duplicate-as-document, storage
+      usage and trash; external references are never versioned or deleted.
+- [x] Local trash for managed documents and versions with restore and explicit
+      permanent deletion; no automatic aggressive cleanup.
+- [x] Verified local backup and isolated restore with consistent SQLite
+      snapshot, manifest, SHA-256 hashes, managed files, drafts, workflows,
+      versions and preferences; external references are recorded but not copied.
+- [x] Official project-scoped veraPDF 1.30.4 installed with SHA-256 and GPG
+      verification; independent validation for existing PDF/A and converted
+      output, including failure reports, timeout/unavailability handling.
+- [x] Native print preview, native print dialog and print-ready PDF export with
+      page ranges, paper size, orientation, fit/actual/custom scaling, margins
+      and copies.
+- [x] Direct existing-image occurrence list/extract/replace/transform with
+      shared-resource safety and conservative read-only unsupported placements.
+- [x] Annotation appearance-stream generation for supported additions/edits,
+      Ink editing and preservation of widgets, signature fields and unsupported
+      annotations.
+- [x] Rulers, grid, user guides, page/grid/object snapping, fine keyboard
+      movement and point/mm/cm/inch display units without changing document
+      coordinates.
+- [x] Improved approximate reconstruction with Poppler word boxes, paragraph
+      grouping and heading-size detection.
+- [x] Command palette (Ctrl+K) over real actions, recents, saved workflows and
+      settings.
+- [x] Reproducible performance executable with recorded measurements.
+- [x] Additional attachment management (list/add/extract/remove) with untrusted
+      name handling and signature/PDF/A warnings.
+- [x] English and Romanian catalogs complete (1597 messages, 0 unfinished).
+- [x] 25 CTest suites / 234 test cases pass locally in the mandatory
+      helper/advanced/veraPDF-enabled configuration (0 failed, 0 skipped).
 - [x] English and Romanian catalogs complete (1049 messages, 0 unfinished).
 - [x] 21 CTest suites / 193 test cases pass locally in the mandatory
       helper-enabled configuration (0 failed, 0 skipped).
@@ -93,8 +137,10 @@ non-overwriting publication.
 
 ## Known limitations
 
-- PDF/A conversion is verified structurally and the output declares the
-  requested part, but veraPDF is unavailable. No PDF/A conformance is claimed.
+- PDF/A conversion is verified structurally and independently validated by
+  veraPDF 1.30.4 when installed. Conversion success and validation success are
+  still reported separately; the project does not claim PDF/A conformance
+  without a passing independent validation.
 - OCR quality depends on the installed Tesseract models and source quality.
   Only English, Romanian and orientation data are installed on the verification
   machine. Force OCR rasterizes text pages and is documented as destructive.
@@ -113,7 +159,17 @@ non-overwriting publication.
   integrity, chain trust or revocation.
 - Encryption uses password-based AES-256; certificate encryption is not
   implemented. Permission flags are advisory for PDF readers.
-- Attachments can be extracted but not added.
+- Attachments can be listed, added, extracted and removed, but transformations
+  may invalidate signatures or PDF/A conformance and are warned explicitly.
+- Digital-signature inspection remains structural: presence, ByteRange coverage
+  and modification indicators are reported, but cryptographic integrity,
+  certificate-chain trust and revocation are not independently validated.
+- Fully WYSIWYG paginated flow editing remains incomplete; the editor is
+  continuous with a paginated preview. Image editing is limited to direct
+  simple q/cm/Do placements; nested forms and complex matrices are read-only.
+- Backup restoration is deliberately isolated; there is no in-place live-profile
+  swap. Trash is conservative and has no automatic aggressive retention policy.
+- Workspace guides are session-scoped, not persisted in editor drafts.
 - Native text editing supports uniform multi-run lines, rotated text, simple
   fonts with ToUnicode/known encodings and Type0 `/Identity-H` fonts with an
   existing ToUnicode map. Vertical CMaps, other composite encodings, custom
@@ -123,9 +179,11 @@ non-overwriting publication.
   glyphs are not embedded. Missing characters/replacements are rejected.
 - Native editing is line-level; character-level PDF text reflow is not a
   complete rich-text engine.
-- Existing image objects cannot yet be selected/replaced.
-- Rulers, guides, optional grid/snapping and configurable units are not
-  implemented.
+- Existing-image editing is limited to direct simple q/cm/Do placements;
+  nested Form XObjects, clipping-dependent placements and complex matrices
+  remain read-only.
+- Rulers, grid, guides, page/object snapping and point/mm/cm/inch units are
+  implemented; guides are session-scoped rather than draft-persisted.
 - Existing annotation editing covers Square/Text note/Highlight/Underline/Line;
   FreeText/Ink editing, appearance generation and signature editing are not
   implemented. Edited annotations lose stale appearance streams so readers
@@ -148,31 +206,35 @@ non-overwriting publication.
 ## Build and CI status
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
-- `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`: 21/21 suites,
-  193/193 cases passed, 0 failed, 0 skipped.
-- 0.5 Desktop CI is green at run 49052347107 on Qt 6.8.3 with the helper venv,
-  OCRmyPDF/Pillow, LibreOffice, Tesseract English/Romanian, DejaVu fonts,
-  `DOCFORGE_REQUIRE_HELPERS=1` and `DOCFORGE_REQUIRE_ADVANCED=1`: 21/21 suites
-  passed with no `SKIP!` lines. The 0.4 run was 49044086847 (20/20 suites).
+- `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`,
+  `DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`: 25/25 suites,
+  234/234 cases passed, 0 failed, 0 skipped.
+- 0.5 Desktop CI was green at run 49052347107 (21/21 suites). The 0.6 CI
+  additionally installs official veraPDF 1.30.4 and sets
+  `DOCFORGE_REQUIRE_VERAPDF=1`; the final run is recorded after the
+  implementation commit.
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
   test, `16fb635` automated acceptance workflows, `3943fdd` advanced native
   text/document flow implementation, `80031c4` 0.5 document tools,
-  `b1d3920` CI helper Python selection.
+  `b1d3920` CI helper Python selection; 0.6 implementation commit recorded
+  after the final verification run.
 
 ## External blockers
 
 - Project license and redistribution decisions unresolved.
-- veraPDF is not available; PDF/A validation remains unavailable until an
-  approved project-scoped distribution is provided.
+- veraPDF 1.30.4 is provided project-scoped after checksum and GPG
+  verification; no blocker remains for local PDF/A validation. Redistribution
+  of the GPL-3.0 validator still requires a licensing decision.
 
 ## Next recommended action
 
-1. Keep Desktop CI green with the provisioned OCR/Office dependencies and
-   `DOCFORGE_REQUIRE_ADVANCED=1`; correct regressions.
-2. Provide and verify an approved project-scoped veraPDF build before claiming
-   PDF/A validation.
-3. Decide licensing before packaging or distribution.
-4. Address remaining editor limitations (existing image objects, guides,
-   snapping, configurable units, fully WYSIWYG flow editing).
+1. Keep Desktop CI green with OCR/Office, veraPDF and all three mandatory gates;
+   correct regressions.
+2. Decide licensing before packaging or distribution, including veraPDF GPL
+   redistribution implications.
+3. Implement cryptographic signature verification and a fully WYSIWYG paginated
+   flow editor if the remaining manual fidelity work can be validated.
+4. Extend existing-image editing to nested Form XObject placements and complex
+   matrices only with independent geometry verification.

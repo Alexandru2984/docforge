@@ -34,6 +34,17 @@ public:
     static int processingConcurrency();
     static void setProcessingConcurrency(int value);
 
+    static bool editorShowRulers();
+    static void setEditorShowRulers(bool value);
+    static bool editorShowGrid();
+    static void setEditorShowGrid(bool value);
+    static bool editorSnapGrid();
+    static void setEditorSnapGrid(bool value);
+    static bool editorSnapObjects();
+    static void setEditorSnapObjects(bool value);
+    static QString editorUnit();
+    static void setEditorUnit(const QString &unit);
+
     static void resetWorkspace();
     static void sync();
 };

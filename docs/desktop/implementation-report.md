@@ -2,7 +2,7 @@
 
 Updated: 2026-12-13
 
-Version: 0.5.0 (local document-processing parity)
+Version: 0.6.0 (automation, local lifecycle and professional reliability)
 
 ## Environment
 
@@ -13,7 +13,11 @@ Version: 0.5.0 (local document-processing parity)
 - GCC 15.2, CMake 4.2.3, Ninja
 - Project helper runtime: pikepdf 10.18.4, ReportLab 5.1.3, OCRmyPDF 16.13.0,
   Pillow 13.0.0 in `desktop/.venv`
-- Missing: veraPDF, img2pdf
+- veraPDF 1.30.4 in `desktop/.verapdf/1.30.4` (official
+  `verapdf-greenfield-1.30.4-installer.zip`, SHA-256
+  `04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23`,
+  signed key fingerprint `13DD102B4DD69354D12DE5A83184863278B17FE7`)
+- Missing: img2pdf
 
 Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-desktop`
 
@@ -119,6 +123,136 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   annotation preservation and creation.
 - Graphical verification: isolated dark editor and light home windows were
   captured window-only; Romanian menu/dialog text and diacritics render.
+
+## 0.6.0 automation, local lifecycle and professional reliability
+
+### Automation and execution
+
+- `Workflow` model/catalog with validated ordered steps, each/combined modes,
+  type propagation, first-step constraints, bounded step and operation budgets,
+  built-in templates and JSON persistence in SQLite schema v3.
+- `WorkflowExecutor` runs each step through the existing `Processor` staging,
+  validation and publication path. Intermediates live in a task-owned
+  temporary directory; the final step publishes to the selected output folder.
+  Failures identify the failing step and never publish a successful workflow.
+- `JobManager` now supports workflow and batch tasks, retains per-job details,
+  records start/finish history, maps partial success to a distinct state, marks
+  interrupted previous jobs and supports `Canceling`.
+- `BatchExecutor` processes bounded input lists independently, detects duplicate
+  inputs, applies filename patterns, avoids collisions, preserves successful
+  documents on partial failure, supports ZIP output and sanitized retry data.
+- `WorkflowStudioDialog`, `BatchDialog` and the expanded `JobCenterDialog`
+  provide creation/editing, templates, validation, run controls, history,
+  filtering/search, details and retry of eligible jobs.
+
+### Local lifecycle
+
+- Schema v3 adds workflows, version history and trash state. Explicit versions
+  are copies of managed documents with revision metadata, SHA-256 and operation
+  attribution. Restore creates a new version after preserving the current
+  content; duplicate creates an independent managed document.
+- Logical trash for managed documents and versions supports restore and explicit
+  permanent deletion. External references cannot be trashed or deleted by the
+  lifecycle service.
+- `BackupService`/`backup.py` create a consistent SQLite snapshot, manifest and
+  SHA-256 hashes for managed documents, drafts, workflows, versions and
+  preferences; external references are recorded but not copied. Verification
+  checks every hash and the database integrity. Restore extracts only into a new
+  isolated folder and rewrites managed paths for the restored profile.
+
+### Verification, printing and editor aids
+
+- Official veraPDF 1.30.4 is installed by `scripts/install-verapdf.sh` with
+  SHA-256 and GPG verification. Existing-PDF and post-conversion validation are
+  exposed through `PdfaValidationDialog` and helper tests; conversion and
+  validation remain separate facts.
+- `PrintService`/`PrintDialog` provide native preview, native print dialog and
+  print-ready PDF export with page range, paper size, orientation, fit/actual/
+  custom scaling, margins and copies. Tests verify page geometry and rendered
+  pixels without a physical printer.
+- Existing direct image occurrences can be listed, extracted, replaced per
+  occurrence and conservatively moved/resized/rotated for the simple q/cm/Do
+  pattern. Shared XObjects are not globally replaced; unsupported placements
+  remain read-only. Transform is rejected on rotated/cropped pages.
+- Annotation additions/edits now generate deterministic `/AP /N` appearance
+  streams for Square, Text, Highlight, Underline, Line and Ink; widgets,
+  signature fields and unsupported annotations are preserved.
+- `EditorOverlay` adds rulers, grid, guides, page/grid/object snapping, fine
+  keyboard movement and point/mm/cm/inch display units. Grid/guides are visual
+  aids and never exported.
+- `ReconstructionService` uses Poppler word boxes for paragraph grouping and
+  heading-size detection, with explicit fidelity warnings.
+- `CommandPaletteDialog` (Ctrl+K) searches real actions, recents, saved
+  workflows and settings locally.
+
+### Verified behavior in this milestone
+
+- Workflow validation rejects incompatible output/input types, each-mode merge,
+  non-final multi-output steps, unsupported kinds and overlong definitions.
+- Workflow OCR→text extraction publishes the expected text output and history;
+  a failing input reports Step 1 and leaves no successful workflow result.
+- Batch readme tests verify partial success (one valid + one invalid input),
+  collision-safe publication with a preserved sentinel, and dialog submission.
+- Version tests verify version numbers/hashes, restore-as-new, duplicate,
+  external-reference safety, trash/restore/permanent deletion.
+- Backup tests verify manifest counts, SHA-256 file verification, consistent DB
+  snapshot, isolated restore, path rewriting and source-file preservation.
+- veraPDF tests verify PASS for converted PDF/A and FAIL for a nonconformant
+  source, with saved reports and no conformance claim on conversion alone.
+- Print tests verify page range/A4/landscape/custom scale/copies, rendered
+  content and invalid-range handling.
+- Image tests verify direct/shared placement listing, extraction, per-occurrence
+  replacement, transform rectangle geometry and source hash preservation.
+- Annotation tests verify generated appearance streams and preservation.
+- Editor-aid tests verify grid/guide/page/object snapping and unit conversion.
+- Reconstruction tests verify heading/paragraph output and warnings.
+- Mandatory local run: **25 suites, 234 executed cases, 234 passed, 0 failed,
+  0 skipped** with `DOCFORGE_REQUIRE_HELPERS=1`,
+  `DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`.
+
+### Performance measurements
+
+Measured with `docforge_performance` on Ubuntu 26.04, Qt 6.10.2, 200-page
+synthetic fixture (145,835 bytes), offscreen platform:
+
+| Metric | Value |
+| --- | ---: |
+| Startup proxy (Application + MainWindow construction) | 104 ms |
+| Open small PDF | 8 ms |
+| Thumbnails, small PDF | 205 ms |
+| Search, small PDF | 113 ms |
+| Open/close 10 × small PDF | 11 ms |
+| Open 200-page synthetic PDF | 10 ms |
+| Add 100 overlay objects | 89 ms |
+| Flow 300 paragraphs (12 pages) | 23 ms |
+| Compress job, small PDF | 90 ms |
+| Workflow, 3 documents | 20 ms |
+| Batch, 5 documents | 478 ms |
+| RSS growth during measurement | 29,696 KiB |
+| Temporary disk owned by task | 0 bytes |
+| Output sample | 33,221 bytes |
+
+These are environment-specific measurements, not performance guarantees. Cold
+OS process startup is represented by the in-process startup proxy rather than a
+separate process profiler.
+
+### Defects found and fixed in 0.6
+
+- Batch/workflow history initially lost the partial vs failed distinction;
+  persisted status now preserves `partial`.
+- Direct helper invocations read stdin while the desktop passes a plan path;
+  attachments, decorations, blank removal and backups now support the plan-file
+  contract consistently.
+- The first workflow/attachment tests exposed null string bindings and missing
+  form-layout row cleanup; these were normalized/fixed.
+- Nested JSON job details were flattened into strings; detail serialization now
+  preserves objects/arrays for workflow and batch history.
+- Image editing initially omitted direct reportlab form-wrapped images; the
+  supported direct-placement subset and its read-only boundary are explicit.
+- Version restore needed path rewriting in restored profiles; restore now
+  updates managed document/version/draft paths.
+- Print copy handling could double copies; copies are now applied once in the
+  painting loop with printer copy count fixed to one.
 
 ## 0.5.0 local document-processing parity
 
@@ -327,23 +461,28 @@ and draft-source comparison.
 
 ### Mandatory dependency policy
 
-`DOCFORGE_REQUIRE_HELPERS=1` is set in Desktop CI. Helper-dependent acceptance
-tests fail instead of skipping there; the full run reports zero skips. A
-minimal developer run may skip helper suites only without that variable.
+Desktop CI sets `DOCFORGE_REQUIRE_HELPERS=1`, `DOCFORGE_REQUIRE_ADVANCED=1` and
+`DOCFORGE_REQUIRE_VERAPDF=1`. Mandatory acceptance tests fail instead of
+skipping; the full run reports zero skips.
 
 ## Not verified
 
 - Windows and macOS builds.
-- PDF/A conformance validation (veraPDF is unavailable); conversion and
-  validation are reported separately.
+- PDF/A conformance is only claimed after an independent veraPDF PASS;
+  conversion success alone remains insufficient.
 - Digital-signature cryptographic validity, chain trust and revocation.
 - OCR accuracy on arbitrary scans and languages beyond the installed Tesseract
   models.
+- Fully WYSIWYG paginated flow editing, cryptographic signature trust, nested
+  Form XObject image editing and in-place live-profile restore remain
+  unimplemented.
+- Performance measurements are representative only and were not recorded on
+  Windows or macOS.
 - Direct existing-annotation edits are not stored in editor drafts; they publish
   a new PDF through the job system.
 - Exact reconstruction of arbitrary PDF layouts (the available reconstruction is
-  explicitly approximate). Existing image objects and editing guides are not
-  implemented.
+  explicitly approximate). Existing-image editing is limited to direct simple
+  q/cm/Do placements; nested forms and complex matrices are read-only.
 - Subjective visual design, platform-specific Windows/macOS behavior and
   third-party reader appearance remain manual.
 - Distribution/licensing.

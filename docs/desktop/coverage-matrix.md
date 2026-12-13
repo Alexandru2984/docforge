@@ -1,9 +1,10 @@
 # Acceptance coverage matrix
 
 Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
-21 CTest executables, 193 executed test cases, 193 passed, 0 failed, 0 skipped.
-0.5 Desktop CI run 49052347107 passed 21/21 suites with no skips and
-`DOCFORGE_REQUIRE_ADVANCED=1`; the 0.4 run 49044086847 passed 20/20.
+25 CTest executables, 234 executed test cases, 234 passed, 0 failed, 0 skipped.
+The mandatory run sets `DOCFORGE_REQUIRE_HELPERS=1`,
+`DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`. The 0.6 CI run
+is recorded after the implementation commit.
 
 ## Manual checklist mapped to automated coverage
 
@@ -49,6 +50,21 @@ Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
 | Technical inspector | `tst_documenttools::inspectsTechnicalStructure` | Async inspection reports pages, version, fonts, form field and dialog sections | Not a PDF/X or eIDAS conformance verdict |
 | Non-overwriting publication | `tst_documenttools::avoidsOverwritingExistingOutputs` | Existing sentinel file preserved; job publishes a new validated file | None |
 | Document tool job publication | `tst_documenttools::publishesThroughDocumentToolsDialog` | Real dialog submits a PDF/A job; job succeeds and status updates | Native file pickers are not automated |
+| Workflow Studio creation/editing | `tst_workflow::workflowStudioCreatesAndDuplicates`, `validatesStepCompatibility` | Dialog adds a step, validates, saves, duplicates; type-incompatible/multi-output/first-only workflows reject | Native file pickers are not automated |
+| Workflow execution/failure | `tst_workflow::executesWorkflowThroughJobManager`, `reportsFailingStep` | OCR→text workflow publishes expected output and history; invalid input reports failing step; source hash unchanged | Long-running cancellation relies on process-group cancellation tests |
+| Batch partial success/collisions | `tst_workflow::batchReportsPartialSuccess`, `batchAvoidsOutputCollisions`, `batchDialogPublishes` | One valid + one invalid input yields partial state and only validated output; sentinel output preserved; dialog submits a real batch | Native drag/drop is covered through list logic, not OS drag events |
+| Job center/history/retry | `tst_workflow::jobCenterExposesHistory`, `marksInterruptedJobs` | Active/history tabs, search/filter controls, persisted history and interrupted status | Retry UI selection is exercised indirectly |
+| Version history/restore | `tst_lifecycle::versionsAndRestore`, `lifecycleDialogs` | Explicit versions, hashes, restore-as-new, duplicate-as-document and dialog version counts | Subjective version UI polish |
+| External references | `tst_lifecycle::externalReferencesAreNeverTrashed` | External reference remains in library and unchanged file; trash rejected | None |
+| Managed trash/deletion | `tst_lifecycle::trashAndPermanentDeletion`, lifecycle dialogs | Trash/restore document and version; permanent deletion removes only managed files; DB records removed | Trash retention policy is intentionally manual |
+| Backup/verify/restore | `tst_lifecycle::backupVerifyAndRestore` | Consistent DB snapshot, manifest hashes, managed files/drafts/workflows/versions, isolated restore DB opens and paths are rewritten; external references remain metadata-only | No live-profile in-place restore |
+| veraPDF validation | `tst_documenttools::validatesPdfAWithVeraPdf`, `convertsPdfAWithoutClaimingValidation` | Converted PDF validates PASS; nonconformant source returns FAIL; report saved; availability gated by `DOCFORGE_REQUIRE_VERAPDF` | GPL redistribution decision remains |
+| Printing geometry | `tst_printing::printsPageRangeToPdf`, `printsLandscapeAndCopies`, `reportsInvalidRange`, `dialogExposesOptions` | Page range/A4/landscape/custom scale/copies, rendered pixels, invalid range and dialog PDF export | Physical printer behavior is manual |
+| Existing image edits | `tst_documenttools::editsExistingImages` | List/extract/replace/transform direct placements; shared flag detected; rect and validity verified; source unchanged | Nested Form XObjects/complex matrices read-only |
+| Annotation appearance | `tst_annotationworkflow` | Edited Square gets `/AP /N` stream; widget/AcroForm preservation; Ink accepted by helper | Signature editing remains unsupported |
+| Grid/guide snapping | `tst_editoraids` | Grid, guide, page-edge/center and object snapping; unit conversion; ruler/grid/guide state | Guide persistence is session-scoped |
+| Reconstruction | `tst_documenttools::reconstructsFlowingDocument` | Word-box reconstruction detects headings/paragraphs and page breaks with warnings | Arbitrary columns/tables/images remain approximate |
+| Command palette | `tst_mainwindow::commandPaletteFiltersAndTriggers` | Ctrl+K action, local filtering and callback execution | Subjective palette appearance |
 | Main-window basics | `tst_mainwindow`; `tst_editorui::mainWindowEditorMode` | Tabs, search, zoom, language, theme, editor docks, actions, document-tool enablement | Visual taste |
 | Visual quality / theme aesthetics | Manual only | - | Intentionally manual |
 
@@ -60,10 +76,10 @@ Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
   `tst_libraryworkflow`.
 - Integration/workflow: `tst_editorworkflow`, `tst_nativeworkflow`,
   `tst_geometryworkflow`, `tst_organizerworkflow`, `tst_annotationworkflow`,
-  `tst_documenttools`.
+  `tst_documenttools`, `tst_workflow`, `tst_lifecycle`, `tst_printing`.
 - Independent output: `tst_processing`, `tst_editorexport`,
   `tst_annotationworkflow`, `tst_geometryworkflow`, `tst_newdocument`,
-  `tst_documenttools`.
+  `tst_documenttools`, `tst_workflow`, `tst_lifecycle`, `tst_printing`.
 
 ## Mandatory dependency policy
 
@@ -80,8 +96,9 @@ full-capability verification.
 - Windows/macOS platform behavior (not built here).
 - Fidelity of approximate PDF-to-flowing reconstruction on arbitrary complex
   documents.
-- Existing PDF image object replacement, rulers/guides/snapping and configurable units, which are not implemented.
+- Existing image replacement beyond direct simple q/cm/Do placements, nested Form XObjects and complex matrices.
 - Fully WYSIWYG paginated flow editing (the current flow editor is continuous with a paginated preview).
+- Cryptographic signature trust, integrity and revocation validation.
 - PDF/A conformance, which cannot be validated without veraPDF.
 - Signature cryptographic trust and revocation.
 - OCR accuracy and Office rendering on arbitrary real-world documents.

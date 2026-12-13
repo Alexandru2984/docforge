@@ -1,10 +1,13 @@
 #pragma once
 
 #include <QDateTime>
+#include <QJsonObject>
 #include <QList>
 #include <QSqlDatabase>
 #include <QString>
 #include <QStringList>
+
+#include "workflow/Workflow.h"
 
 namespace df {
 
@@ -55,12 +58,29 @@ struct JobRecord
 {
     qint64 id{0};
     QString kind;
+    QString title;
     QStringList inputs;
     QString outputDir;
     QString status;
     QString error;
+    QString details;
     QDateTime startedAt;
     qint64 durationMs{0};
+};
+
+struct DocumentVersion
+{
+    qint64 id{0};
+    qint64 documentId{0};
+    int versionNumber{0};
+    QString revisionName;
+    QString notes;
+    QString path;
+    QString sha256;
+    QString operation;
+    qint64 sizeBytes{0};
+    qint64 createdAt{0};
+    bool trashed{false};
 };
 
 // SQLite persistence for the desktop application. The connection is owned by
@@ -88,11 +108,24 @@ public:
     qint64 recordJob(const QString &kind, const QStringList &inputs,
                      const QString &outputDir, const QString &status,
                      const QString &error, const QDateTime &startedAt,
-                     qint64 durationMs);
+                     qint64 durationMs, const QString &details = QString(),
+                     const QString &title = QString());
+    qint64 recordJobStart(const QString &kind, const QString &title,
+                          const QStringList &inputs, const QString &outputDir,
+                          const QString &details = QString());
+    bool finishJob(qint64 id, const QString &status, const QString &error,
+                   qint64 durationMs, const QString &details = QString());
+    int markInterruptedJobs();
     QList<JobRecord> jobHistory(int limit = 100) const;
     bool clearJobHistory();
 
     QList<LibraryItem> libraryItems(int limit = 500) const;
+    QList<LibraryItem> trashedLibraryItems(int limit = 500) const;
+    bool setLibraryItemTrashed(qint64 id, bool trashed);
+    bool deleteLibraryItemRecord(qint64 id);
+    qint64 libraryItemByPath(const QString &path) const;
+    qint64 libraryItemByManagedPath(const QString &path) const;
+    qint64 storageUsageBytes() const;
     qint64 addLibraryItem(const QString &path, const QString &managedPath,
                           const QString &title, int pageCount);
     bool removeLibraryItem(qint64 id);
@@ -112,6 +145,24 @@ public:
     bool removeDraft(qint64 id);
     bool renameDraft(qint64 id, const QString &name);
     qint64 duplicateDraft(qint64 id, const QString &newDraftPath);
+
+    QList<WorkflowDefinition> workflows(int limit = 100) const;
+    WorkflowDefinition workflowById(qint64 id) const;
+    qint64 saveWorkflow(const WorkflowDefinition &workflow,
+                        QString *error = nullptr);
+    bool removeWorkflow(qint64 id);
+    qint64 duplicateWorkflow(qint64 id, const QString &name,
+                             QString *error = nullptr);
+
+    QList<DocumentVersion> documentVersions(qint64 documentId,
+                                            bool includeTrashed = false) const;
+    QList<DocumentVersion> trashedDocumentVersions(int limit = 500) const;
+    DocumentVersion documentVersionById(qint64 id) const;
+    qint64 addDocumentVersion(const DocumentVersion &version,
+                              QString *error = nullptr);
+    bool setDocumentVersionTrashed(qint64 id, bool trashed);
+    bool deleteDocumentVersionRecord(qint64 id);
+    qint64 storageUsageBytesForDocument(qint64 documentId) const;
 
     int schemaVersion() const;
 

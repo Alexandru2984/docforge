@@ -39,6 +39,8 @@ public:
 
 signals:
     void openPathRequested(const QString &path);
+    void versionHistoryRequested(qint64 id);
+    void trashRequested(qint64 id);
 
 private:
     void buildUi();

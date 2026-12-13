@@ -20,9 +20,12 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 
+#include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "processing/JobManager.h"
 #include "processing/Operation.h"
+#include "ui/FormDialog.h"
+#include "ui/PdfaValidationDialog.h"
 
 namespace df {
 
@@ -253,12 +256,19 @@ QWidget *DocumentToolsDialog::buildConvertTab()
     pdfaLayout->addRow(tr("Profile"), m_pdfaProfile);
     auto *pdfaRun = new QPushButton(tr("Convert to PDF/A…"), pdfaGroup);
     pdfaLayout->addRow(pdfaRun);
+    auto *pdfaValidate = new QPushButton(tr("Validate existing PDF/A…"), pdfaGroup);
+    pdfaLayout->addRow(pdfaValidate);
     auto *hint = new QLabel(
         tr("A successful conversion is not a compliance claim. veraPDF "
            "validation is reported separately when available."), pdfaGroup);
     hint->setWordWrap(true);
     pdfaLayout->addRow(hint);
     layout->addWidget(pdfaGroup);
+    connect(pdfaValidate, &QPushButton::clicked, this, [this] {
+        PdfaValidationDialog dialog(m_jobs, m_source, this);
+        dialog.setProfile(m_pdfaProfile->currentData().toString());
+        dialog.exec();
+    });
     connect(pdfaRun, &QPushButton::clicked, this, [this] {
         const QString output = chooseFile(tr("Save PDF/A"), QStringLiteral("-pdfa.pdf"),
                                           tr("PDF documents (*.pdf)"));

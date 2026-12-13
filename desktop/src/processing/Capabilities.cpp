@@ -1,6 +1,9 @@
 #include "processing/Capabilities.h"
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 
 #include "processing/ProcessRunner.h"
@@ -69,6 +72,7 @@ QString firstLine(const QString &text)
 Capabilities Capabilities::detect()
 {
     Capabilities capabilities;
+    const QString verapdf = findVeraPdf();
     for (const ToolDefinition &definition : kTools) {
         Capability capability;
         capability.id = QString::fromLatin1(definition.id);
@@ -79,6 +83,8 @@ Capabilities Capabilities::detect()
         capability.required = definition.required;
         capability.path =
             QStandardPaths::findExecutable(QString::fromLatin1(definition.id));
+        if (capability.id == QLatin1String("verapdf") && !verapdf.isEmpty())
+            capability.path = verapdf;
         capability.available = !capability.path.isEmpty();
         capabilities.m_tools.append(capability);
     }
@@ -143,6 +149,44 @@ void Capabilities::probeVersions(int timeoutMs)
             text = firstLine(result.standardError);
         capability.version = text;
     }
+}
+
+QString Capabilities::findVeraPdf()
+{
+    const QString override =
+        QProcessEnvironment::systemEnvironment().value(QStringLiteral("DOCFORGE_VERAPDF"));
+    if (!override.isEmpty() && QFileInfo(override).isExecutable())
+        return override;
+    const QString executable =
+        QStandardPaths::findExecutable(QStringLiteral("verapdf"));
+    if (!executable.isEmpty())
+        return executable;
+    QStringList roots;
+    for (QString base : {QCoreApplication::applicationDirPath(),
+                         QDir::currentPath()}) {
+        QDir directory(base);
+        for (int depth = 0; depth < 6; ++depth) {
+            roots.append(QDir(directory).filePath(QStringLiteral(".verapdf")));
+            roots.append(QDir(directory).filePath(QStringLiteral("desktop/.verapdf")));
+            if (!directory.cdUp())
+                break;
+        }
+    }
+    roots.removeDuplicates();
+    for (const QString &root : roots) {
+        const QDir directory(root);
+        if (!directory.exists())
+            continue;
+        const QStringList versions = directory.entryList(
+            QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::Reversed);
+        for (const QString &version : versions) {
+            const QString candidate =
+                directory.filePath(version + QStringLiteral("/verapdf"));
+            if (QFileInfo(candidate).isExecutable())
+                return candidate;
+        }
+    }
+    return {};
 }
 
 QString Capabilities::summary() const

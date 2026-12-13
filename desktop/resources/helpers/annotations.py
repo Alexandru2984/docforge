@@ -6,10 +6,14 @@ annotations, form widgets and unsupported subtype are left untouched.
 
 import argparse
 import datetime
+import io
 import math
 import sys
+import tempfile
 
 import pikepdf
+from reportlab.lib.colors import Color
+from reportlab.pdfgen import canvas
 
 import pdf_common
 
@@ -43,6 +47,108 @@ def quad_points(page, rect):
 
 def text_string(value):
     return pikepdf.String(str(value))
+
+
+def annotation_rgb(annot):
+    values = annot.get("/C")
+    if values is None or len(values) < 3:
+        return Color(0.18, 0.42, 0.85)
+    try:
+        return Color(
+            max(0.0, min(1.0, float(values[0]))),
+            max(0.0, min(1.0, float(values[1]))),
+            max(0.0, min(1.0, float(values[2]))),
+        )
+    except Exception:  # noqa: BLE001
+        return Color(0.18, 0.42, 0.85)
+
+
+def build_appearance(pdf, annot):
+    """Generate a deterministic appearance stream for supported annotations."""
+    subtype = str(annot.get("/Subtype", ""))
+    if subtype not in ("/Square", "/Text", "/Highlight", "/Underline", "/Line", "/Ink"):
+        return
+    rect = annot.get("/Rect")
+    if rect is None or len(rect) != 4:
+        return
+    x0, y0, x1, y1 = [float(value) for value in rect]
+    width = max(2.0, x1 - x0)
+    height = max(2.0, y1 - y0)
+    color = annotation_rgb(annot)
+    opacity = max(0.05, min(1.0, float(annot.get("/CA", 1.0) or 1.0)))
+    border = annot.get("/Border")
+    border_width = 1.0
+    if border is not None and len(border) >= 3:
+        try:
+            border_width = max(0.4, float(border[2]))
+        except Exception:  # noqa: BLE001
+            border_width = 1.0
+    buffer = io.BytesIO()
+    drawing = canvas.Canvas(buffer, pagesize=(width, height), pageCompression=1)
+    drawing.setStrokeColor(color)
+    drawing.setFillColor(color)
+    drawing.setLineWidth(border_width)
+    if subtype == "/Square":
+        drawing.setFillAlpha(min(0.12, opacity))
+        drawing.rect(border_width / 2, border_width / 2,
+                     width - border_width, height - border_width,
+                     fill=1, stroke=1)
+    elif subtype == "/Text":
+        drawing.setFillAlpha(opacity)
+        drawing.roundRect(1, 1, width - 2, height - 2, min(4, width / 4),
+                          fill=1, stroke=1)
+        drawing.setFillColor(Color(1, 1, 1))
+        drawing.setLineWidth(max(1.0, width * 0.09))
+        center = width / 2
+        drawing.line(center, height * 0.28, center, height * 0.68)
+        drawing.circle(center, height * 0.18, width * 0.055, fill=1, stroke=0)
+    elif subtype == "/Highlight":
+        drawing.setFillAlpha(min(0.35, opacity))
+        drawing.rect(0, 0, width, height, fill=1, stroke=0)
+    elif subtype == "/Underline":
+        drawing.setLineWidth(max(1.0, border_width))
+        drawing.line(0, 1.5, width, 1.5)
+    elif subtype == "/Line":
+        points = annot.get("/L")
+        if points is not None and len(points) == 4:
+            drawing.line(float(points[0]) - x0, float(points[1]) - y0,
+                         float(points[2]) - x0, float(points[3]) - y0)
+        else:
+            drawing.line(0, 0, width, height)
+    elif subtype == "/Ink":
+        paths = annot.get("/InkList")
+        if paths is not None:
+            for path in paths:
+                if len(path) < 4:
+                    continue
+                drawing.saveState()
+                p = drawing.beginPath()
+                p.moveTo(float(path[0]) - x0, float(path[1]) - y0)
+                for index in range(2, len(path) - 1, 2):
+                    p.lineTo(float(path[index]) - x0, float(path[index + 1]) - y0)
+                drawing.drawPath(p, stroke=1, fill=0)
+                drawing.restoreState()
+    drawing.showPage()
+    drawing.save()
+    buffer.seek(0)
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as temporary:
+        temporary.write(buffer.read())
+        temporary.flush()
+        with pikepdf.open(temporary.name) as overlay:
+            page = overlay.pages[0]
+            contents = page.obj.get("/Contents")
+            if contents is None:
+                return
+            try:
+                data = contents.read_bytes()
+            except Exception:  # noqa: BLE001
+                data = b"".join(item.read_bytes() for item in contents)
+            form = pikepdf.Stream(pdf, data)
+            form["/Type"] = pikepdf.Name("/XObject")
+            form["/Subtype"] = pikepdf.Name("/Form")
+            form["/BBox"] = pikepdf.Array([0, 0, width, height])
+            annot["/AP"] = pikepdf.Dictionary(
+                {"/N": pdf.make_indirect(form)})
 
 
 def add_annotation(pdf, page, spec):
@@ -104,6 +210,7 @@ def add_annotation(pdf, page, spec):
     else:
         raise pdf_common.HelperError("Unsupported annotation type: %s" % kind)
 
+    build_appearance(pdf, annot)
     annotations = page.obj.get("/Annots")
     if annotations is None:
         page.obj["/Annots"] = pdf_common.pikepdf.Array([pdf.make_indirect(annot)])
@@ -117,7 +224,7 @@ def annotation_editable(annot):
         return False, "Form widgets are not editable here"
     if subtype in ("/Link", "/Popup", "/Sig", "/Movie", "/Sound", "/FileAttachment"):
         return False, "Unsupported annotation type"
-    if subtype not in ("/Square", "/Text", "/Highlight", "/Underline", "/Line"):
+    if subtype not in ("/Square", "/Text", "/Highlight", "/Underline", "/Line", "/Ink"):
         return False, "Unsupported annotation type"
     if "/FT" in annot:
         return False, "Form fields are preserved as read-only"
@@ -206,10 +313,9 @@ def edit_annotation(pdf, page, spec):
     if "borderWidth" in spec:
         width = max(0.0, float(spec["borderWidth"]))
         annot["/Border"] = pikepdf.Array([0, 0, width])
-    # Existing appearance streams may still show the old geometry/content.
-    # Removing them lets conforming readers regenerate a simple appearance.
     if "/AP" in annot:
         del annot["/AP"]
+    build_appearance(pdf, annot)
 
 
 def main():

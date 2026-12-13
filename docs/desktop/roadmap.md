@@ -83,7 +83,7 @@ Remaining:
   a paginated preview.
 - Richer reconstruction (columns, images, tables, heading detection).
 
-## Milestone 0.5.0 — local document-processing parity — current
+## Milestone 0.5.0 — local document-processing parity — complete
 
 Implemented:
 
@@ -114,8 +114,8 @@ Implemented:
 
 Remaining in this milestone:
 
-- veraPDF is not available; PDF/A validation cannot be claimed. The conversion
-  report records validation as unavailable.
+- veraPDF was not yet provisioned; this limitation was resolved in 0.6.0 with
+  a project-scoped verified official validator.
 - OCR accuracy depends on the installed Tesseract models; only English,
   Romanian and orientation data are present on the verification machine.
 - Signature inspection reports structure, not cryptographic validity, chain
@@ -123,9 +123,69 @@ Remaining in this milestone:
 - Existing image-object editing, rulers/guides/snapping, configurable units and
   fully WYSIWYG paginated flow editing remain future work.
 
+## Milestone 0.6.0 — automation, local lifecycle and professional reliability — current
+
+Implemented:
+
+- Native Workflow Studio with saved workflows, editable ordered steps,
+  tool-specific parameters, built-in templates, validation and execution
+  through the existing job manager.
+- Workflow execution with each-document and combined modes, type-checks between
+  steps, bounded step/operation budgets, staged intermediates, cancellation,
+  failure-step reporting and execution details.
+- Batch processing with multi-file input, folder import, drag-and-drop,
+  duplicate detection, per-item output naming, partial success, failure lists,
+  ZIP output and per-document retry eligibility.
+- Job center filtering/search, active and persisted history tabs, step/batch
+  details, retry of workflow and batch jobs, and interrupted-job recovery.
+- Explicit managed-document version history with revision names/notes,
+  comparison, non-destructive restore-as-new-version, duplicate-as-document,
+  storage usage and trash.
+- Local trash for managed documents and versions with restore, explicit
+  permanent deletion and conservative defaults; external references remain
+  untouched.
+- Local backup and verified restoration into an isolated folder with a
+  consistent SQLite snapshot, manifest, SHA-256 hashes, managed documents,
+  drafts, workflows, versions and preferences. External references are listed
+  in the manifest but their files are not copied.
+- Project-scoped official veraPDF 1.30.4 with checksum and GPG verification;
+  independent PDF/A validation for existing files and converted output.
+- Native print preview, native print dialog and print-ready PDF export with
+  page ranges, paper size, orientation, actual/fit/custom scaling, margins and
+  copies.
+- Direct existing-image occurrence listing, extraction, per-occurrence
+  replacement and conservative q/cm/Do transform editing; shared resources are
+  not replaced globally and nested/unsupported placements stay read-only.
+- Annotation appearance-stream generation for supported additions and edits,
+  including Ink editing, with widget/signature preservation.
+- Editor rulers, grid, user guides, page/grid/object snapping, fine keyboard
+  movement and point/mm/cm/inch display units.
+- Improved approximate PDF reconstruction using Poppler word boxes, paragraph
+  grouping and heading-size detection.
+- Command palette (Ctrl+K) over real actions, recent documents, saved
+  workflows and settings.
+- Reproducible performance executable covering startup proxy, open/render,
+  thumbnails, search, repeated open/close, overlay editing, flow pagination,
+  job submission, workflow and batch execution, RSS growth and temporary disk.
+- Desktop CI provisions OCR/Office tooling, veraPDF, Java and all mandatory
+  environment gates.
+
+Remaining in this milestone:
+
+- Fully WYSIWYG paginated flowing editing; the current editor remains
+  continuous with a paginated preview rather than a paginated page editor.
+- Existing-image editing is limited to direct simple placements; nested Form
+  XObjects, clipping-dependent placements and complex matrices stay read-only.
+- Cryptographic signature integrity/trust/revocation verification is not
+  implemented; the technical inspector reports structure and coverage only.
+- Backup restoration is intentionally isolated and does not swap the live
+  profile in place.
+- Signature signing, hardware keys, connected mode and production integration
+  remain out of scope.
+
 ## Later milestones
 
-- Printing integration and a shared thumbnail dock.
+- Shared thumbnail dock, named workspaces and further editor polish.
 - Office format viewing without conversion.
 - Signature trust validation through an explicitly configured local service.
 - Windows and macOS build verification.

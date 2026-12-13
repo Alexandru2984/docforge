@@ -51,7 +51,7 @@ void TestStorage::cleanup()
 
 void TestStorage::createsSchema()
 {
-    QCOMPARE(m_database->schemaVersion(), 2);
+    QCOMPARE(m_database->schemaVersion(), 3);
     QVERIFY(m_database->isOpen());
     QVERIFY(QFile::exists(m_databasePath));
 }
@@ -122,7 +122,7 @@ void TestStorage::reopensExistingDatabase()
     m_database = new Database;
     QString error;
     QVERIFY2(m_database->open(m_databasePath, &error), qPrintable(error));
-    QCOMPARE(m_database->schemaVersion(), 2);
+    QCOMPARE(m_database->schemaVersion(), 3);
     QCOMPARE(m_database->recentFiles().size(), 1);
 }
 

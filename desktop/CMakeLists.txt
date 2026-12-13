@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.5.0
+    VERSION 0.6.0
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 
@@ -28,6 +28,8 @@ add_library(docforge_desktop_lib STATIC
     src/app/Theme.cpp
     src/core/AppPaths.cpp
     src/core/Database.cpp
+    src/core/BackupService.cpp
+    src/core/DocumentLifecycle.cpp
     src/core/PagePlan.cpp
     src/core/PageSelection.cpp
     src/core/RecentFilesModel.cpp
@@ -48,18 +50,35 @@ add_library(docforge_desktop_lib STATIC
     src/pdf/ViewLayout.cpp
     src/processing/Capabilities.cpp
     src/processing/HelperRuntime.cpp
+    src/processing/ImageService.cpp
     src/processing/InspectionService.cpp
     src/processing/JobManager.cpp
     src/processing/Operation.cpp
+    src/processing/PrintService.cpp
+    src/processing/ReconstructionService.cpp
     src/processing/ProcessRunner.cpp
     src/processing/Processor.cpp
+    src/workflow/Workflow.cpp
+    src/workflow/WorkflowExecutor.cpp
+    src/workflow/BatchExecutor.cpp
     src/ui/AnnotationDialog.cpp
     src/ui/AnnotationManagerDialog.cpp
     src/ui/DependenciesDialog.cpp
+    src/ui/BackupDialog.cpp
+    src/ui/CommandPaletteDialog.cpp
+    src/ui/AttachmentManagerDialog.cpp
+    src/ui/BatchDialog.cpp
     src/ui/DocumentPropertiesDialog.cpp
     src/ui/DocumentToolsDialog.cpp
+    src/ui/WorkflowParamEditor.cpp
+    src/ui/WorkflowStudioDialog.cpp
     src/ui/FormDialog.cpp
+    src/ui/ImageEditDialog.cpp
+    src/ui/PdfaValidationDialog.cpp
+    src/ui/PrintDialog.cpp
     src/ui/TechnicalInspectorDialog.cpp
+    src/ui/TrashDialog.cpp
+    src/ui/VersionHistoryDialog.cpp
     src/ui/DraftsDialog.cpp
     src/ui/HomeWidget.cpp
     src/ui/JobCenterDialog.cpp

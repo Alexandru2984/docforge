@@ -14,6 +14,7 @@
 #include <QDropEvent>
 #include <QEvent>
 #include <QFileDialog>
+#include <QFutureWatcher>
 #include <QFileInfo>
 #include <QHeaderView>
 #include <QJsonDocument>
@@ -46,6 +47,7 @@
 #include "app/Icons.h"
 #include "core/AppPaths.h"
 #include "core/Database.h"
+#include "core/DocumentLifecycle.h"
 #include "core/Settings.h"
 #include "editor/EditorDocument.h"
 #include "editor/EditorExport.h"
@@ -54,13 +56,24 @@
 #include "editor/EditorOverlay.h"
 #include "pdf/PdfTab.h"
 #include "processing/JobManager.h"
+#include "processing/ReconstructionService.h"
 #include "ui/DependenciesDialog.h"
 #include "ui/AnnotationDialog.h"
 #include "ui/AnnotationManagerDialog.h"
 #include "ui/DocumentPropertiesDialog.h"
+#include "ui/BatchDialog.h"
+#include "ui/CommandPaletteDialog.h"
+#include "ui/AttachmentManagerDialog.h"
+#include "ui/ImageEditDialog.h"
+#include "ui/BackupDialog.h"
+#include "ui/PdfaValidationDialog.h"
+#include "ui/PrintDialog.h"
 #include "ui/DocumentToolsDialog.h"
 #include "ui/FormDialog.h"
 #include "ui/TechnicalInspectorDialog.h"
+#include "ui/WorkflowStudioDialog.h"
+#include "ui/TrashDialog.h"
+#include "ui/VersionHistoryDialog.h"
 #include "ui/DraftsDialog.h"
 #include "ui/HomeWidget.h"
 #include "ui/LibraryWidget.h"
@@ -105,6 +118,7 @@ MainWindow::MainWindow(Application &application, QWidget *parent)
     setWindowIcon(QIcon(QStringLiteral(":/icons/docforge.svg")));
 
     m_jobs = new JobManager(application.database(), Capabilities::detect(), this);
+    m_lifecycle = std::make_unique<DocumentLifecycle>(application.database());
 
     createActions();
     createMenus();
@@ -475,6 +489,82 @@ void MainWindow::createActions()
     m_documentToolsAction = new QAction(this);
     connect(m_documentToolsAction, &QAction::triggered, this,
             &MainWindow::openDocumentTools);
+    m_workflowAction = new QAction(this);
+    connect(m_workflowAction, &QAction::triggered, this,
+            &MainWindow::openWorkflowStudio);
+    m_batchAction = new QAction(this);
+    connect(m_batchAction, &QAction::triggered, this,
+            &MainWindow::openBatchDialog);
+    m_versionHistoryAction = new QAction(this);
+    connect(m_versionHistoryAction, &QAction::triggered, this,
+            &MainWindow::openVersionHistory);
+    m_trashAction = new QAction(this);
+    connect(m_trashAction, &QAction::triggered, this,
+            &MainWindow::openTrash);
+    m_backupAction = new QAction(this);
+    connect(m_backupAction, &QAction::triggered, this,
+            &MainWindow::openBackupDialog);
+    m_pdfaValidationAction = new QAction(this);
+    connect(m_pdfaValidationAction, &QAction::triggered, this,
+            &MainWindow::openPdfaValidation);
+    m_printAction = new QAction(this);
+    m_printAction->setShortcut(QKeySequence::Print);
+    connect(m_printAction, &QAction::triggered, this,
+            &MainWindow::openPrintDialog);
+    m_attachmentsAction = new QAction(this);
+    connect(m_attachmentsAction, &QAction::triggered, this,
+            &MainWindow::openAttachmentManager);
+    m_imageEditAction = new QAction(this);
+    connect(m_imageEditAction, &QAction::triggered, this,
+            &MainWindow::openImageEditor);
+    m_commandPaletteAction = new QAction(this);
+    m_commandPaletteAction->setShortcut(QKeySequence(QStringLiteral("Ctrl+K")));
+    connect(m_commandPaletteAction, &QAction::triggered, this,
+            &MainWindow::openCommandPalette);
+    m_rulersAction = new QAction(this);
+    m_rulersAction->setCheckable(true);
+    m_rulersAction->setChecked(Settings::editorShowRulers());
+    connect(m_rulersAction, &QAction::toggled, this,
+            [this](bool value) {
+                Settings::setEditorShowRulers(value);
+                applyEditorAids();
+            });
+    m_gridAction = new QAction(this);
+    m_gridAction->setCheckable(true);
+    m_gridAction->setChecked(Settings::editorShowGrid());
+    connect(m_gridAction, &QAction::toggled, this, [this](bool value) {
+        Settings::setEditorShowGrid(value);
+        applyEditorAids();
+    });
+    m_snapGridAction = new QAction(this);
+    m_snapGridAction->setCheckable(true);
+    m_snapGridAction->setChecked(Settings::editorSnapGrid());
+    connect(m_snapGridAction, &QAction::toggled, this, [this](bool value) {
+        Settings::setEditorSnapGrid(value);
+        applyEditorAids();
+    });
+    m_snapObjectsAction = new QAction(this);
+    m_snapObjectsAction->setCheckable(true);
+    m_snapObjectsAction->setChecked(Settings::editorSnapObjects());
+    connect(m_snapObjectsAction, &QAction::toggled, this, [this](bool value) {
+        Settings::setEditorSnapObjects(value);
+        applyEditorAids();
+    });
+    m_editorUnitGroup = new QActionGroup(this);
+    m_editorUnitGroup->setExclusive(true);
+    for (const QString &unit :
+         {QStringLiteral("pt"), QStringLiteral("mm"), QStringLiteral("cm"),
+          QStringLiteral("in")}) {
+        auto *action = new QAction(this);
+        action->setCheckable(true);
+        action->setData(unit);
+        action->setChecked(Settings::editorUnit() == unit);
+        m_editorUnitGroup->addAction(action);
+        connect(action, &QAction::triggered, this, [this, unit] {
+            Settings::setEditorUnit(unit);
+            applyEditorAids();
+        });
+    }
     m_formAction = new QAction(this);
     connect(m_formAction, &QAction::triggered, this,
             &MainWindow::openFormDialog);
@@ -610,6 +700,20 @@ void MainWindow::createActions()
         {m_insertImageAction, "InsertImageAction"},
         {m_organizerAction, "OrganizerAction"},
         {m_documentToolsAction, "DocumentToolsAction"},
+        {m_workflowAction, "WorkflowStudioAction"},
+        {m_batchAction, "BatchAction"},
+        {m_versionHistoryAction, "VersionHistoryAction"},
+        {m_trashAction, "TrashAction"},
+        {m_backupAction, "BackupAction"},
+        {m_pdfaValidationAction, "PdfaValidationAction"},
+        {m_printAction, "PrintAction"},
+        {m_attachmentsAction, "AttachmentsAction"},
+        {m_imageEditAction, "ExistingImagesAction"},
+        {m_commandPaletteAction, "CommandPaletteAction"},
+        {m_rulersAction, "RulersAction"},
+        {m_gridAction, "GridAction"},
+        {m_snapGridAction, "SnapGridAction"},
+        {m_snapObjectsAction, "SnapObjectsAction"},
         {m_formAction, "FormAction"},
         {m_technicalInspectorAction, "TechnicalInspectorAction"},
         {m_groupAction, "GroupAction"},
@@ -648,6 +752,7 @@ void MainWindow::createMenus()
     m_fileMenu->addAction(m_openImagesAction);
     m_fileMenu->addAction(m_draftsAction);
     m_recentMenu = m_fileMenu->addMenu(QString());
+    m_fileMenu->addAction(m_printAction);
     m_fileMenu->addSeparator();
     m_fileMenu->addAction(m_propertiesAction);
     m_fileMenu->addSeparator();
@@ -693,10 +798,20 @@ void MainWindow::createMenus()
     m_objectMenu->addAction(m_distributeVAction);
 
     m_viewMenu = menuBar()->addMenu(QString());
+    m_viewMenu->addAction(m_commandPaletteAction);
+    m_viewMenu->addSeparator();
     m_viewMenu->addAction(m_zoomInAction);
     m_viewMenu->addAction(m_zoomOutAction);
     m_viewMenu->addAction(m_fitWidthAction);
     m_viewMenu->addAction(m_fitPageAction);
+    m_viewMenu->addSeparator();
+    auto *aidMenu = m_viewMenu->addMenu(tr("Editor &aids"));
+    aidMenu->addAction(m_rulersAction);
+    aidMenu->addAction(m_gridAction);
+    aidMenu->addAction(m_snapGridAction);
+    aidMenu->addAction(m_snapObjectsAction);
+    auto *unitMenu = aidMenu->addMenu(tr("&Units"));
+    unitMenu->addActions(m_editorUnitGroup->actions());
     m_viewMenu->addSeparator();
     m_viewMenu->addAction(m_rotateLeftAction);
     m_viewMenu->addAction(m_rotateRightAction);
@@ -738,6 +853,14 @@ void MainWindow::createMenus()
     m_toolsMenu->addAction(m_repairAction);
     m_toolsMenu->addAction(m_linearizeAction);
     m_toolsMenu->addSeparator();
+    m_toolsMenu->addAction(m_workflowAction);
+    m_toolsMenu->addAction(m_batchAction);
+    m_toolsMenu->addAction(m_versionHistoryAction);
+    m_toolsMenu->addAction(m_trashAction);
+    m_toolsMenu->addAction(m_backupAction);
+    m_toolsMenu->addAction(m_pdfaValidationAction);
+    m_toolsMenu->addAction(m_attachmentsAction);
+    m_toolsMenu->addAction(m_imageEditAction);
     m_toolsMenu->addAction(m_documentToolsAction);
     m_toolsMenu->addAction(m_formAction);
     m_toolsMenu->addAction(m_technicalInspectorAction);
@@ -958,6 +1081,8 @@ void MainWindow::createToolBars()
     reviewMenu->addAction(m_stampToolAction);
     reviewMenu->addAction(m_propertiesAction);
     QMenu *toolsMenu = addCommandMenu(tr("Tools"));
+    toolsMenu->addAction(m_workflowAction);
+    toolsMenu->addAction(m_batchAction);
     toolsMenu->addAction(m_documentToolsAction);
     toolsMenu->addAction(m_formAction);
     toolsMenu->addAction(m_technicalInspectorAction);
@@ -1082,6 +1207,25 @@ void MainWindow::addHomeTab()
     m_tabs->setObjectName(QStringLiteral("MainTabs"));
     m_tabs->addTab(m_home, tr("Home"));
     m_library = new LibraryWidget(this);
+    connect(m_library, &LibraryWidget::versionHistoryRequested, this,
+            [this](qint64 id) {
+                VersionHistoryDialog dialog(m_application.database(),
+                                            m_lifecycle.get(), m_jobs, id, this);
+                connect(&dialog, &VersionHistoryDialog::openPathRequested, this,
+                        [this](const QString &path) { openPaths({path}); });
+                connect(&dialog, &VersionHistoryDialog::libraryChanged, this,
+                        [this] { m_library->refresh(); });
+                dialog.exec();
+            });
+    connect(m_library, &LibraryWidget::trashRequested, this, [this](qint64 id) {
+        QString error;
+        if (!m_lifecycle->trashDocument(id, &error)) {
+            showWarning(error);
+            return;
+        }
+        m_library->refresh();
+        statusBar()->showMessage(tr("Document moved to trash."), 8000);
+    });
     m_library->setDatabase(m_application.database());
     connect(m_library, &LibraryWidget::openPathRequested, this,
             [this](const QString &path) { openPaths({path}); });
@@ -1336,10 +1480,11 @@ void MainWindow::updateTabState()
         m_splitAction,     m_extractAction,   m_removeAction,
         m_reorderAction,   m_rotatePagesAction, m_reverseAction,
         m_oddEvenAction,   m_blankAction,     m_compressAction,
-        m_textAction,      m_imagesAction,    m_metadataAction,
+        m_printAction,     m_textAction,      m_imagesAction,    m_metadataAction,
         m_stripMetadataAction, m_repairAction, m_linearizeAction,
         m_propertiesAction, m_singlePageAction, m_multiPageAction,
         m_documentToolsAction, m_formAction, m_technicalInspectorAction,
+        m_pdfaValidationAction, m_attachmentsAction, m_imageEditAction,
         m_zoomInAction,    m_zoomOutAction,   m_fitWidthAction,
         m_fitPageAction,   m_rotateLeftAction, m_rotateRightAction,
         m_findAction,      m_findNextAction,  m_findPreviousAction,
@@ -1672,7 +1817,7 @@ void MainWindow::submitRequest(const ToolRequest &request)
 
 void MainWindow::showJobCenter()
 {
-    auto *dialog = new JobCenterDialog(m_jobs, this);
+    auto *dialog = new JobCenterDialog(m_jobs, m_application.database(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &JobCenterDialog::openOutputRequested, this,
             [this](const QString &path) { openPaths({path}); });
@@ -1772,6 +1917,7 @@ void MainWindow::toggleEditorMode(bool active)
     }
     tab->setEditorActive(active);
     if (active) {
+        applyEditorAids();
         m_inspector->setDocument(tab->editor());
         m_layers->setDocument(tab->editor());
         statusBar()->showMessage(
@@ -1797,6 +1943,14 @@ void MainWindow::updateEditorUi()
         m_editModeAction->setChecked(editing);
     }
     m_editToolBar->setVisible(editing);
+    for (QAction *action : {m_rulersAction, m_gridAction, m_snapGridAction,
+                            m_snapObjectsAction}) {
+        if (action)
+            action->setEnabled(editing);
+    }
+    if (m_editorUnitGroup)
+        for (QAction *action : m_editorUnitGroup->actions())
+            action->setEnabled(editing);
     if (editing && !m_editorUiActive) {
         m_inspectorDock->show();
         m_layersDock->show();
@@ -2110,31 +2264,32 @@ void MainWindow::reconstructFlowingDocument()
     if (answer != QMessageBox::Yes)
         return;
     QApplication::setOverrideCursor(Qt::WaitCursor);
-    QString html;
-    for (int page = 0; page < tab->pageCount(); ++page) {
-        const QString text = tab->document()->getAllText(page).text();
-        html += QStringLiteral("<p style=\"font-weight:600\">%1</p>")
-                    .arg(tr("Page %1").arg(page + 1));
-        const QStringList paragraphs =
-            text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        for (const QString &paragraph : paragraphs) {
-            html += QStringLiteral("<p>%1</p>")
-                        .arg(paragraph.toHtmlEscaped());
-        }
-        if (page + 1 < tab->pageCount())
-            html += QStringLiteral("<hr/>");
-    }
-    QApplication::restoreOverrideCursor();
-    if (html.isEmpty()) {
-        QMessageBox::information(this, tr("Reconstruct as flowing document"),
-                                 tr("No extractable text was found."));
-        return;
-    }
-    NewDocumentDialog dialog(this, m_application.database());
-    dialog.setHtml(html);
-    connect(&dialog, &NewDocumentDialog::documentExported, this,
-            [this](const QString &path) { openPaths({path}); });
-    dialog.exec();
+    const QString source = tab->filePath();
+    auto *watcher = new QFutureWatcher<ReconstructionResult>(this);
+    connect(watcher, &QFutureWatcher<ReconstructionResult>::finished, this,
+            [this, watcher] {
+                const ReconstructionResult result = watcher->result();
+                watcher->deleteLater();
+                QApplication::restoreOverrideCursor();
+                if (!result.ok) {
+                    QMessageBox::warning(this, tr("Reconstruction failed"),
+                                         result.error);
+                    return;
+                }
+                statusBar()->showMessage(
+                    tr("Approximate reconstruction: %1 page(s), %2 heading(s), "
+                       "%3 paragraph(s).")
+                        .arg(result.pages)
+                        .arg(result.headings)
+                        .arg(result.paragraphs),
+                    12000);
+                NewDocumentDialog dialog(this, m_application.database());
+                dialog.setHtml(result.html);
+                connect(&dialog, &NewDocumentDialog::documentExported, this,
+                        [this](const QString &path) { openPaths({path}); });
+                dialog.exec();
+            });
+    watcher->setFuture(ReconstructionService::reconstructAsync(source));
 }
 
 void MainWindow::resetWorkspace()
@@ -2178,6 +2333,189 @@ void MainWindow::openDocumentTools()
                                                  12000);
                 }
             });
+    dialog.exec();
+}
+
+void MainWindow::openWorkflowStudio()
+{
+    WorkflowStudioDialog dialog(m_jobs, m_application.database(), this);
+    connect(&dialog, &WorkflowStudioDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openBatchDialog()
+{
+    QString directory = Settings::lastDirectory();
+    if (PdfTab *tab = currentTab(); tab && tab->hasDocument())
+        directory = QFileInfo(tab->filePath()).absolutePath();
+    BatchDialog dialog(m_jobs, directory, this);
+    connect(&dialog, &BatchDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openVersionHistory()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab) {
+        showWarning(tr("Open a managed document from the library to view its versions."));
+        return;
+    }
+    const QString path = tab->filePath();
+    qint64 id = 0;
+    bool managed = false;
+    if (m_application.database()) {
+        for (const LibraryItem &item : m_application.database()->libraryItems(1000)) {
+            if (item.id == m_application.database()->libraryItemByPath(path) ||
+                item.id == m_application.database()->libraryItemByManagedPath(path)) {
+                id = item.id;
+                managed = !item.managedPath.isEmpty();
+                break;
+            }
+        }
+    }
+    if (id == 0 || !managed) {
+        showWarning(tr("This document is not an application-managed library item."));
+        return;
+    }
+    VersionHistoryDialog dialog(m_application.database(), m_lifecycle.get(),
+                                m_jobs, id, this);
+    connect(&dialog, &VersionHistoryDialog::openPathRequested, this,
+            [this](const QString &versionPath) { openPaths({versionPath}); });
+    connect(&dialog, &VersionHistoryDialog::libraryChanged, this, [this] {
+        if (m_library)
+            m_library->refresh();
+    });
+    dialog.exec();
+}
+
+void MainWindow::openTrash()
+{
+    TrashDialog dialog(m_application.database(), m_lifecycle.get(), this);
+    dialog.exec();
+    if (m_library)
+        m_library->refresh();
+}
+
+void MainWindow::openBackupDialog()
+{
+    BackupDialog dialog(m_application.database(), this);
+    dialog.exec();
+}
+
+void MainWindow::openPdfaValidation()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    PdfaValidationDialog dialog(m_jobs, tab->filePath(), this);
+    dialog.exec();
+}
+
+void MainWindow::openPrintDialog()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    PrintDialog dialog(tab->document(), tab->filePath(),
+                       tab->view() ? tab->view()->currentPage() : 0, this);
+    dialog.exec();
+}
+
+void MainWindow::openAttachmentManager()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    AttachmentManagerDialog dialog(m_jobs, tab->filePath(),
+                                   QFileInfo(tab->filePath()).absolutePath(),
+                                   this);
+    connect(&dialog, &AttachmentManagerDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::applyEditorAids()
+{
+    PdfTab *tab = currentTab();
+    if (!tab || !tab->editorOverlay())
+        return;
+    EditorOverlay *overlay = tab->editorOverlay();
+    overlay->setShowRulers(Settings::editorShowRulers());
+    overlay->setShowGrid(Settings::editorShowGrid());
+    overlay->setSnapToGrid(Settings::editorSnapGrid());
+    overlay->setSnapToObjects(Settings::editorSnapObjects());
+    const QString unit = Settings::editorUnit();
+    if (unit == QLatin1String("mm"))
+        overlay->setUnit(EditorOverlay::Unit::Millimeters);
+    else if (unit == QLatin1String("cm"))
+        overlay->setUnit(EditorOverlay::Unit::Centimeters);
+    else if (unit == QLatin1String("in"))
+        overlay->setUnit(EditorOverlay::Unit::Inches);
+    else
+        overlay->setUnit(EditorOverlay::Unit::Points);
+}
+
+void MainWindow::openImageEditor()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    ImageEditDialog dialog(m_jobs, tab->filePath(),
+                           QFileInfo(tab->filePath()).absolutePath(), this);
+    connect(&dialog, &ImageEditDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openCommandPalette()
+{
+    QList<CommandPaletteItem> items;
+    QSet<QAction *> seen;
+    const QList<QAction *> actions = findChildren<QAction *>();
+    for (QAction *action : actions) {
+        if (!action || action == m_commandPaletteAction || seen.contains(action))
+            continue;
+        const QString title = action->text().remove(QLatin1Char('&')).trimmed();
+        if (title.isEmpty())
+            continue;
+        seen.insert(action);
+        CommandPaletteItem item;
+        item.title = title;
+        item.subtitle = action->toolTip();
+        item.shortcut = action->shortcut().toString(QKeySequence::NativeText);
+        item.enabled = action->isEnabled();
+        item.callback = [action] {
+            if (action->isEnabled())
+                action->trigger();
+        };
+        items.append(item);
+    }
+    if (m_application.database()) {
+        for (const RecentFile &recent : m_application.database()->recentFiles(20)) {
+            if (recent.missing)
+                continue;
+            CommandPaletteItem item;
+            item.title = tr("Open recent: %1").arg(recent.displayName);
+            item.subtitle = recent.path;
+            item.callback = [this, path = recent.path] { openPaths({path}); };
+            items.append(item);
+        }
+        for (const WorkflowDefinition &workflow :
+             m_application.database()->workflows(50)) {
+            CommandPaletteItem item;
+            item.title = tr("Open workflow: %1").arg(workflow.name);
+            item.subtitle = workflow.description;
+            item.callback = [this, id = workflow.id] {
+                WorkflowStudioDialog dialog(m_jobs, m_application.database(), this);
+                dialog.selectWorkflow(id);
+                dialog.exec();
+            };
+            items.append(item);
+        }
+    }
+    CommandPaletteDialog dialog(items, this);
     dialog.exec();
 }
 
@@ -2369,6 +2707,16 @@ void MainWindow::applyIcons()
     set(m_propertiesAction, QStringLiteral("properties"));
     set(m_organizerAction, QStringLiteral("organizer"));
     set(m_documentToolsAction, QStringLiteral("tools"));
+    set(m_workflowAction, QStringLiteral("workflow"));
+    set(m_batchAction, QStringLiteral("batch"));
+    set(m_versionHistoryAction, QStringLiteral("versions"));
+    set(m_trashAction, QStringLiteral("trash"));
+    set(m_backupAction, QStringLiteral("backup"));
+    set(m_pdfaValidationAction, QStringLiteral("validate"));
+    set(m_printAction, QStringLiteral("print"));
+    set(m_attachmentsAction, QStringLiteral("attachment"));
+    set(m_imageEditAction, QStringLiteral("image"));
+    set(m_commandPaletteAction, QStringLiteral("search"));
     set(m_formAction, QStringLiteral("properties"));
     set(m_technicalInspectorAction, QStringLiteral("search"));
     set(m_draftsAction, QStringLiteral("draft"));
@@ -2477,6 +2825,44 @@ void MainWindow::retranslateUi()
     m_newDocumentAction->setToolTip(tr("Create a flowing rich-text document"));
     m_draftsAction->setText(tr("&Drafts…"));
     m_draftsAction->setToolTip(tr("Recover, rename or delete local drafts"));
+    m_workflowAction->setText(tr("Workflow &Studio…"));
+    m_workflowAction->setToolTip(
+        tr("Build, save and run ordered local document workflows"));
+    m_batchAction->setText(tr("&Batch processing…"));
+    m_batchAction->setToolTip(
+        tr("Process many documents with per-document results"));
+    m_versionHistoryAction->setText(tr("Version &history…"));
+    m_versionHistoryAction->setToolTip(
+        tr("Save, compare and restore explicit managed-document versions"));
+    m_trashAction->setText(tr("&Trash…"));
+    m_trashAction->setToolTip(
+        tr("Restore or permanently delete managed documents and versions"));
+    m_backupAction->setText(tr("&Backup and restore…"));
+    m_backupAction->setToolTip(
+        tr("Create or verify a local DocForge backup archive"));
+    m_pdfaValidationAction->setText(tr("Validate &PDF/A…"));
+    m_pdfaValidationAction->setToolTip(
+        tr("Validate a PDF independently with veraPDF"));
+    m_printAction->setText(tr("&Print…"));
+    m_printAction->setToolTip(
+        tr("Preview, print or save a print-ready PDF"));
+    m_attachmentsAction->setText(tr("&Attachments…"));
+    m_attachmentsAction->setToolTip(
+        tr("List, add, extract or remove embedded PDF attachments"));
+    m_imageEditAction->setText(tr("Existing &images…"));
+    m_imageEditAction->setToolTip(
+        tr("Inspect, extract, replace or transform existing image occurrences"));
+    m_commandPaletteAction->setText(tr("Command &palette"));
+    m_commandPaletteAction->setToolTip(
+        tr("Search commands, recent documents, workflows and settings"));
+    m_rulersAction->setText(tr("Show &rulers"));
+    m_gridAction->setText(tr("Show &grid"));
+    m_snapGridAction->setText(tr("Snap to &grid"));
+    m_snapObjectsAction->setText(tr("Snap to &objects and page"));
+    const QStringList unitNames = {tr("Points"), tr("Millimeters"),
+                                   tr("Centimeters"), tr("Inches")};
+    for (int index = 0; index < m_editorUnitGroup->actions().size(); ++index)
+        m_editorUnitGroup->actions().at(index)->setText(unitNames.value(index));
     m_documentToolsAction->setText(tr("&Document tools…"));
     m_documentToolsAction->setToolTip(
         tr("OCR, conversion, tables, comparison, redaction and utilities"));

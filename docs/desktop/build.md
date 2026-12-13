@@ -8,8 +8,9 @@
 - Qt 6.6 or newer with Core, Gui, Widgets, Network, Sql, Pdf, Svg, Concurrent,
   PrintSupport and LinguistTools
 - qpdf development package (`qpdf::libqpdf` CMake target)
+- `curl`, `gpg`, `unzip` and Java when provisioning veraPDF
 - Optional runtime tools: Poppler utilities, Ghostscript, LibreOffice,
-  Tesseract language data, Java/veraPDF
+  Tesseract language data, Java and project-scoped veraPDF
 - Optional Python helper runtime with `pikepdf`, `reportlab`, `ocrmypdf` and
   `Pillow` for editing, OCR, document tools and visual comparison
 
@@ -53,6 +54,27 @@ operations still work; editor export, organizer, native text replacement,
 annotations and advanced document tools report an explicit unavailable state.
 Office conversion additionally requires `soffice`; PDF/A conversion requires
 Ghostscript; redaction, table extraction and comparison require Poppler.
+
+Install the official veraPDF validator into the git-ignored project directory
+with checksum and signature verification:
+
+```sh
+./scripts/install-verapdf.sh
+```
+
+The script requires `curl`, `unzip`, `gpg` and a Java runtime, and writes only
+under `desktop/.verapdf/`. It records/uses the pinned version 1.30.4 and
+verifies the published SHA-256 and GPG signature.
+
+## Performance executable
+
+```sh
+cmake --build --preset dev --target docforge_performance
+QT_QPA_PLATFORM=offscreen ./build/dev/tests/docforge_performance
+```
+
+The executable is not a CTest case; results are recorded in
+`docs/desktop/performance.md`.
 
 ## Test
 

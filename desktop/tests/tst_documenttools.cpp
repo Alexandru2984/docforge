@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -15,10 +16,14 @@
 
 #include "core/Database.h"
 #include "TestJobs.h"
+#include "processing/ImageService.h"
 #include "processing/InspectionService.h"
+#include "processing/ReconstructionService.h"
 #include "processing/JobManager.h"
+#include "ui/AttachmentManagerDialog.h"
 #include "ui/DocumentToolsDialog.h"
 #include "ui/FormDialog.h"
+#include "ui/ImageEditDialog.h"
 #include "ui/TechnicalInspectorDialog.h"
 #include "processing/Capabilities.h"
 #include "processing/HelperRuntime.h"
@@ -97,6 +102,7 @@ private slots:
     void convertsPdfToDocx();
     void extractsTables();
     void convertsPdfAWithoutClaimingValidation();
+    void validatesPdfAWithVeraPdf();
     void fillsAndFlattensForms();
     void fillsTypedFormFields();
     void sanitizesSensitiveStructures();
@@ -106,6 +112,9 @@ private slots:
     void imposesBooklet();
     void encryptsAndDecrypts();
     void extractsAttachments();
+    void managesAttachments();
+    void editsExistingImages();
+    void reconstructsFlowingDocument();
     void comparesVisualDocuments();
     void inspectsTechnicalStructure();
     void fillsFormsThroughDialog();
@@ -401,13 +410,71 @@ void TestDocumentTools::convertsPdfAWithoutClaimingValidation()
     QFile reportFile(publishedReport);
     QVERIFY(reportFile.open(QIODevice::ReadOnly));
     const QString reportText = QString::fromUtf8(reportFile.readAll());
-    QVERIFY(reportText.contains(QStringLiteral("not been validated")));
+    const QString verapdf = Capabilities::findVeraPdf();
+    if (verapdf.isEmpty()) {
+        QVERIFY(reportText.contains(QStringLiteral("not been validated")));
+    } else {
+        QVERIFY2(reportText.contains(QStringLiteral("PASS")),
+                 qPrintable(reportText.left(500)));
+    }
     const QString metadata = runPython(
         QStringLiteral("import pikepdf,sys;"
                        "p=pikepdf.open(sys.argv[1]);m=p.Root.get('/Metadata');"
                        "print(m.read_bytes().decode('utf-8','replace') if m else '')"),
         {result.outputs.front()});
     QVERIFY(metadata.contains(QStringLiteral("pdfaid:part")));
+}
+
+void TestDocumentTools::validatesPdfAWithVeraPdf()
+{
+    const QString verapdf = Capabilities::findVeraPdf();
+    if (verapdf.isEmpty()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_VERAPDF"))
+            QFAIL("veraPDF is required for PDF/A validation tests");
+        QSKIP("veraPDF is not available");
+    }
+    const QString source = fixturePath(QStringLiteral("simple.pdf"));
+    QJsonObject conversionPlan;
+    conversionPlan.insert(QStringLiteral("input"), source);
+    conversionPlan.insert(QStringLiteral("profile"), QStringLiteral("2b"));
+    const OperationResult converted = runTool(
+        QStringLiteral("run_web_tool.py"), {QStringLiteral("pdfa.py")},
+        conversionPlan, {source}, QStringLiteral("validated.pdf"),
+        QStringLiteral("validate-pdfa"));
+    QVERIFY2(converted.ok, qPrintable(converted.errorMessage));
+    QCOMPARE(converted.details.value(QStringLiteral("validation")).toString(),
+             QStringLiteral("passed"));
+
+    const QString report = m_output->filePath(QStringLiteral("validation.txt"));
+    QJsonObject validatePlan;
+    validatePlan.insert(QStringLiteral("input"), converted.outputs.front());
+    validatePlan.insert(QStringLiteral("profile"), QStringLiteral("2b"));
+    validatePlan.insert(QStringLiteral("report"), report);
+    const OperationResult valid = runTool(
+        QStringLiteral("validate_pdfa.py"), {}, validatePlan,
+        {converted.outputs.front()}, QStringLiteral("validation.txt"),
+        QStringLiteral("validate-existing"));
+    QVERIFY2(valid.ok, qPrintable(valid.errorMessage));
+    QCOMPARE(valid.details.value(QStringLiteral("validation")).toString(),
+             QStringLiteral("passed"));
+    QFile reportFile(valid.outputs.front());
+    QVERIFY(reportFile.open(QIODevice::ReadOnly));
+    QVERIFY(reportFile.readAll().contains("PASS"));
+
+    const QString badReport = m_output->filePath(QStringLiteral("invalid.txt"));
+    QJsonObject badPlan;
+    badPlan.insert(QStringLiteral("input"), source);
+    badPlan.insert(QStringLiteral("profile"), QStringLiteral("2b"));
+    badPlan.insert(QStringLiteral("report"), badReport);
+    const OperationResult invalid = runTool(
+        QStringLiteral("validate_pdfa.py"), {}, badPlan, {source},
+        QStringLiteral("invalid.txt"), QStringLiteral("validate-invalid"));
+    QVERIFY2(invalid.ok, qPrintable(invalid.errorMessage));
+    QCOMPARE(invalid.details.value(QStringLiteral("validation")).toString(),
+             QStringLiteral("failed"));
+    QFile invalidReport(invalid.outputs.front());
+    QVERIFY(invalidReport.open(QIODevice::ReadOnly));
+    QVERIFY(invalidReport.readAll().contains("FAIL"));
 }
 
 void TestDocumentTools::fillsAndFlattensForms()
@@ -768,6 +835,184 @@ void TestDocumentTools::extractsAttachments()
     QFile attachment(result.outputs.front());
     QVERIFY(attachment.open(QIODevice::ReadOnly));
     QVERIFY(attachment.readAll().contains("DocForge attachment content"));
+}
+
+void TestDocumentTools::managesAttachments()
+{
+    const QString source = m_output->filePath(QStringLiteral("managed-attachments.pdf"));
+    QProcess generator;
+    generator.start(HelperRuntime::instance().pythonPath(),
+                    {QStringLiteral(DOCFORGE_SOURCE_DIR) +
+                         QStringLiteral("/tests/fixtures/generate_attachments.py"),
+                     source});
+    QVERIFY(generator.waitForFinished(30000));
+    QCOMPARE(generator.exitCode(), 0);
+    const QString local = m_output->filePath(QStringLiteral("added.txt"));
+    QFile localFile(local);
+    QVERIFY(localFile.open(QIODevice::WriteOnly));
+    localFile.write("Added attachment content");
+    localFile.close();
+
+    QJsonObject addPlan;
+    addPlan.insert(QStringLiteral("input"), source);
+    addPlan.insert(QStringLiteral("action"), QStringLiteral("add"));
+    addPlan.insert(QStringLiteral("files"), QJsonArray{local});
+    const OperationResult added = runTool(
+        QStringLiteral("attachments.py"), {}, addPlan, {source},
+        QStringLiteral("with-attachment.pdf"), QStringLiteral("attach-add"));
+    QVERIFY2(added.ok, qPrintable(added.errorMessage));
+    QVERIFY(qpdfCheck(added.outputs.front()));
+    QJsonObject inspection;
+    QString error;
+    QVERIFY(InspectionService::inspect(added.outputs.front(), &inspection, &error));
+    QCOMPARE(inspection.value(QStringLiteral("attachments")).toArray().size(), 2);
+
+    const QString extraction = m_output->filePath(QStringLiteral("selected-extract"));
+    QJsonObject extractPlan;
+    extractPlan.insert(QStringLiteral("input"), added.outputs.front());
+    extractPlan.insert(QStringLiteral("action"), QStringLiteral("extract"));
+    extractPlan.insert(QStringLiteral("output_dir"), extraction);
+    extractPlan.insert(QStringLiteral("names"), QJsonArray{QStringLiteral("added.txt")});
+    const OperationResult extracted = runTool(
+        QStringLiteral("attachments.py"), {}, extractPlan, {added.outputs.front()},
+        QStringLiteral("attachment.txt"), QStringLiteral("attach-extract"));
+    QVERIFY2(extracted.ok, qPrintable(extracted.errorMessage));
+    QString extractedFile;
+    for (const QString &output : extracted.outputs)
+        if (output.endsWith(QStringLiteral("added.txt")))
+            extractedFile = output;
+    QVERIFY(!extractedFile.isEmpty());
+    QFile extractedData(extractedFile);
+    QVERIFY(extractedData.open(QIODevice::ReadOnly));
+    QCOMPARE(extractedData.readAll(), QByteArray("Added attachment content"));
+
+    QJsonObject removePlan;
+    removePlan.insert(QStringLiteral("input"), added.outputs.front());
+    removePlan.insert(QStringLiteral("action"), QStringLiteral("remove"));
+    removePlan.insert(QStringLiteral("names"), QJsonArray{QStringLiteral("added.txt")});
+    const OperationResult removed = runTool(
+        QStringLiteral("attachments.py"), {}, removePlan, {added.outputs.front()},
+        QStringLiteral("without-attachment.pdf"), QStringLiteral("attach-remove"));
+    QVERIFY2(removed.ok, qPrintable(removed.errorMessage));
+    QVERIFY(InspectionService::inspect(removed.outputs.front(), &inspection, &error));
+    QCOMPARE(inspection.value(QStringLiteral("attachments")).toArray().size(), 1);
+    QVERIFY(inspection.value(QStringLiteral("attachments")).toArray()
+                .first().toObject().value(QStringLiteral("name")).toString()
+                .contains(QStringLiteral("note.txt")));
+
+    JobManager jobs(nullptr, *m_capabilities);
+    AttachmentManagerDialog dialog(&jobs, source, m_output->path());
+    QTRY_VERIFY_WITH_TIMEOUT(dialog.loaded(), 30000);
+    QCOMPARE(dialog.attachmentCount(), 1);
+}
+
+void TestDocumentTools::editsExistingImages()
+{
+    const QString source = m_output->filePath(QStringLiteral("images.pdf"));
+    QProcess generator;
+    generator.start(HelperRuntime::instance().pythonPath(),
+                    {QStringLiteral(DOCFORGE_SOURCE_DIR) +
+                         QStringLiteral("/tests/fixtures/generate_images.py"),
+                     source});
+    QVERIFY(generator.waitForFinished(30000));
+    QCOMPARE(generator.exitCode(), 0);
+    QVERIFY(QFileInfo::exists(source + QStringLiteral(".shared.pdf")));
+    const QByteArray sourceHash = hashFile(source);
+
+    const ImageListResult list = ImageService::list(source);
+    QVERIFY2(list.ok, qPrintable(list.error));
+    QCOMPARE(list.images.size(), 1);
+    const QJsonObject image = list.images.first().toObject();
+    QCOMPARE(image.value(QStringLiteral("width")).toInt(), 200);
+    QCOMPARE(image.value(QStringLiteral("height")).toInt(), 100);
+    QVERIFY(image.value(QStringLiteral("editable_transform")).toBool());
+    QVERIFY(!image.value(QStringLiteral("shared")).toBool());
+
+    const ImageListResult sharedList =
+        ImageService::list(source + QStringLiteral(".shared.pdf"));
+    QVERIFY(sharedList.ok);
+    QCOMPARE(sharedList.images.size(), 2);
+    QVERIFY(sharedList.images.first().toObject()
+                .value(QStringLiteral("shared")).toBool());
+
+    const QString green = m_output->filePath(QStringLiteral("green.png"));
+    QImage greenImage(200, 100, QImage::Format_RGB32);
+    greenImage.fill(QColor(0x1f, 0xa0, 0x50));
+    QVERIFY(greenImage.save(green));
+    QJsonObject replacePlan;
+    replacePlan.insert(QStringLiteral("input"), source);
+    replacePlan.insert(QStringLiteral("action"), QStringLiteral("replace"));
+    replacePlan.insert(QStringLiteral("page"), 0);
+    replacePlan.insert(QStringLiteral("occurrence"), 0);
+    replacePlan.insert(QStringLiteral("image"), green);
+    const OperationResult replaced = runTool(
+        QStringLiteral("images.py"), {}, replacePlan, {source},
+        QStringLiteral("images-replaced.pdf"), QStringLiteral("image-replace"));
+    QVERIFY2(replaced.ok, qPrintable(replaced.errorMessage));
+    QVERIFY(qpdfCheck(replaced.outputs.front()));
+    const ImageListResult afterReplace = ImageService::list(replaced.outputs.front());
+    QCOMPARE(afterReplace.images.size(), 1);
+    QCOMPARE(afterReplace.images.first().toObject()
+                 .value(QStringLiteral("rect")).toArray(),
+             image.value(QStringLiteral("rect")).toArray());
+
+    QJsonObject transformPlan;
+    transformPlan.insert(QStringLiteral("input"), source);
+    transformPlan.insert(QStringLiteral("action"), QStringLiteral("transform"));
+    transformPlan.insert(QStringLiteral("page"), 0);
+    transformPlan.insert(QStringLiteral("occurrence"), 0);
+    transformPlan.insert(QStringLiteral("x"), 50);
+    transformPlan.insert(QStringLiteral("y"), 200);
+    transformPlan.insert(QStringLiteral("w"), 120);
+    transformPlan.insert(QStringLiteral("h"), 60);
+    transformPlan.insert(QStringLiteral("rotation"), 0);
+    const OperationResult transformed = runTool(
+        QStringLiteral("images.py"), {}, transformPlan, {source},
+        QStringLiteral("images-transformed.pdf"), QStringLiteral("image-transform"));
+    QVERIFY2(transformed.ok, qPrintable(transformed.errorMessage));
+    QVERIFY(qpdfCheck(transformed.outputs.front()));
+    const ImageListResult afterTransform =
+        ImageService::list(transformed.outputs.front());
+    const QJsonArray rect = afterTransform.images.first().toObject()
+                                .value(QStringLiteral("rect")).toArray();
+    QVERIFY(qAbs(rect.at(0).toDouble() - 50.0) < 0.5);
+    QVERIFY(qAbs(rect.at(1).toDouble() - 200.0) < 0.5);
+    QVERIFY(qAbs(rect.at(2).toDouble() - 120.0) < 0.5);
+    QVERIFY(qAbs(rect.at(3).toDouble() - 60.0) < 0.5);
+
+    const QString extraction = m_output->filePath(QStringLiteral("image-extract"));
+    QJsonObject extractPlan;
+    extractPlan.insert(QStringLiteral("input"), source);
+    extractPlan.insert(QStringLiteral("action"), QStringLiteral("extract"));
+    extractPlan.insert(QStringLiteral("output_dir"), extraction);
+    extractPlan.insert(QStringLiteral("items"), QJsonArray{image});
+    const OperationResult extractedImage = runTool(
+        QStringLiteral("images.py"), {}, extractPlan, {source},
+        QStringLiteral("image.png"), QStringLiteral("image-extract"));
+    QVERIFY2(extractedImage.ok, qPrintable(extractedImage.errorMessage));
+    QVERIFY(!extractedImage.outputs.isEmpty());
+    QVERIFY(QFileInfo(extractedImage.outputs.front()).size() > 0);
+
+    JobManager jobs(nullptr, *m_capabilities);
+    ImageEditDialog dialog(&jobs, source, m_output->path());
+    QTRY_VERIFY_WITH_TIMEOUT(dialog.loaded(), 30000);
+    QCOMPARE(dialog.imageCount(), 1);
+    QCOMPARE(hashFile(source), sourceHash);
+}
+
+void TestDocumentTools::reconstructsFlowingDocument()
+{
+    const ReconstructionResult result = ReconstructionService::reconstruct(
+        fixturePath(QStringLiteral("simple.pdf")));
+    QVERIFY2(result.ok, qPrintable(result.error));
+    QCOMPARE(result.pages, 3);
+    QVERIFY(result.headings >= 1);
+    QVERIFY(result.paragraphs >= 1);
+    QVERIFY(result.html.contains(QStringLiteral("Page one heading")));
+    QVERIFY(result.html.contains(QStringLiteral("page-break-before")));
+    QVERIFY(result.html.contains(QStringLiteral("<h2>")) ||
+            result.html.contains(QStringLiteral("<h1>")));
+    QVERIFY(!result.warnings.isEmpty());
 }
 
 void TestDocumentTools::comparesVisualDocuments()

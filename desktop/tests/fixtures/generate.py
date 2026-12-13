@@ -155,6 +155,11 @@ def main(outdir):
         {"width": 595, "height": 842, "stream": " "},
     ], title="Blank page fixture")
 
+    build_pdf(os.path.join(outdir, "blank-mixed.pdf"), [
+        {"width": 595, "height": 842, "stream": " "},
+        {"text": "Text after blank", "width": 595, "height": 842},
+    ], title="Mixed blank page fixture")
+
     build_pdf(os.path.join(outdir, "form.pdf"), [
         {"text": "Form fixture page", "width": 595, "height": 842},
     ], title="Form and widget fixture", form=True)

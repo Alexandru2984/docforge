@@ -21,6 +21,12 @@
 - The optional Python helper runs locally with `pikepdf`, `reportlab`,
   `ocrmypdf` and `Pillow`; OCR uses the locally installed Tesseract models. No
   network access is used by the scripts.
+- veraPDF is installed once from the official distribution with checksum/GPG
+  verification and runs as a bounded local subprocess. Validation does not
+  contact certificate or timestamp URLs.
+- Workflows, batch jobs, version history, trash and backups operate only on
+  local files. Backup archives record external reference paths in the manifest
+  but do not copy those files.
 - LibreOffice conversions use a task-owned profile, high macro security,
   `--headless`, `--norestore`, `--nolockcheck` and `--nodefault`.
 - PDF/A conversion and redaction use local Ghostscript/Poppler processes; no
@@ -63,6 +69,21 @@
 - Sanitization removes metadata, JavaScript actions, embedded files, names,
   permissions, outlines and form structures on request; the UI states the
   scope before running.
+- Version history stores explicit copies under application data. External
+  library references are never moved, overwritten, versioned automatically or
+  deleted by version/trash actions.
+- Trash is logical and conservative. Permanent deletion requires an explicit
+  confirmation and only removes paths inside DocForge-managed storage.
+- Backup creation uses a consistent SQLite snapshot and hashes every included
+  file. Restore verifies hashes and extracts into a new isolated folder; it does
+  not overwrite the live profile.
+- Existing-image editing replaces only the selected occurrence. Shared image
+  resources are redirected per occurrence, and unsupported/nested placements
+  remain read-only.
+- Printing is never automatic: preview, native print dialog and print-ready PDF
+  export require an explicit user action.
+- Signature inspection remains structural only and must not be described as
+  cryptographic validation or trusted identity.
 - Flowing-document export uses Qt text layout and writes a new PDF; it does not
   round-trip DOCX or reconstruct arbitrary PDFs.
 

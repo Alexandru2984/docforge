@@ -67,10 +67,15 @@ QString AppPaths::draftsDir()
     return QDir(dataDir()).filePath(QStringLiteral("drafts"));
 }
 
+QString AppPaths::versionsDir()
+{
+    return QDir(dataDir()).filePath(QStringLiteral("versions"));
+}
+
 bool AppPaths::ensureDirs(QString *error)
 {
     const QStringList dirs{dataDir(), cacheDir(), tempDir(), logsDir(),
-                           libraryDir(), draftsDir()};
+                           libraryDir(), draftsDir(), versionsDir()};
     for (const QString &dir : dirs) {
         if (!QDir().mkpath(dir)) {
             if (error)

@@ -4,6 +4,8 @@
 #include <QHash>
 #include <QStringList>
 
+#include <memory>
+
 #include "editor/EditorOverlay.h"
 #include "pdf/PdfView.h"
 #include "processing/Capabilities.h"
@@ -28,6 +30,7 @@ namespace df {
 
 class Application;
 class HomeWidget;
+class DocumentLifecycle;
 class JobManager;
 class PdfTab;
 class EditorInspector;
@@ -102,6 +105,17 @@ private:
     void openNewDocument();
     void openAnnotationDialog();
     void openDocumentTools();
+    void openWorkflowStudio();
+    void openBatchDialog();
+    void openVersionHistory();
+    void openTrash();
+    void openBackupDialog();
+    void openPdfaValidation();
+    void openPrintDialog();
+    void openAttachmentManager();
+    void openImageEditor();
+    void openCommandPalette();
+    void applyEditorAids();
     void openFormDialog();
     void openTechnicalInspector();
     void manageAnnotations();
@@ -125,6 +139,7 @@ private:
 
     Application &m_application;
     JobManager *m_jobs{nullptr};
+    std::unique_ptr<DocumentLifecycle> m_lifecycle;
 
     QTabWidget *m_tabs{nullptr};
     HomeWidget *m_home{nullptr};
@@ -222,6 +237,21 @@ private:
     QAction *m_annotateAction{nullptr};
     QAction *m_manageAnnotationsAction{nullptr};
     QAction *m_documentToolsAction{nullptr};
+    QAction *m_workflowAction{nullptr};
+    QAction *m_batchAction{nullptr};
+    QAction *m_versionHistoryAction{nullptr};
+    QAction *m_trashAction{nullptr};
+    QAction *m_backupAction{nullptr};
+    QAction *m_pdfaValidationAction{nullptr};
+    QAction *m_printAction{nullptr};
+    QAction *m_attachmentsAction{nullptr};
+    QAction *m_imageEditAction{nullptr};
+    QAction *m_commandPaletteAction{nullptr};
+    QAction *m_rulersAction{nullptr};
+    QAction *m_gridAction{nullptr};
+    QAction *m_snapGridAction{nullptr};
+    QAction *m_snapObjectsAction{nullptr};
+    QActionGroup *m_editorUnitGroup{nullptr};
     QAction *m_formAction{nullptr};
     QAction *m_technicalInspectorAction{nullptr};
     QAction *m_reconstructAction{nullptr};

@@ -3,6 +3,7 @@
 #include <QHash>
 #include <QList>
 #include <QPointF>
+#include <QLineF>
 #include <QPolygonF>
 #include <QWidget>
 
@@ -33,7 +34,34 @@ public:
     };
     Q_ENUM(Tool)
 
+    enum class Unit {
+        Points,
+        Millimeters,
+        Centimeters,
+        Inches,
+    };
+    Q_ENUM(Unit)
+
     explicit EditorOverlay(PdfView *viewer, QWidget *parent = nullptr);
+
+    void setShowRulers(bool show);
+    bool showRulers() const { return m_showRulers; }
+    void setShowGrid(bool show);
+    bool showGrid() const { return m_showGrid; }
+    void setGridSize(qreal points);
+    qreal gridSize() const { return m_gridSize; }
+    void setSnapToGrid(bool snap);
+    bool snapToGrid() const { return m_snapGrid; }
+    void setSnapToObjects(bool snap);
+    bool snapToObjects() const { return m_snapObjects; }
+    void setUnit(Unit unit);
+    Unit unit() const { return m_unit; }
+    void addGuide(const QLineF &guide);
+    void clearGuides();
+    QList<QLineF> guides() const { return m_guides; }
+    QPointF snapPagePoint(const QPointF &point) const;
+    static QString unitLabel(Unit unit);
+    static qreal pointsForUnit(qreal value, Unit unit);
 
     void setDocument(EditorDocument *document);
     EditorDocument *document() const { return m_document; }
@@ -75,6 +103,7 @@ private:
         Marquee,
         Create,
         Ink,
+        Guide,
     };
 
     struct ObjectSnapshot
@@ -89,6 +118,9 @@ private:
                      const QRectF &pageRect) const;
     void paintSelection(QPainter &painter, int page) const;
     void paintNativeText(QPainter &painter, int page) const;
+    void paintEditorAids(QPainter &painter, int page, const QRectF &pageRect) const;
+    void paintRulers(QPainter &painter, int page, const QRectF &pageRect) const;
+    QPointF snapCandidates(QPointF point, qreal thresholdX, qreal thresholdY) const;
     void paintObjectText(QPainter &painter, int page, const EditorObject &object) const;
     QPolygonF objectPolygon(const EditorObject &object) const;
     QPolygonF mappedPolygon(int page, const QPolygonF &polygon) const;
@@ -123,6 +155,17 @@ private:
     qreal m_angleStart{0};
     qreal m_angleInitial{0};
     bool m_nativeTextMode{false};
+    bool m_showRulers{false};
+    bool m_showGrid{false};
+    bool m_snapGrid{false};
+    bool m_snapObjects{true};
+    qreal m_gridSize{18.0};
+    Unit m_unit{Unit::Points};
+    QList<QLineF> m_guides;
+    mutable QList<QLineF> m_activeSnapLines;
+    bool m_dragGuideVertical{true};
+    qreal m_dragGuideValue{0};
+    int m_dragGuideIndex{-1};
     QList<NativeTextRun> m_nativeRuns;
     QLineEdit *m_inlineEditor{nullptr};
     int m_inlineRun{-1};

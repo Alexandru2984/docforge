@@ -284,8 +284,22 @@ def main():
             except Exception:
                 pass
             try:
-                for attachment_name in pdf.attachments.keys():
-                    result["attachments"].append(str(attachment_name))
+                for attachment_name, attachment in pdf.attachments.items():
+                    item = {"name": str(attachment_name), "size": 0,
+                            "mime": "", "description": ""}
+                    try:
+                        item["size"] = len(attachment.get_file().read_bytes())
+                    except Exception:
+                        pass
+                    try:
+                        item["mime"] = str(attachment.get("/F", "") or "")
+                    except Exception:
+                        pass
+                    try:
+                        item["description"] = str(attachment.get("/Desc", "") or "")
+                    except Exception:
+                        pass
+                    result["attachments"].append(item)
             except Exception:
                 pass
             try:

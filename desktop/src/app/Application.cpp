@@ -9,6 +9,7 @@
 
 #include "core/AppPaths.h"
 #include "core/Database.h"
+#include "workflow/Workflow.h"
 #include "core/Settings.h"
 
 static void initDocForgeResources()
@@ -58,6 +59,14 @@ bool Application::initialize(QString *error)
             tr("Local history is unavailable: %1").arg(databaseError);
         delete m_database;
         m_database = nullptr;
+    } else {
+        const int interrupted = m_database->markInterruptedJobs();
+        if (interrupted > 0) {
+            m_startupWarning += (m_startupWarning.isEmpty() ? QString()
+                                                            : QStringLiteral("\n")) +
+                                tr("%1 interrupted job(s) were recorded from the previous session.")
+                                    .arg(interrupted);
+        }
     }
 
     connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this,
@@ -133,6 +142,7 @@ void Application::setLanguage(const QString &language)
     m_language = normalized;
     Settings::setLanguage(normalized);
     installTranslators();
+    reloadWorkflowTranslations();
     emit languageChanged();
 }
 

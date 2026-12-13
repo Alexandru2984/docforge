@@ -18,8 +18,10 @@ inline bool waitForJob(JobManager *jobs, quint64 id, JobInfo *info = nullptr,
     timer.start();
     while (timer.elapsed() < timeoutMs) {
         const JobInfo job = jobs->job(id);
-        if (job.state == JobState::Succeeded || job.state == JobState::Failed ||
-            job.state == JobState::Canceled) {
+        if (job.state == JobState::Succeeded ||
+            job.state == JobState::PartiallySucceeded ||
+            job.state == JobState::Failed || job.state == JobState::Canceled ||
+            job.state == JobState::Interrupted) {
             if (info)
                 *info = job;
             return true;

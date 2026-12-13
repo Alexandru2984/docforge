@@ -8,6 +8,8 @@
 #include <QSqlQuery>
 #include <QVariant>
 
+#include "workflow/Workflow.h"
+
 #include <atomic>
 
 namespace df {
@@ -102,7 +104,7 @@ bool Database::migrate(QString *error)
         return false;
     }
     int version = versionQuery.value(0).toInt();
-    if (version > 2) {
+    if (version > 3) {
         setError(QStringLiteral("The local database was created by a newer version"));
         if (error)
             *error = m_lastError;
@@ -202,6 +204,56 @@ bool Database::migrate(QString *error)
     };
     if (version < 2) {
         for (const QString &statement : versionTwo) {
+            if (!query.exec(statement)) {
+                m_db.rollback();
+                setError(query.lastError().text());
+                if (error)
+                    *error = m_lastError;
+                return false;
+            }
+        }
+    }
+
+    const QStringList versionThree = {
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS workflows ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " name TEXT NOT NULL,"
+            " description TEXT NOT NULL DEFAULT '',"
+            " steps TEXT NOT NULL DEFAULT '[]',"
+            " created_at INTEGER NOT NULL,"
+            " updated_at INTEGER NOT NULL)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS idx_workflows_updated"
+            " ON workflows(updated_at DESC)"),
+        QStringLiteral(
+            "ALTER TABLE job_history ADD COLUMN details TEXT NOT NULL DEFAULT '{}'"),
+        QStringLiteral(
+            "ALTER TABLE job_history ADD COLUMN title TEXT NOT NULL DEFAULT ''"),
+        QStringLiteral(
+            "ALTER TABLE library_items ADD COLUMN trashed_at INTEGER NOT NULL DEFAULT 0"),
+        QStringLiteral(
+            "CREATE TABLE IF NOT EXISTS document_versions ("
+            " id INTEGER PRIMARY KEY AUTOINCREMENT,"
+            " document_id INTEGER NOT NULL,"
+            " version_number INTEGER NOT NULL,"
+            " revision_name TEXT NOT NULL DEFAULT '',"
+            " notes TEXT NOT NULL DEFAULT '',"
+            " path TEXT NOT NULL,"
+            " size_bytes INTEGER NOT NULL DEFAULT 0,"
+            " sha256 TEXT NOT NULL DEFAULT '',"
+            " operation TEXT NOT NULL DEFAULT '',"
+            " created_at INTEGER NOT NULL,"
+            " trashed_at INTEGER NOT NULL DEFAULT 0,"
+            " UNIQUE(document_id, version_number),"
+            " FOREIGN KEY(document_id) REFERENCES library_items(id) ON DELETE CASCADE)"),
+        QStringLiteral(
+            "CREATE INDEX IF NOT EXISTS idx_versions_document"
+            " ON document_versions(document_id, version_number DESC)"),
+        QStringLiteral("PRAGMA user_version = 3"),
+    };
+    if (version < 3) {
+        for (const QString &statement : versionThree) {
             if (!query.exec(statement)) {
                 m_db.rollback();
                 setError(query.lastError().text());
@@ -332,26 +384,73 @@ bool Database::clearRecentFiles(bool keepFavorites)
 qint64 Database::recordJob(const QString &kind, const QStringList &inputs,
                            const QString &outputDir, const QString &status,
                            const QString &error, const QDateTime &startedAt,
-                           qint64 durationMs)
+                           qint64 durationMs, const QString &details,
+                           const QString &title)
 {
     if (!isOpen())
         return 0;
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral(
-        "INSERT INTO job_history(kind, inputs, output_dir, status, error,"
-        " started_at, duration_ms) VALUES(?, ?, ?, ?, ?, ?, ?)"));
-    query.addBindValue(kind);
+        "INSERT INTO job_history(kind, title, inputs, output_dir, status, error,"
+        " started_at, duration_ms, details)"
+        " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    query.addBindValue(kind.isNull() ? QStringLiteral("") : kind);
+    query.addBindValue(title.isNull() ? QStringLiteral("") : title);
     query.addBindValue(jsonStringList(inputs));
-    query.addBindValue(outputDir);
+    query.addBindValue(outputDir.isNull() ? QStringLiteral("") : outputDir);
     query.addBindValue(status);
     query.addBindValue(error.isNull() ? QStringLiteral("") : error);
     query.addBindValue(startedAt.toSecsSinceEpoch());
     query.addBindValue(durationMs);
+    query.addBindValue(details.isEmpty() ? QStringLiteral("{}") : details);
     if (!query.exec()) {
         setError(query.lastError().text());
         return 0;
     }
     return query.lastInsertId().toLongLong();
+}
+
+qint64 Database::recordJobStart(const QString &kind, const QString &title,
+                                const QStringList &inputs,
+                                const QString &outputDir,
+                                const QString &details)
+{
+    return recordJob(kind, inputs, outputDir, QStringLiteral("running"),
+                     QString(), QDateTime::currentDateTime(), 0, details, title);
+}
+
+bool Database::finishJob(qint64 id, const QString &status, const QString &error,
+                         qint64 durationMs, const QString &details)
+{
+    if (!isOpen() || id <= 0)
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "UPDATE job_history SET status = ?, error = ?, duration_ms = ?,"
+        " details = ? WHERE id = ?"));
+    query.addBindValue(status);
+    query.addBindValue(error.isNull() ? QStringLiteral("") : error);
+    query.addBindValue(durationMs);
+    query.addBindValue(details.isEmpty() ? QStringLiteral("{}") : details);
+    query.addBindValue(id);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return true;
+}
+
+int Database::markInterruptedJobs()
+{
+    if (!isOpen())
+        return 0;
+    QSqlQuery query(m_db);
+    if (!query.exec(QStringLiteral(
+            "UPDATE job_history SET status = 'interrupted',"
+            " error = 'The application stopped before this job finished.'"
+            " WHERE status IN ('queued', 'running', 'canceling')")))
+        return 0;
+    return query.numRowsAffected();
 }
 
 QList<JobRecord> Database::jobHistory(int limit) const
@@ -361,8 +460,8 @@ QList<JobRecord> Database::jobHistory(int limit) const
         return records;
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral(
-        "SELECT id, kind, inputs, output_dir, status, error, started_at,"
-        " duration_ms FROM job_history ORDER BY started_at DESC LIMIT ?"));
+        "SELECT id, kind, title, inputs, output_dir, status, error, started_at,"
+        " duration_ms, details FROM job_history ORDER BY started_at DESC LIMIT ?"));
     query.addBindValue(limit);
     if (!query.exec())
         return records;
@@ -370,12 +469,14 @@ QList<JobRecord> Database::jobHistory(int limit) const
         JobRecord record;
         record.id = query.value(0).toLongLong();
         record.kind = query.value(1).toString();
-        record.inputs = parseStringList(query.value(2).toString());
-        record.outputDir = query.value(3).toString();
-        record.status = query.value(4).toString();
-        record.error = query.value(5).toString();
-        record.startedAt = QDateTime::fromSecsSinceEpoch(query.value(6).toLongLong());
-        record.durationMs = query.value(7).toLongLong();
+        record.title = query.value(2).toString();
+        record.inputs = parseStringList(query.value(3).toString());
+        record.outputDir = query.value(4).toString();
+        record.status = query.value(5).toString();
+        record.error = query.value(6).toString();
+        record.startedAt = QDateTime::fromSecsSinceEpoch(query.value(7).toLongLong());
+        record.durationMs = query.value(8).toLongLong();
+        record.details = query.value(9).toString();
         records.append(record);
     }
     return records;
@@ -412,6 +513,7 @@ QList<LibraryItem> Database::libraryItems(int limit) const
     query.prepare(QStringLiteral(
         "SELECT id, path, title, favorite, collection, tags, managed_path,"
         " size_bytes, page_count, added_at, updated_at FROM library_items"
+        " WHERE trashed_at = 0"
         " ORDER BY favorite DESC, updated_at DESC LIMIT ?"));
     query.addBindValue(limit);
     if (!query.exec())
@@ -435,6 +537,113 @@ QList<LibraryItem> Database::libraryItems(int limit) const
         items.append(item);
     }
     return items;
+}
+
+QList<LibraryItem> Database::trashedLibraryItems(int limit) const
+{
+    QList<LibraryItem> items;
+    if (!isOpen())
+        return items;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, path, title, favorite, collection, tags, managed_path,"
+        " size_bytes, page_count, added_at, updated_at FROM library_items"
+        " WHERE trashed_at > 0 ORDER BY trashed_at DESC LIMIT ?"));
+    query.addBindValue(limit);
+    if (!query.exec())
+        return items;
+    while (query.next()) {
+        LibraryItem item;
+        item.id = query.value(0).toLongLong();
+        item.path = query.value(1).toString();
+        item.title = query.value(2).toString();
+        item.favorite = query.value(3).toBool();
+        item.collection = query.value(4).toString();
+        item.tags = parseStringList(query.value(5).toString());
+        item.managedPath = query.value(6).toString();
+        item.sizeBytes = query.value(7).toLongLong();
+        item.pageCount = query.value(8).toInt();
+        item.addedAt = query.value(9).toLongLong();
+        item.updatedAt = query.value(10).toLongLong();
+        item.missing = !QFileInfo::exists(item.managedPath.isEmpty()
+                                              ? item.path
+                                              : item.managedPath);
+        items.append(item);
+    }
+    return items;
+}
+
+bool Database::setLibraryItemTrashed(qint64 id, bool trashed)
+{
+    if (!isOpen())
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "UPDATE library_items SET trashed_at = ?, updated_at = ? WHERE id = ?"));
+    query.addBindValue(trashed ? QDateTime::currentMSecsSinceEpoch() : 0);
+    query.addBindValue(QDateTime::currentMSecsSinceEpoch());
+    query.addBindValue(id);
+    return query.exec();
+}
+
+bool Database::deleteLibraryItemRecord(qint64 id)
+{
+    if (!isOpen())
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("DELETE FROM library_items WHERE id = ?"));
+    query.addBindValue(id);
+    return query.exec();
+}
+
+qint64 Database::libraryItemByPath(const QString &path) const
+{
+    if (!isOpen() || path.isEmpty())
+        return 0;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("SELECT id FROM library_items WHERE path = ?"));
+    query.addBindValue(QFileInfo(path).absoluteFilePath());
+    if (query.exec() && query.next())
+        return query.value(0).toLongLong();
+    return 0;
+}
+
+qint64 Database::libraryItemByManagedPath(const QString &path) const
+{
+    if (!isOpen() || path.isEmpty())
+        return 0;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id FROM library_items WHERE managed_path = ? AND trashed_at = 0"));
+    query.addBindValue(QFileInfo(path).absoluteFilePath());
+    if (query.exec() && query.next())
+        return query.value(0).toLongLong();
+    return 0;
+}
+
+qint64 Database::storageUsageBytes() const
+{
+    if (!isOpen())
+        return 0;
+    qint64 total = 0;
+    QSqlQuery items(m_db);
+    if (items.exec(QStringLiteral(
+            "SELECT managed_path, size_bytes FROM library_items"))) {
+        while (items.next()) {
+            const QString path = items.value(0).toString();
+            const QFileInfo info(path);
+            total += info.exists() ? info.size() : items.value(1).toLongLong();
+        }
+    }
+    QSqlQuery versions(m_db);
+    if (versions.exec(QStringLiteral(
+            "SELECT path, size_bytes FROM document_versions"))) {
+        while (versions.next()) {
+            const QFileInfo info(versions.value(0).toString());
+            total += info.exists() ? info.size() : versions.value(1).toLongLong();
+        }
+    }
+    return total;
 }
 
 qint64 Database::addLibraryItem(const QString &path, const QString &managedPath,
@@ -583,7 +792,7 @@ qint64 Database::saveDraft(const QString &kind, const QString &sourcePath,
         "INSERT INTO drafts(kind, source_path, name, draft_path, source_mtime,"
         " source_size, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)"));
     insert.addBindValue(kind);
-    insert.addBindValue(sourcePath);
+    insert.addBindValue(sourcePath.isNull() ? QStringLiteral("") : sourcePath);
     insert.addBindValue(name);
     insert.addBindValue(draftPath);
     insert.addBindValue(sourceMtime);
@@ -712,6 +921,330 @@ qint64 Database::duplicateDraft(qint64 id, const QString &newDraftPath)
     if (!query.exec())
         return 0;
     return query.lastInsertId().toLongLong();
+}
+
+
+QList<WorkflowDefinition> Database::workflows(int limit) const
+{
+    QList<WorkflowDefinition> records;
+    if (!isOpen())
+        return records;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, name, description, steps, created_at, updated_at"
+        " FROM workflows ORDER BY updated_at DESC LIMIT ?"));
+    query.addBindValue(limit);
+    if (!query.exec())
+        return records;
+    while (query.next()) {
+        WorkflowDefinition workflow;
+        workflow.id = query.value(0).toLongLong();
+        workflow.name = query.value(1).toString();
+        workflow.description = query.value(2).toString();
+        const QJsonDocument steps =
+            QJsonDocument::fromJson(query.value(3).toString().toUtf8());
+        workflow.steps = workflowStepsFromJson(steps.array());
+        workflow.createdAt = query.value(4).toLongLong();
+        workflow.updatedAt = query.value(5).toLongLong();
+        records.append(workflow);
+    }
+    return records;
+}
+
+WorkflowDefinition Database::workflowById(qint64 id) const
+{
+    WorkflowDefinition workflow;
+    if (!isOpen() || id <= 0)
+        return workflow;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, name, description, steps, created_at, updated_at"
+        " FROM workflows WHERE id = ?"));
+    query.addBindValue(id);
+    if (!query.exec() || !query.next())
+        return workflow;
+    workflow.id = query.value(0).toLongLong();
+    workflow.name = query.value(1).toString();
+    workflow.description = query.value(2).toString();
+    const QJsonDocument steps =
+        QJsonDocument::fromJson(query.value(3).toString().toUtf8());
+    workflow.steps = workflowStepsFromJson(steps.array());
+    workflow.createdAt = query.value(4).toLongLong();
+    workflow.updatedAt = query.value(5).toLongLong();
+    return workflow;
+}
+
+qint64 Database::saveWorkflow(const WorkflowDefinition &workflow, QString *error)
+{
+    if (!isOpen()) {
+        if (error)
+            *error = QStringLiteral("The database is not open.");
+        return 0;
+    }
+    QString validationError;
+    if (!validateWorkflow(workflow, &validationError)) {
+        if (error)
+            *error = validationError;
+        return 0;
+    }
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const QString steps = QString::fromUtf8(
+        QJsonDocument(workflowStepsToJson(workflow.steps))
+            .toJson(QJsonDocument::Compact));
+    QSqlQuery query(m_db);
+    if (workflow.id <= 0) {
+        query.prepare(QStringLiteral(
+            "INSERT INTO workflows(name, description, steps, created_at, updated_at)"
+            " VALUES(?, ?, ?, ?, ?)"));
+        query.addBindValue(workflow.name.trimmed());
+        query.addBindValue(workflow.description.isNull()
+                               ? QStringLiteral("")
+                               : workflow.description.trimmed());
+        query.addBindValue(steps);
+        query.addBindValue(now);
+        query.addBindValue(now);
+        if (!query.exec()) {
+            setError(query.lastError().text());
+            if (error)
+                *error = m_lastError;
+            return 0;
+        }
+        return query.lastInsertId().toLongLong();
+    }
+    query.prepare(QStringLiteral(
+        "UPDATE workflows SET name = ?, description = ?, steps = ?,"
+        " updated_at = ? WHERE id = ?"));
+    query.addBindValue(workflow.name.trimmed());
+    query.addBindValue(workflow.description.isNull()
+                           ? QStringLiteral("")
+                           : workflow.description.trimmed());
+    query.addBindValue(steps);
+    query.addBindValue(now);
+    query.addBindValue(workflow.id);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        if (error)
+            *error = m_lastError;
+        return 0;
+    }
+    return workflow.id;
+}
+
+bool Database::removeWorkflow(qint64 id)
+{
+    if (!isOpen() || id <= 0)
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("DELETE FROM workflows WHERE id = ?"));
+    query.addBindValue(id);
+    return query.exec();
+}
+
+qint64 Database::duplicateWorkflow(qint64 id, const QString &name, QString *error)
+{
+    WorkflowDefinition workflow = workflowById(id);
+    if (workflow.id == 0) {
+        if (error)
+            *error = QStringLiteral("The workflow no longer exists.");
+        return 0;
+    }
+    workflow.id = 0;
+    workflow.name = name.trimmed().isEmpty() ? workflow.name + QStringLiteral(" copy")
+                                             : name.trimmed();
+    return saveWorkflow(workflow, error);
+}
+
+QList<DocumentVersion> Database::documentVersions(qint64 documentId,
+                                                  bool includeTrashed) const
+{
+    QList<DocumentVersion> versions;
+    if (!isOpen() || documentId <= 0)
+        return versions;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, document_id, version_number, revision_name, notes, path,"
+        " sha256, operation, size_bytes, created_at, trashed_at"
+        " FROM document_versions WHERE document_id = ?%1"
+        " ORDER BY version_number DESC")
+                      .arg(includeTrashed ? QString() : QStringLiteral(" AND trashed_at = 0")));
+    query.addBindValue(documentId);
+    if (!query.exec())
+        return versions;
+    while (query.next()) {
+        DocumentVersion version;
+        version.id = query.value(0).toLongLong();
+        version.documentId = query.value(1).toLongLong();
+        version.versionNumber = query.value(2).toInt();
+        version.revisionName = query.value(3).toString();
+        version.notes = query.value(4).toString();
+        version.path = query.value(5).toString();
+        version.sha256 = query.value(6).toString();
+        version.operation = query.value(7).toString();
+        version.sizeBytes = query.value(8).toLongLong();
+        version.createdAt = query.value(9).toLongLong();
+        version.trashed = query.value(10).toLongLong() > 0;
+        versions.append(version);
+    }
+    return versions;
+}
+
+QList<DocumentVersion> Database::trashedDocumentVersions(int limit) const
+{
+    QList<DocumentVersion> versions;
+    if (!isOpen())
+        return versions;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, document_id, version_number, revision_name, notes, path,"
+        " sha256, operation, size_bytes, created_at, trashed_at"
+        " FROM document_versions WHERE trashed_at > 0"
+        " ORDER BY trashed_at DESC LIMIT ?"));
+    query.addBindValue(limit);
+    if (!query.exec())
+        return versions;
+    while (query.next()) {
+        DocumentVersion version;
+        version.id = query.value(0).toLongLong();
+        version.documentId = query.value(1).toLongLong();
+        version.versionNumber = query.value(2).toInt();
+        version.revisionName = query.value(3).toString();
+        version.notes = query.value(4).toString();
+        version.path = query.value(5).toString();
+        version.sha256 = query.value(6).toString();
+        version.operation = query.value(7).toString();
+        version.sizeBytes = query.value(8).toLongLong();
+        version.createdAt = query.value(9).toLongLong();
+        version.trashed = true;
+        versions.append(version);
+    }
+    return versions;
+}
+
+DocumentVersion Database::documentVersionById(qint64 id) const
+{
+    DocumentVersion version;
+    if (!isOpen() || id <= 0)
+        return version;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT id, document_id, version_number, revision_name, notes, path,"
+        " sha256, operation, size_bytes, created_at, trashed_at"
+        " FROM document_versions WHERE id = ?"));
+    query.addBindValue(id);
+    if (!query.exec() || !query.next())
+        return version;
+    version.id = query.value(0).toLongLong();
+    version.documentId = query.value(1).toLongLong();
+    version.versionNumber = query.value(2).toInt();
+    version.revisionName = query.value(3).toString();
+    version.notes = query.value(4).toString();
+    version.path = query.value(5).toString();
+    version.sha256 = query.value(6).toString();
+    version.operation = query.value(7).toString();
+    version.sizeBytes = query.value(8).toLongLong();
+    version.createdAt = query.value(9).toLongLong();
+    version.trashed = query.value(10).toLongLong() > 0;
+    return version;
+}
+
+qint64 Database::addDocumentVersion(const DocumentVersion &version, QString *error)
+{
+    if (!isOpen() || version.documentId <= 0 || version.path.isEmpty()) {
+        if (error)
+            *error = QStringLiteral("The version parameters are invalid.");
+        return 0;
+    }
+    int number = version.versionNumber;
+    if (number <= 0) {
+        QSqlQuery maxQuery(m_db);
+        maxQuery.prepare(QStringLiteral(
+            "SELECT COALESCE(MAX(version_number), 0) + 1 FROM document_versions"
+            " WHERE document_id = ?"));
+        maxQuery.addBindValue(version.documentId);
+        if (!maxQuery.exec() || !maxQuery.next()) {
+            if (error)
+                *error = maxQuery.lastError().text();
+            return 0;
+        }
+        number = maxQuery.value(0).toInt();
+    }
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "INSERT INTO document_versions(document_id, version_number, revision_name,"
+        " notes, path, size_bytes, sha256, operation, created_at)"
+        " VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+    query.addBindValue(version.documentId);
+    query.addBindValue(number);
+    query.addBindValue(version.revisionName.isNull()
+                           ? QStringLiteral("")
+                           : version.revisionName);
+    query.addBindValue(version.notes.isNull() ? QStringLiteral("")
+                                               : version.notes);
+    query.addBindValue(version.path);
+    query.addBindValue(version.sizeBytes);
+    query.addBindValue(version.sha256.isNull() ? QStringLiteral("")
+                                                : version.sha256);
+    query.addBindValue(version.operation.isNull()
+                           ? QStringLiteral("")
+                           : version.operation);
+    query.addBindValue(version.createdAt > 0
+                           ? version.createdAt
+                           : QDateTime::currentMSecsSinceEpoch());
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        if (error)
+            *error = m_lastError;
+        return 0;
+    }
+    return query.lastInsertId().toLongLong();
+}
+
+bool Database::setDocumentVersionTrashed(qint64 id, bool trashed)
+{
+    if (!isOpen() || id <= 0)
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "UPDATE document_versions SET trashed_at = ? WHERE id = ?"));
+    query.addBindValue(trashed ? QDateTime::currentMSecsSinceEpoch() : 0);
+    query.addBindValue(id);
+    return query.exec();
+}
+
+bool Database::deleteDocumentVersionRecord(qint64 id)
+{
+    if (!isOpen() || id <= 0)
+        return false;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral("DELETE FROM document_versions WHERE id = ?"));
+    query.addBindValue(id);
+    return query.exec();
+}
+
+qint64 Database::storageUsageBytesForDocument(qint64 documentId) const
+{
+    if (!isOpen() || documentId <= 0)
+        return 0;
+    qint64 total = 0;
+    QSqlQuery item(m_db);
+    item.prepare(QStringLiteral(
+        "SELECT managed_path, size_bytes FROM library_items WHERE id = ?"));
+    item.addBindValue(documentId);
+    if (item.exec() && item.next()) {
+        const QFileInfo info(item.value(0).toString());
+        total += info.exists() ? info.size() : item.value(1).toLongLong();
+    }
+    QSqlQuery versions(m_db);
+    versions.prepare(QStringLiteral(
+        "SELECT path, size_bytes FROM document_versions WHERE document_id = ?"));
+    versions.addBindValue(documentId);
+    if (versions.exec()) {
+        while (versions.next()) {
+            const QFileInfo info(versions.value(0).toString());
+            total += info.exists() ? info.size() : versions.value(1).toLongLong();
+        }
+    }
+    return total;
 }
 
 }  // namespace df

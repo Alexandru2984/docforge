@@ -33,6 +33,7 @@ jobs:
             libqpdf-dev qpdf poppler-utils ghostscript \
             libreoffice-writer libreoffice-calc libreoffice-impress \
             tesseract-ocr tesseract-ocr-eng tesseract-ocr-ron \
+            default-jre-headless gnupg unzip \
             fonts-dejavu-core libgl1-mesa-dev
 
       # The Ubuntu image ships an older Qt than the project minimum, so use a
@@ -53,6 +54,15 @@ jobs:
           # after Qt installation because the Qt action rewrites PATH.
           python-version: '3.12'
 
+      - name: Cache veraPDF
+        uses: actions/cache@v4
+        with:
+          path: desktop/.verapdf/1.30.4
+          key: verapdf-1.30.4-${{ runner.os }}
+
+      - name: Install veraPDF
+        run: ./scripts/install-verapdf.sh
+
       - name: Set up document helper runtime
         run: |
           python3 -m venv .venv
@@ -70,6 +80,7 @@ jobs:
         env:
           DOCFORGE_REQUIRE_HELPERS: '1'
           DOCFORGE_REQUIRE_ADVANCED: '1'
+          DOCFORGE_REQUIRE_VERAPDF: '1'
         run: ctest --test-dir build/dev --output-on-failure
 
       - name: Upload test logs

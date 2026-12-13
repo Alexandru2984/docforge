@@ -91,6 +91,50 @@ tested there.
 - Cancellation and timeouts terminate the whole helper process group so OCR,
   LibreOffice and Ghostscript children do not continue after a canceled job.
 
+## Workflows, batch and local lifecycle
+
+- Workflow steps execute through the existing processor staging, validation and
+  publication rules. Bound step counts, operation budgets and input counts.
+  Validate output-to-input types between steps; do not pass a non-PDF output to
+  a PDF-only step.
+- Workflow intermediates are task-owned and removed after the execution. Never
+  publish an incomplete workflow as successful; report the failing step.
+- Batch failures must not discard unrelated successful outputs. Use explicit
+  partial-success reporting and collision-safe publication.
+- Do not persist document passwords or secret-bearing command arguments in
+  workflow definitions, job details or retry metadata.
+- Version history is explicit and only for application-managed documents.
+  External references are never moved, overwritten, versioned automatically or
+  deleted by lifecycle actions.
+- Trash is conservative. Permanent deletion requires an explicit user action and
+  must be restricted to identifiable DocForge-managed paths.
+- Backup must use a consistent SQLite snapshot, include a manifest with sizes
+  and SHA-256 hashes, verify restoration, and restore into an isolated location
+  before any explicit live-profile decision. Never copy unrelated external
+  documents or credentials.
+- Report actual executed, passed, failed and skipped test cases. Do not invent
+  performance measurements; record the environment and fixture sizes.
+
+## Professional editor and validation aids
+
+- Existing-image edits must operate on the selected occurrence, not every
+  reference to a shared XObject. Unsupported nested or complex placements stay
+  read-only.
+- Annotation appearance streams must be generated deterministically where
+  supported; widgets, signature fields and unsupported annotations remain
+  untouched.
+- Rulers, grids and guides are editing aids only and must never appear in
+  exported documents. Unit changes never change stored document geometry.
+- PDF/A conversion and independent validation are separate results. Only claim
+  conformance after a passing official validator run; record the exact veraPDF
+  version, source and verification. Do not fetch certificate/timestamp URLs.
+- Printing and print-ready PDF export require explicit user action. Verify
+  geometry with synthetic documents; never send anything automatically to a
+  physical printer.
+- Signature inspection is structural unless cryptographic verification is
+  genuinely implemented. Do not equate cryptographic integrity with trusted
+  identity or eIDAS validation.
+
 ## Helper runtime
 
 - Python helpers are optional and project-scoped (`desktop/.venv` with pikepdf
