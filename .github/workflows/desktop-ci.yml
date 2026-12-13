@@ -25,12 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # OCRmyPDF dependencies publish wheels for stable Python releases; the
-      # runner default may be newer than those wheels.
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -50,6 +44,14 @@ jobs:
           version: '6.8.3'
           modules: 'qtpdf'
           cache: true
+
+      - name: Select helper Python
+        uses: actions/setup-python@v5
+        with:
+          # OCRmyPDF dependencies publish wheels for stable Python releases;
+          # the runner default may be newer than those wheels. This step runs
+          # after Qt installation because the Qt action rewrites PATH.
+          python-version: '3.12'
 
       - name: Set up document helper runtime
         run: |
