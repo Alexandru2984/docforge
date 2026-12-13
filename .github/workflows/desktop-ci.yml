@@ -25,6 +25,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # OCRmyPDF dependencies publish wheels for stable Python releases; the
+      # runner default may be newer than those wheels.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install build dependencies
         run: |
           sudo apt-get update
