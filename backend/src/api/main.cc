@@ -35,7 +35,7 @@ void cleanup_bundles(AppState &state)
             break;
         auto age = fs::file_time_type::clock::now() -
                    fs::last_write_time(entry.path(), ec);
-        if (!ec && age > std::chrono::hours(2))
+        if (!ec && age > std::chrono::minutes(30))
             fs::remove(entry.path(), ec);
     }
 }

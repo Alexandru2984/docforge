@@ -54,6 +54,10 @@ void enqueue_analysis(AppState &state, const Document &doc);
 bool document_has_signatures(const Document &doc);
 bool requires_signature_confirmation(const std::string &kind);
 std::string public_link(AppState &state, const std::string &path);
+// ZIP bundles are built synchronously on an API thread: bound their total size
+// and frequency per account so the temporary volume cannot be exhausted.
+void check_bundle_budget(AppState &state, const AuthContext &ctx,
+                         const std::vector<Document> &docs);
 
 Json::Value error_body(const std::string &code, const std::string &message);
 

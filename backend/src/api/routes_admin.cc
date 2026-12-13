@@ -54,17 +54,6 @@ Json::Value backup_status()
     return out;
 }
 
-Json::Value parse_scopes(const std::string &text)
-{
-    try
-    {
-        return json_parse(text);
-    }
-    catch (...)
-    {
-        return Json::Value(Json::arrayValue);
-    }
-}
 
 Json::Value validate_setting(const std::string &key, const Json::Value &value)
 {

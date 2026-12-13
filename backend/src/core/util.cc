@@ -153,6 +153,11 @@ std::optional<std::pair<int, int>> jpeg_size(const std::string &data)
 
 }  // namespace
 
+std::string utf8_prefix(std::string_view value, size_t max_bytes)
+{
+    return truncate_utf8(std::string(value), max_bytes);
+}
+
 std::string random_bytes(size_t n)
 {
     std::string out(n, '\0');

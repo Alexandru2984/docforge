@@ -378,6 +378,7 @@ void register_job_routes(AppState &state)
                    return response;
                }
 
+               check_bundle_budget(state, *ctx, docs);
                auto bundle_dir = state.storage.temp_root() + "/bundles";
                fs::create_directories(bundle_dir);
                auto bundle = bundle_dir + "/" + job.id + "-" + uuid4().substr(0, 8) +

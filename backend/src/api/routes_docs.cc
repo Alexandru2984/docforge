@@ -137,10 +137,10 @@ void register_document_routes(AppState &state)
                   response->addHeader("Cache-Control", "no-store, max-age=0");
                   return response;
               }
+              check_bundle_budget(state, *ctx, docs);
               auto bundle_dir = state.storage.temp_root() + "/bundles";
               fs::create_directories(bundle_dir);
-              auto bundle = bundle_dir + "/documents-" + uuid4().substr(0, 8) +
-                            ".zip";
+              auto bundle = bundle_dir + "/documents-" + uuid4() + ".zip";
               std::vector<ZipEntry> entries;
               std::set<std::string> names;
               for (const auto &doc : docs)
@@ -892,9 +892,17 @@ void register_document_routes(AppState &state)
                auto name = sanitize_filename(trim(json_str(body, "name")));
                if (name.empty() || name.size() > 64)
                    throw ApiError(400, "invalid_name", "Folder name is invalid");
-               state.db.execute(
-                   "UPDATE folders SET name=$2 WHERE id=$1 AND owner_id=$3",
-                   pqxx::params{id, name, ctx->user.id});
+               try
+               {
+                   state.db.execute(
+                       "UPDATE folders SET name=$2 WHERE id=$1 AND owner_id=$3",
+                       pqxx::params{id, name, ctx->user.id});
+               }
+               catch (const pqxx::unique_violation &)
+               {
+                   throw ApiError(409, "folder_exists",
+                                  "A folder with this name already exists");
+               }
                Json::Value out(Json::objectValue);
                out["id"] = id;
                out["name"] = name;

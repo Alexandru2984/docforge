@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <fstream>
 
+#include "api/rate_limiter.h"
 #include "core/otp.h"
 #include "core/page_plan.h"
 #include "core/workflow_spec.h"
@@ -338,4 +339,44 @@ TEST(RecoveryCodes, NormalizesGroupedCodes)
     EXPECT_EQ(normalize_recovery_code("abcde-fgh18"), "");
     EXPECT_EQ(normalize_recovery_code("123456"), "");
     EXPECT_EQ(normalize_recovery_code(""), "");
+}
+
+TEST(RateLimiter, EnforcesSlidingWindowPerKey)
+{
+    RateLimiter limiter;
+    auto t0 = RateLimiter::Clock::time_point{} + std::chrono::hours(1);
+    EXPECT_TRUE(limiter.allow_at("a", 2, 60, t0));
+    EXPECT_TRUE(limiter.allow_at("a", 2, 60, t0 + std::chrono::seconds(1)));
+    EXPECT_FALSE(limiter.allow_at("a", 2, 60, t0 + std::chrono::seconds(2)));
+    EXPECT_TRUE(limiter.allow_at("b", 2, 60, t0 + std::chrono::seconds(2)));
+    EXPECT_TRUE(limiter.allow_at("a", 2, 60, t0 + std::chrono::seconds(60)));
+}
+
+TEST(RateLimiter, BoundsMemoryAndKeepsActiveKeys)
+{
+    RateLimiter limiter;
+    auto t0 = RateLimiter::Clock::time_point{} + std::chrono::hours(1);
+    // The target key is exhausted first and then kept active.
+    EXPECT_TRUE(limiter.allow_at("target", 1, 3600, t0));
+    for (size_t i = 0; i < RateLimiter::kMaxKeys + 100; ++i)
+    {
+        auto now = t0 + std::chrono::milliseconds(i + 1);
+        limiter.allow_at("noise-" + std::to_string(i), 5, 3600, now);
+        if (i % 1000 == 0)
+        {
+            EXPECT_FALSE(limiter.allow_at("target", 1, 3600, now));
+        }
+    }
+    EXPECT_LE(limiter.size(), RateLimiter::kMaxKeys);
+    EXPECT_FALSE(limiter.allow_at("target", 1, 3600,
+                                  t0 + std::chrono::seconds(120)));
+    // Expired buckets are removed by their own window at the next sweep, and
+    // sweeps are amortized instead of running on every request.
+    RateLimiter short_lived;
+    for (size_t i = 0; i <= RateLimiter::kCleanupThreshold; ++i)
+        short_lived.allow_at("k" + std::to_string(i), 5, 1, t0);
+    auto later = t0 + std::chrono::seconds(5);
+    for (size_t i = 0; i <= RateLimiter::kCleanupThreshold / 4; ++i)
+        short_lived.allow_at("late" + std::to_string(i), 5, 1, later);
+    EXPECT_LE(short_lived.size(), RateLimiter::kCleanupThreshold / 4 + 1);
 }

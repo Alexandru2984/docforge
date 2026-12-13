@@ -42,6 +42,17 @@ HttpResponsePtr dispatch(AppState &state, const HttpRequestPtr &req,
         apply_common_headers(req, response);
         return response;
     }
+    catch (const pqxx::data_exception &e)
+    {
+        // Malformed identifiers or values rejected by PostgreSQL are client
+        // errors, not server failures.
+        LOG_INFO << "request " << rid << " rejected invalid value: "
+                 << printable_error(e.what());
+        auto response = api_error_response(
+            ApiError(400, "invalid_input", "The request contains an invalid value"));
+        apply_common_headers(req, response);
+        return response;
+    }
     catch (const pqxx::broken_connection &e)
     {
         LOG_ERROR << "request " << rid << " database unavailable: "
@@ -236,6 +247,19 @@ bool document_has_signatures(const Document &doc)
 bool requires_signature_confirmation(const std::string &kind)
 {
     return signature_sensitive(kind);
+}
+
+void check_bundle_budget(AppState &state, const AuthContext &ctx,
+                         const std::vector<Document> &docs)
+{
+    constexpr long long kMaxBundleBytes = 1024LL * 1024 * 1024;
+    long long total = 0;
+    for (const auto &doc : docs)
+        total += std::max(0LL, doc.size_bytes);
+    if (total > kMaxBundleBytes)
+        throw ApiError(413, "bundle_too_large",
+                       "The selected files exceed 1 GB. Download them in smaller groups.");
+    enforce_rate(state, "bundle:" + ctx.user.id, 30, 3600);
 }
 
 std::string public_link(AppState &state, const std::string &path)

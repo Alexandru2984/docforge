@@ -38,6 +38,8 @@ std::string uuid4();
 bool is_uuid(std::string_view value);
 
 std::string lower(std::string_view value);
+// Longest prefix of at most max_bytes that does not split a UTF-8 sequence.
+std::string utf8_prefix(std::string_view value, size_t max_bytes);
 std::string trim(std::string_view value);
 bool starts_with(std::string_view value, std::string_view prefix);
 bool ends_with(std::string_view value, std::string_view suffix);

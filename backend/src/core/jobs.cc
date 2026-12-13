@@ -142,6 +142,8 @@ Job Jobs::enqueue(const std::string &owner_id, const std::string &kind,
 Job Jobs::get(const std::string &owner_id, const std::string &id,
               bool include_internal) const
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "job_missing", "Job not found");
     auto rows = db_.query(
         std::string("SELECT ") + kColumns +
             " FROM jobs WHERE id=$1 AND owner_id=$2 AND ($3 OR NOT internal)",

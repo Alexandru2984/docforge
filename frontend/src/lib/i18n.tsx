@@ -1272,6 +1272,9 @@ const en: Record<string, string> = {
   'auth.useRecoveryCode': 'Use a recovery code instead',
   'auth.useAuthenticator': 'Use an authenticator code',
   'auth.recoveryCode': 'Recovery code',
+  'error.bundleTooLarge': 'The selected files exceed 1 GB. Download them in smaller groups.',
+  'error.invalidInput': 'The request contains an invalid value.',
+  'error.folderExists': 'A folder with this name already exists.',
 };
 
 const ro: Record<string, string> = {
@@ -2521,6 +2524,9 @@ const ro: Record<string, string> = {
   'auth.useRecoveryCode': 'Folosește un cod de recuperare',
   'auth.useAuthenticator': 'Folosește un cod din aplicație',
   'auth.recoveryCode': 'Cod de recuperare',
+  'error.bundleTooLarge': 'Fișierele selectate depășesc 1 GB. Descarcă-le în grupuri mai mici.',
+  'error.invalidInput': 'Cererea conține o valoare invalidă.',
+  'error.folderExists': 'Există deja un dosar cu acest nume.',
 };
 
 const dictionaries: Record<Language, Record<string, string>> = { en, ro };
@@ -2615,6 +2621,9 @@ export function errorMessage(t: I18nValue['t'], error: unknown): string {
     invalid_token: 'error.invalidLink',
     invalid_code: 'error.invalidCode',
     mfa_locked: 'error.mfaLocked',
+    bundle_too_large: 'error.bundleTooLarge',
+    invalid_input: 'error.invalidInput',
+    folder_exists: 'error.folderExists',
     csrf_failed: 'error.sessionExpired',
     authentication_required: 'error.unauthorized',
     forbidden: 'error.forbidden',

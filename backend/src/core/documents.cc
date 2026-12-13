@@ -389,6 +389,8 @@ void Documents::reconcile_job_outputs(int limit)
 Document Documents::get(const std::string &owner_id,
                         const std::string &id) const
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "document_missing", "Document not found");
     auto rows = db_.query(
         std::string("SELECT ") + kColumns +
             " FROM documents WHERE id=$1 AND owner_id=$2",
@@ -534,11 +536,17 @@ DocumentList Documents::list(const std::string &owner_id,
     int index = 1;
     if (!query.empty())
     {
-        auto needle = trim(query);
-        if (needle.size() > 100)
-            needle.resize(100);
-        where += " AND name ILIKE $" + std::to_string(++index);
-        params.append("%" + needle + "%");
+        auto needle = utf8_prefix(trim(query), 100);
+        // Search is literal: escape LIKE metacharacters in user input.
+        std::string escaped;
+        for (char c : needle)
+        {
+            if (c == '\\' || c == '%' || c == '_')
+                escaped.push_back('\\');
+            escaped.push_back(c);
+        }
+        where += " AND name ILIKE $" + std::to_string(++index) + " ESCAPE '\\'";
+        params.append("%" + escaped + "%");
     }
     if (!folder.empty())
     {
@@ -750,6 +758,8 @@ void Documents::restore(const std::string &owner_id, const std::string &id)
 
 void Documents::purge(const std::string &owner_id, const std::string &id)
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "document_missing", "Document not found");
     const auto rows = db_.query(
         "DELETE FROM documents WHERE id=$1 AND owner_id=$2 AND trashed_at IS NOT NULL "
         "RETURNING storage_key, thumb_key", pqxx::params{id, owner_id});
