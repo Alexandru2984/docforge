@@ -14,9 +14,10 @@ DOCFORGE_REQUIRE_HELPERS=1 DOCFORGE_REQUIRE_ADVANCED=1 \
 ```
 
 21 CTest executables · **193 executed test cases** · **193 passed** · **0 failed**
-· **0 skipped** in the mandatory helper-enabled run. The 0.4 Desktop CI run
-49044086847 passed 20/20 suites on Qt 6.8.3 with no `SKIP!` lines; the 0.5 run
-is recorded after the implementation commit.
+· **0 skipped** in the mandatory helper-enabled run. 0.5 Desktop CI run
+49052347107 passed 21/21 suites on Qt 6.8.3 with OCRmyPDF, LibreOffice,
+Tesseract English/Romanian and no `SKIP!` lines. The 0.4 run 49044086847 passed
+20/20.
 
 | Suite | Level | Covers |
 | --- | --- | --- |

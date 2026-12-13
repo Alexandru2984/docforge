@@ -150,14 +150,16 @@ non-overwriting publication.
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
 - `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`: 21/21 suites,
   193/193 cases passed, 0 failed, 0 skipped.
-- 0.4 Desktop CI was green at run 49044086847 on Qt 6.8.3 with the helper venv
-  and `DOCFORGE_REQUIRE_HELPERS=1`: 20/20 suites, no `SKIP!` lines. The 0.5 CI
-  run is recorded after the implementation commit.
+- 0.5 Desktop CI is green at run 49052347107 on Qt 6.8.3 with the helper venv,
+  OCRmyPDF/Pillow, LibreOffice, Tesseract English/Romanian, DejaVu fonts,
+  `DOCFORGE_REQUIRE_HELPERS=1` and `DOCFORGE_REQUIRE_ADVANCED=1`: 21/21 suites
+  passed with no `SKIP!` lines. The 0.4 run was 49044086847 (20/20 suites).
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
   test, `16fb635` automated acceptance workflows, `3943fdd` advanced native
-  text/document flow implementation.
+  text/document flow implementation, `80031c4` 0.5 document tools,
+  `b1d3920` CI helper Python selection.
 
 ## External blockers
 
@@ -167,8 +169,8 @@ non-overwriting publication.
 
 ## Next recommended action
 
-1. Run Desktop CI with OCR/Office dependencies and `DOCFORGE_REQUIRE_ADVANCED=1`;
-   correct environment differences.
+1. Keep Desktop CI green with the provisioned OCR/Office dependencies and
+   `DOCFORGE_REQUIRE_ADVANCED=1`; correct regressions.
 2. Provide and verify an approved project-scoped veraPDF build before claiming
    PDF/A validation.
 3. Decide licensing before packaging or distribution.

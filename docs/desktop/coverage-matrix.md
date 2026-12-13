@@ -2,8 +2,8 @@
 
 Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
 21 CTest executables, 193 executed test cases, 193 passed, 0 failed, 0 skipped.
-The 0.4 Desktop CI run 49044086847 passed 20/20 suites with no skips; the 0.5
-run is recorded after the implementation commit.
+0.5 Desktop CI run 49052347107 passed 21/21 suites with no skips and
+`DOCFORGE_REQUIRE_ADVANCED=1`; the 0.4 run 49044086847 passed 20/20.
 
 ## Manual checklist mapped to automated coverage
 

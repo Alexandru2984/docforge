@@ -190,7 +190,11 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   job manager and updates its status; FormDialog submits a real fill job.
 - Publication never overwrites a pre-existing output file (sentinel test).
 - Mandatory local run: **21 suites, 193 executed cases, 193 passed, 0 failed,
-  0 skipped**.
+  0 skipped** with `DOCFORGE_REQUIRE_HELPERS=1` and
+  `DOCFORGE_REQUIRE_ADVANCED=1`.
+- Desktop CI run 49052347107 is green on Qt 6.8.3 with OCRmyPDF/Pillow,
+  LibreOffice, Tesseract English/Romanian and DejaVu fonts; 21/21 suites passed
+  and the log contains no `SKIP!` lines.
 
 ### Defects found and fixed in 0.5
 
