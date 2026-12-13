@@ -47,6 +47,8 @@ QString operationKindId(OperationKind kind)
         return QStringLiteral("organize_plan");
     case OperationKind::Annotate:
         return QStringLiteral("annotate");
+    case OperationKind::DocumentTool:
+        return QStringLiteral("document_tool");
     }
     return QStringLiteral("unknown");
 }
@@ -94,6 +96,8 @@ QString operationTitle(OperationKind kind)
         return QCoreApplication::translate("Operation", "Export page plan");
     case OperationKind::Annotate:
         return QCoreApplication::translate("Operation", "Add PDF annotations");
+    case OperationKind::DocumentTool:
+        return QCoreApplication::translate("Operation", "Document processing");
     }
     return QStringLiteral("DocForge");
 }
@@ -141,19 +145,23 @@ QString operationOutputSuffix(OperationKind kind)
         return QStringLiteral("-organized");
     case OperationKind::Annotate:
         return QStringLiteral("-annotated");
+    case OperationKind::DocumentTool:
+        return QStringLiteral("-output");
     }
     return QStringLiteral("-output");
 }
 
 bool operationRequiresPdf(OperationKind kind)
 {
-    return kind != OperationKind::ImagesToPdf;
+    return kind != OperationKind::ImagesToPdf &&
+           kind != OperationKind::DocumentTool;
 }
 
 bool operationAcceptsMultipleInputs(OperationKind kind)
 {
     return kind == OperationKind::Merge || kind == OperationKind::ImagesToPdf ||
-           kind == OperationKind::OrganizePlan;
+           kind == OperationKind::OrganizePlan ||
+           kind == OperationKind::DocumentTool;
 }
 
 }  // namespace df

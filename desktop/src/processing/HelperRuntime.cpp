@@ -16,7 +16,7 @@ namespace df {
 namespace {
 
 constexpr const char *kResourcePrefix = ":/helpers/";
-constexpr const char *kHelpersVersion = "1";
+constexpr const char *kHelpersVersion = "2";
 
 QString trimmed(const QString &value)
 {

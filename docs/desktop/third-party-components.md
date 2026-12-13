@@ -17,8 +17,9 @@ bundled in the repository.
 | qpdf CLI | Apache-2.0 | Required for processing and validation |
 | Poppler utilities | GPL-2.0-or-later | Separate processes |
 | Ghostscript | AGPL-3.0 | Separate process; distribution implications need review |
-| LibreOffice | MPL-2.0 | Optional, separate process |
-| Tesseract | Apache-2.0 | Optional, separate process |
+| LibreOffice | MPL-2.0 | Optional, separate process; isolated profile |
+| Tesseract | Apache-2.0 | Optional, separate process; OCR language data |
+| OCRmyPDF | MPL-2.0 | Project helper runtime; orchestrated by the OCR helper |
 | Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; not installed |
 
 ## Project-scoped Python runtime
@@ -27,10 +28,12 @@ bundled in the repository.
 | --- | --- | --- |
 | pikepdf | MPL-2.0 | Installed only in `desktop/.venv`; not redistributed by the repository |
 | reportlab | BSD-3-Clause | Same; embeds subset fonts into generated PDFs |
+| Pillow | HPND | Same; visual comparison and synthetic fixture generation |
 | DejaVu fonts | Bitstream Vera / public-domain additions | Loaded from the operating system via fontconfig for overlay text |
 
-The helper scripts in `desktop/resources/helpers` are original project code and
-use these libraries.
+The helper scripts in `desktop/resources/helpers` are project code adapted from
+the verified DocForge Web tool implementations and use these libraries. They
+are executed locally; no helper code is loaded from a network service.
 
 ## Assets
 

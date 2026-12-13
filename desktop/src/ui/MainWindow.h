@@ -101,6 +101,9 @@ private:
     void openPageOrganizer();
     void openNewDocument();
     void openAnnotationDialog();
+    void openDocumentTools();
+    void openFormDialog();
+    void openTechnicalInspector();
     void manageAnnotations();
     void reconstructFlowingDocument();
     void resetWorkspace();
@@ -218,6 +221,9 @@ private:
     QAction *m_newDocumentAction{nullptr};
     QAction *m_annotateAction{nullptr};
     QAction *m_manageAnnotationsAction{nullptr};
+    QAction *m_documentToolsAction{nullptr};
+    QAction *m_formAction{nullptr};
+    QAction *m_technicalInspectorAction{nullptr};
     QAction *m_reconstructAction{nullptr};
     QAction *m_resetWorkspaceAction{nullptr};
     QAction *m_nativeTextAction{nullptr};

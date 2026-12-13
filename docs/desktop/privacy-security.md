@@ -15,11 +15,16 @@
 - Working directories and environments are controlled; `HOME` points to the
   task directory.
 - Output is bounded, timeouts are explicit and cancellation terminates the
-  process.
+  whole process group, including OCR, LibreOffice and Ghostscript children.
 - Only known executables discovered by `QStandardPaths` or the helper runtime
   are launched.
-- The optional Python helper runs locally with `pikepdf` and `reportlab`; no
+- The optional Python helper runs locally with `pikepdf`, `reportlab`,
+  `ocrmypdf` and `Pillow`; OCR uses the locally installed Tesseract models. No
   network access is used by the scripts.
+- LibreOffice conversions use a task-owned profile, high macro security,
+  `--headless`, `--norestore`, `--nolockcheck` and `--nodefault`.
+- PDF/A conversion and redaction use local Ghostscript/Poppler processes; no
+  conformance or forensic-erasure claim is made.
 
 ## Output safety
 
@@ -50,7 +55,14 @@
 - Native text replacement only changes the string operand of a supported text
   run; unsupported runs and structures remain untouched.
 - Existing annotations and form widgets are preserved; annotation creation is
-  append-only.
+  append-only. Form filling/flattening and sanitization only change a new
+  output copy, never the source.
+- Redaction rasterizes affected pages and removes their original text and
+  structure. It is intentionally destructive for those pages and is not
+  presented as forensic secure erasure.
+- Sanitization removes metadata, JavaScript actions, embedded files, names,
+  permissions, outlines and form structures on request; the UI states the
+  scope before running.
 - Flowing-document export uses Qt text layout and writes a new PDF; it does not
   round-trip DOCX or reconstruct arbitrary PDFs.
 

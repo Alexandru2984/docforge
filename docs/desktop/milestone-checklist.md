@@ -4,11 +4,12 @@ Updated: 2026-12-13
 
 ## Current milestone
 
-Milestone 0.4.0 — Advanced native PDF editing, typography and document flow.
-The 0.3 workspace is preserved. Native text now covers uniform multi-run lines,
-rotated runs, ToUnicode/simple fonts and Type0 Identity-H subsets; collision and
-paragraph layout, paginated flow documents with headers/footers/page numbers,
-flow drafts and existing-annotation editing are implemented.
+Milestone 0.5.0 — Local document-processing parity. The 0.4 editor workspace is
+preserved. OCR, Office-to-PDF, PDF-to-DOCX, table extraction, PDF/A conversion,
+form filling/flattening, redaction, text/visual comparison, imposition,
+encryption/decryption, sanitization, attachment extraction and a technical
+inspector are implemented as local jobs with staged validation and
+non-overwriting publication.
 
 ## Completed and verified locally
 
@@ -49,14 +50,42 @@ flow drafts and existing-annotation editing are implemented.
       orientation, margins, lists, indentation, headers/footers, page numbers,
       explicit page breaks, automatic pagination, page preview and PDF export;
       flow-state drafts and approximate PDF-to-flowing reconstruction.
-- [x] English and Romanian catalogs complete (741 messages, 0 unfinished).
-- [x] 20 CTest suites / 169 test cases pass locally in the mandatory
+- [x] Local OCR through OCRmyPDF/Tesseract with English/Romanian language
+      selection, extra installed languages, skip/redo/force modes, deskew,
+      rotation correction and an optional text sidecar.
+- [x] Office-to-PDF through an isolated LibreOffice profile with high macro
+      security and a new output file; PDF-to-DOCX in text, best-effort layout
+      and OCR-assisted modes, validated as a DOCX package.
+- [x] Conservative table extraction to CSV/XLSX with formula-injection
+      protection; PDF/A-1b/2b/3b conversion through Ghostscript with a report
+      that distinguishes conversion from unavailable veraPDF validation.
+- [x] AcroForm field inspection, filling and flattening through a real dialog,
+      including inherited fields, choices, required/read-only constraints and
+      appearance regeneration; widgets and signatures preserved when not
+      explicitly flattened.
+- [x] Region/term redaction with rasterization, sanitization and post-redaction
+      text verification; the destructive trade-off is stated in the UI.
+- [x] Text and bounded visual comparison with JSON and HTML reports.
+- [x] N-up and saddle-stitch booklet imposition; AES-256 encryption/decryption;
+      sanitization of metadata, JavaScript actions, embedded files, names,
+      permissions, outlines and form structures; attachment extraction.
+- [x] Read-only technical inspector for page boxes, fonts/embedding, images,
+      transparency, color spaces, layers, forms, annotations, declared PDF/A or
+      PDF/X metadata and signature presence, without a conformance or signature
+      trust claim.
+- [x] Generic `DocumentTool` operation with helper-owned staging, structural
+      PDF validation, non-overwriting publication and job history.
+- [x] Process-group cancellation stops helper children (OCR, LibreOffice,
+      Ghostscript) instead of orphaning them.
+- [x] English and Romanian catalogs complete (1049 messages, 0 unfinished).
+- [x] 21 CTest suites / 193 test cases pass locally in the mandatory
       helper-enabled configuration (0 failed, 0 skipped).
 - [x] Application-scoped acceptance coverage for editor, native text, geometry,
-      organizer, library/drafts, annotations and flowing documents; see
-      `coverage-matrix.md`.
-- [x] Helper runtime created in `desktop/.venv` with pikepdf 10.18.4 and
-      reportlab 5.1.3; helper scripts embedded in resources.
+      organizer, library/drafts, annotations, flowing documents and document
+      tools; see `coverage-matrix.md`.
+- [x] Helper runtime created in `desktop/.venv` with pikepdf 10.18.4,
+      reportlab 5.1.3, ocrmypdf 16.13.0 and Pillow 13.0.0; helper scripts
+      embedded in resources and extracted to a task-owned cache.
 - [x] Window-only visual inspection in isolated profiles: dark editor and light
       home; no global input or full-screen capture.
 - [x] Mandatory helper gating (`DOCFORGE_REQUIRE_HELPERS`) prevents silent skips
@@ -64,6 +93,27 @@ flow drafts and existing-annotation editing are implemented.
 
 ## Known limitations
 
+- PDF/A conversion is verified structurally and the output declares the
+  requested part, but veraPDF is unavailable. No PDF/A conformance is claimed.
+- OCR quality depends on the installed Tesseract models and source quality.
+  Only English, Romanian and orientation data are installed on the verification
+  machine. Force OCR rasterizes text pages and is documented as destructive.
+- PDF-to-DOCX is a reconstruction, not a lossless round trip. Layout mode is
+  explicitly best-effort; text mode favors editability over visual fidelity.
+- Office conversion depends on LibreOffice filters and can differ from the
+  authoring application's rendering. Office formats are not edited natively.
+- Redaction rasterizes affected pages and removes their original text and
+  structure. It is not forensic secure erasure, and unaffected pages retain
+  their content.
+- Table extraction is conservative and text-alignment based; complex merged,
+  nested or scanned tables without OCR are not reconstructed.
+- Comparison reports are aids, not semantic-equivalence or pixel-perfect
+  certification. Visual comparison is bounded in pages and pixels.
+- Signature inspection reports structure and coverage, not cryptographic
+  integrity, chain trust or revocation.
+- Encryption uses password-based AES-256; certificate encryption is not
+  implemented. Permission flags are advisory for PDF readers.
+- Attachments can be extracted but not added.
 - Native text editing supports uniform multi-run lines, rotated text, simple
   fonts with ToUnicode/known encodings and Type0 `/Identity-H` fonts with an
   existing ToUnicode map. Vertical CMaps, other composite encodings, custom
@@ -98,11 +148,11 @@ flow drafts and existing-annotation editing are implemented.
 ## Build and CI status
 
 - Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
-- `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`: 20/20 suites,
-  169/169 cases passed, 0 failed, 0 skipped.
-- 0.4 Desktop CI is green at run 49044086847 on Qt 6.8.3 with the helper venv
-  and `DOCFORGE_REQUIRE_HELPERS=1`: 20/20 suites, no `SKIP!` lines. The previous
-  0.3 acceptance CI was green at run 49040043445.
+- `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`: 21/21 suites,
+  193/193 cases passed, 0 failed, 0 skipped.
+- 0.4 Desktop CI was green at run 49044086847 on Qt 6.8.3 with the helper venv
+  and `DOCFORGE_REQUIRE_HELPERS=1`: 20/20 suites, no `SKIP!` lines. The 0.5 CI
+  run is recorded after the implementation commit.
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
@@ -112,12 +162,15 @@ flow drafts and existing-annotation editing are implemented.
 ## External blockers
 
 - Project license and redistribution decisions unresolved.
-- Optional OCR/PDF-A/Office tools still missing.
+- veraPDF is not available; PDF/A validation remains unavailable until an
+  approved project-scoped distribution is provided.
 
 ## Next recommended action
 
-1. Run the acceptance CI and correct environment differences.
-2. Complete direct existing-annotation editing and richer reconstruction.
-3. Add an explicit PDF-to-flowing-text reconstruction mode with fidelity
-   warnings.
-4. Decide licensing before packaging or distribution.
+1. Run Desktop CI with OCR/Office dependencies and `DOCFORGE_REQUIRE_ADVANCED=1`;
+   correct environment differences.
+2. Provide and verify an approved project-scoped veraPDF build before claiming
+   PDF/A validation.
+3. Decide licensing before packaging or distribution.
+4. Address remaining editor limitations (existing image objects, guides,
+   snapping, configurable units, fully WYSIWYG flow editing).

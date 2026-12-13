@@ -66,6 +66,31 @@ tested there.
 - Do not claim success from a zero exit code. Validate output with independent
   readers and rasterization.
 
+## Advanced document tools
+
+- OCR, Office conversion, PDF/A conversion, form processing, redaction,
+  comparison, imposition, encryption and inspection are local operations. No
+  cloud OCR, AI service, external API or upload is permitted.
+- Office conversion runs LibreOffice in a task-owned profile with high macro
+  security, no document macros, no restore and no lock/default document.
+- OCR adds a searchable layer. Force OCR rasterizes pages: it must be explicit,
+  warned and never the silent default.
+- PDF/A conversion and conformance are separate facts. Do not claim PDF/A
+  conformance unless an approved veraPDF build actually validates the output;
+  otherwise report validation as unavailable.
+- Redaction rasterizes affected pages and removes their original text and
+  structure. Never describe it as forensic secure erasure. Verify requested
+  terms are absent and state which pages are affected.
+- Signature inspection reports structure and coverage only. It is not a
+  cryptographic validity, certificate-chain or revocation verdict.
+- Table extraction and visual comparison are aids; do not present them as
+  semantic reconstruction or pixel-perfect certification.
+- Helper-produced secondary files (reports, sidecars, comparisons, tables) use
+  the same staging, validation and non-overwriting publication rules as the
+  primary output.
+- Cancellation and timeouts terminate the whole helper process group so OCR,
+  LibreOffice and Ghostscript children do not continue after a canceled job.
+
 ## Helper runtime
 
 - Python helpers are optional and project-scoped (`desktop/.venv` with pikepdf

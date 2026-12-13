@@ -15,6 +15,16 @@ runtime or Python environment. The web backend and frontend are not modified.
 | Overlay geometry lessons | web rotation/CropBox corrections | `desktop/resources/helpers/pdf_common.py`, `editor_export.py` |
 | Annotation preservation intent | web annotation helpers | `desktop/resources/helpers/annotations.py` (append-only, preserves unknown dicts) |
 | Fixture intent | web test fixtures | synthetic PDFs from `desktop/tests/fixtures/generate.py` |
+| OCR pipeline | web OCR/ocr helpers | `desktop/resources/helpers/ocr.py` (OCRmyPDF, bounded modes) |
+| Office conversion | web conversion helpers | `desktop/resources/helpers/office_to_pdf.py`, `pdf_to_docx.py` (isolated LibreOffice profile) |
+| Table extraction | `tools/tables.py` | `desktop/resources/helpers/tables.py` (CSV/XLSX, no formula execution) |
+| PDF/A conversion | `tools/pdfa.py` | `desktop/resources/helpers/pdfa.py` (conversion and validation reported separately) |
+| Forms and sanitization | `tools/form_fields.py`, `tools/secure.py` | `desktop/resources/helpers/form_fields.py`, `secure.py` |
+| Redaction | `tools/redact.py` | `desktop/resources/helpers/redact.py` (rasterization trade-off documented) |
+| Imposition | `tools/impose.py` | `desktop/resources/helpers/impose.py` |
+| Attachments and inspection | `tools/attachments.py`, `tools/pdfinspect.py` | `desktop/resources/helpers/attachments.py`, `pdfinspect.py` |
+| Visual comparison | `tools/visualdiff.py` | `desktop/resources/helpers/visualdiff.py` |
+| Text comparison | web text-diff behavior | `desktop/resources/helpers/compare_text.py` (bounded line diff and reports) |
 
 ## Deliberate differences
 
@@ -25,6 +35,13 @@ runtime or Python environment. The web backend and frontend are not modified.
   operators. It is not advertised as universal PDF text editing.
 - Flowing-document editing is a separate explicit creation mode based on
   `QTextDocument`; opened PDFs are not automatically reconstructed.
+- Advanced document tools are invoked through a generic desktop `DocumentTool`
+  operation. The copied helper scripts keep their standard JSON stdin/stdout
+  contracts and are executed by the project helper interpreter; the web worker
+  and HTTP API are not imported.
+- Copied helper scripts were adapted for bounded outputs, isolated profiles,
+  local path confinement and desktop error reporting. Their algorithms remain
+  traceable to the web implementation.
 
 ## Behavioral corrections preserved
 

@@ -1,8 +1,9 @@
 # Acceptance coverage matrix
 
 Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
-20 CTest executables, 169 executed test cases, 169 passed, 0 failed, 0 skipped.
-Desktop CI run 49044086847 passed 20/20 suites with no skips.
+21 CTest executables, 193 executed test cases, 193 passed, 0 failed, 0 skipped.
+The 0.4 Desktop CI run 49044086847 passed 20/20 suites with no skips; the 0.5
+run is recorded after the implementation commit.
 
 ## Manual checklist mapped to automated coverage
 
@@ -33,7 +34,22 @@ Desktop CI run 49044086847 passed 20/20 suites with no skips.
 | Native annotation creation and preservation | `tst_annotationworkflow`; `tst_editorexport::addsNativeAnnotations` | qpdf sees new Square/Highlight/Text annotations; existing Widget and AcroForm field survive; page text intact | External viewer appearance |
 | Existing annotation edit/delete | `tst_annotationworkflow::addsAndPreservesAnnotations` | Manager lists annotations, edits square geometry/contents/opacity, deletes only the square, and preserves the Widget/AcroForm field | FreeText/Ink/signature editing not implemented |
 | Draft compatibility | `tst_editor::loadsLegacyDraftWithoutNewFields`; `tst_newdocument::flowDraftRoundTrip` | Legacy drafts load with defaults and instruction fallback; future versions reject; flow draft round-trips | - |
-| Main-window basics | `tst_mainwindow`; `tst_editorui::mainWindowEditorMode` | Tabs, search, zoom, language, theme, editor docks, actions | Visual taste |
+| Local OCR | `tst_documenttools::performsLocalOcr` | Synthetic scan becomes searchable; QPdfDocument/sidecar recover the heading and year; source hash unchanged | OCR accuracy on arbitrary scans |
+| Office to PDF | `tst_documenttools::convertsOfficeToPdf` | DOCX converts through an isolated LibreOffice profile; heading and Romanian diacritics extract; qpdf valid | Authoring-app rendering differences |
+| PDF to editable DOCX | `tst_documenttools::convertsPdfToDocx` | Valid DOCX package; `word/document.xml` contains source headings and paragraph markup | Layout fidelity is best-effort |
+| Table extraction | `tst_documenttools::extractsTables` | CSV/XLSX cells match the synthetic table; literal `=SUM` is not a formula | Complex merged/scanned tables |
+| PDF/A conversion | `tst_documenttools::convertsPdfAWithoutClaimingValidation` | qpdf valid; XMP declares the profile; report states validation unavailable | veraPDF conformance remains unverified |
+| Form fill/flatten | `tst_documenttools::fillsAndFlattensForms`, `fillsTypedFormFields`, `fillsFormsThroughDialog` | Text, checkbox and choice values written through helper and dialog job; read-only, required and invalid-choice values rejected; flatten removes AcroForm and Widgets; rendered text remains | Signature fields are preserved, not signed |
+| Redaction | `tst_documenttools::redactsTerms` | Selected heading absent; later page intact; qpdf valid; source hash unchanged | Affected pages are rasterized; not forensic erasure |
+| Sanitization | `tst_documenttools::sanitizesSensitiveStructures` | Info/XMP, OpenAction, AA, AF, Names, Perms, Outlines, AcroForm and Widgets removed; text remains | Unaffected hidden content outside tested keys is not exhaustively audited |
+| Text/visual comparison | `tst_documenttools::comparesTextDocuments`, `comparesVisualDocuments` | Machine-readable JSON and HTML reports; identical/changed detection; visual reports written | Comparison is an aid, not semantic certification |
+| N-up and booklet | `tst_documenttools::imposesNup`, `imposesBooklet` | N-up sheet size/page count; booklet front/back text order | Printer margin expectations are manual |
+| Encryption/decryption | `tst_documenttools::encryptsAndDecrypts` | qpdf reports encryption; decrypted copy extracts original text | Certificate encryption not implemented |
+| Attachment extraction | `tst_documenttools::extractsAttachments` | Embedded text file extracted with expected content | Adding attachments not implemented |
+| Technical inspector | `tst_documenttools::inspectsTechnicalStructure` | Async inspection reports pages, version, fonts, form field and dialog sections | Not a PDF/X or eIDAS conformance verdict |
+| Non-overwriting publication | `tst_documenttools::avoidsOverwritingExistingOutputs` | Existing sentinel file preserved; job publishes a new validated file | None |
+| Document tool job publication | `tst_documenttools::publishesThroughDocumentToolsDialog` | Real dialog submits a PDF/A job; job succeeds and status updates | Native file pickers are not automated |
+| Main-window basics | `tst_mainwindow`; `tst_editorui::mainWindowEditorMode` | Tabs, search, zoom, language, theme, editor docks, actions, document-tool enablement | Visual taste |
 | Visual quality / theme aesthetics | Manual only | - | Intentionally manual |
 
 ## Test-suite responsibilities
@@ -43,9 +59,11 @@ Desktop CI run 49044086847 passed 20/20 suites with no skips.
 - Widget: `tst_pdfview`, `tst_pdftab`, `tst_mainwindow`, `tst_editorui`,
   `tst_libraryworkflow`.
 - Integration/workflow: `tst_editorworkflow`, `tst_nativeworkflow`,
-  `tst_geometryworkflow`, `tst_organizerworkflow`, `tst_annotationworkflow`.
+  `tst_geometryworkflow`, `tst_organizerworkflow`, `tst_annotationworkflow`,
+  `tst_documenttools`.
 - Independent output: `tst_processing`, `tst_editorexport`,
-  `tst_annotationworkflow`, `tst_geometryworkflow`, `tst_newdocument`.
+  `tst_annotationworkflow`, `tst_geometryworkflow`, `tst_newdocument`,
+  `tst_documenttools`.
 
 ## Mandatory dependency policy
 
@@ -64,3 +82,6 @@ full-capability verification.
   documents.
 - Existing PDF image object replacement, rulers/guides/snapping and configurable units, which are not implemented.
 - Fully WYSIWYG paginated flow editing (the current flow editor is continuous with a paginated preview).
+- PDF/A conformance, which cannot be validated without veraPDF.
+- Signature cryptographic trust and revocation.
+- OCR accuracy and Office rendering on arbitrary real-world documents.

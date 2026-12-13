@@ -143,6 +143,18 @@ def main(outdir):
                     "(font sizes) Tj ET\n")},
     ], title="Multi-run text fixture")
 
+    build_pdf(os.path.join(outdir, "table.pdf"), [
+        {"width": 595, "height": 842,
+         "stream": ("BT /F1 12 Tf 60 720 Td (Name    Amount    Note) Tj ET\n"
+                    "BT /F1 12 Tf 60 700 Td (Alpha   10.50    first) Tj ET\n"
+                    "BT /F1 12 Tf 60 680 Td (Beta    20.25    second) Tj ET\n"
+                    "BT /F1 12 Tf 60 660 Td (Gamma   30.75    =SUM) Tj ET\n")},
+    ], title="Table extraction fixture")
+
+    build_pdf(os.path.join(outdir, "blank.pdf"), [
+        {"width": 595, "height": 842, "stream": " "},
+    ], title="Blank page fixture")
+
     build_pdf(os.path.join(outdir, "form.pdf"), [
         {"text": "Form fixture page", "width": 595, "height": 842},
     ], title="Form and widget fixture", form=True)

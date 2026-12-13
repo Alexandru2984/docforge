@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QImage>
 #include <QImageReader>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPageLayout>
@@ -305,6 +306,9 @@ public:
             case OperationKind::Annotate:
                 annotate(requireOptions<HelperPlanOptions>(operation));
                 break;
+            case OperationKind::DocumentTool:
+                documentTool(requireOptions<DocumentToolOptions>(operation));
+                break;
             }
 
             progress(90);
@@ -337,6 +341,7 @@ private:
         QString path;
         QString name;
         bool pdf{true};
+        QString validationPassword;
     };
 
     template <typename T>
@@ -500,7 +505,7 @@ private:
 
     int pageCount(const QString &path) { return pdfFacts(path).pages; }
 
-    void validatePdf(const QString &path)
+    void validatePdf(const QString &path, const QString &password = QString())
     {
         const QFileInfo info(path);
         if (!info.exists() || info.size() == 0)
@@ -508,19 +513,24 @@ private:
                  QCoreApplication::translate("Processor",
                                              "The operation produced an empty file"));
         const QString qpdf = toolPath(QStringLiteral("qpdf"));
-        const ProcessResult check =
-            runTool(qpdf, {QStringLiteral("--check"), path}, 60000, true);
+        QStringList arguments;
+        if (!password.isEmpty())
+            arguments.append(QStringLiteral("--password=") + password);
+        arguments << QStringLiteral("--check") << path;
+        const ProcessResult check = runTool(qpdf, arguments, 60000, true);
         if (check.exitCode != 0)
             fail(QStringLiteral("invalid_output"),
                  QCoreApplication::translate(
                      "Processor",
                      "The generated PDF failed structural validation"));
-        pdfFacts(path);
+        if (password.isEmpty())
+            pdfFacts(path);
     }
 
-    void addPdf(const QString &path, const QString &name)
+    void addPdf(const QString &path, const QString &name,
+                const QString &password = QString())
     {
-        m_outputs.append({path, name, true});
+        m_outputs.append({path, name, true, password});
     }
 
     QString runHelperPlan(const QString &helper, const QString &planJson,
@@ -568,8 +578,11 @@ private:
                      "Processor", "A document tool exceeded its time limit"));
         if (result.failedToStart)
             fail(QStringLiteral("helper_missing"),
-                 QCoreApplication::translate(
-                     "Processor", "The document helper runtime failed to start"));
+                 result.standardError.trimmed().isEmpty()
+                     ? QCoreApplication::translate(
+                           "Processor",
+                           "The document helper runtime failed to start")
+                     : result.standardError.trimmed().left(400));
         const QString output = result.standardOutput.trimmed();
         QJsonParseError helperParseError;
         const QJsonDocument helperResult =
@@ -617,6 +630,173 @@ private:
         addPdf(staged, name);
     }
 
+    void documentTool(const DocumentToolOptions &options)
+    {
+        if (m_inputs.isEmpty())
+            fail(QStringLiteral("no_input"),
+                 QCoreApplication::translate("Processor",
+                                             "Select an input file"));
+        if (options.helper.trimmed().isEmpty())
+            fail(QStringLiteral("invalid_options"),
+                 QCoreApplication::translate("Processor", "Invalid operation parameters"));
+        const HelperRuntime &runtime = HelperRuntime::instance();
+        if (!runtime.available()) {
+            fail(QStringLiteral("helper_missing"),
+                 QCoreApplication::translate(
+                     "Processor",
+                     "The document helper runtime is not available."));
+        }
+        QJsonParseError parseError;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(options.planJson.toUtf8(), &parseError);
+        if (document.isNull() || !document.isObject())
+            fail(QStringLiteral("invalid_plan"),
+                 QCoreApplication::translate("Processor",
+                                             "The document plan is invalid: %1")
+                     .arg(parseError.errorString()));
+        QJsonObject plan = document.object();
+        QString stagedName = options.outputName.trimmed();
+        if (stagedName.isEmpty())
+            stagedName = QStringLiteral("output.pdf");
+        const QString outputPath = stagePath(stagedName);
+        plan.insert(QStringLiteral("output"), outputPath);
+        plan.insert(QStringLiteral("output_dir"), m_stage->path());
+        plan.insert(QStringLiteral("stage"), m_stage->path());
+        // Secondary outputs supplied by the UI are names, not arbitrary paths;
+        // keep every helper artifact inside the task-owned staging directory.
+        for (const QString &key :
+             {QStringLiteral("sidecar"), QStringLiteral("report"),
+              QStringLiteral("json_output"), QStringLiteral("html_output")}) {
+            if (!plan.contains(key))
+                continue;
+            const QString requested = plan.value(key).toString();
+            if (requested.isEmpty())
+                continue;
+            QString fileName = QFileInfo(requested).fileName();
+            if (fileName.isEmpty())
+                fileName = QStringLiteral("output-") + key;
+            plan.insert(key, stagePath(fileName));
+        }
+        const QString planPath = stagePath(QStringLiteral("plan.json"));
+        QFile file(planPath);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            fail(QStringLiteral("helper_failed"),
+                 QCoreApplication::translate("Processor",
+                                             "Cannot write the document plan"));
+        file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
+        file.close();
+
+        const QStringList arguments =
+            QStringList{planPath} + options.helperArguments;
+        progress(15);
+        const ProcessResult result =
+            runtime.run(options.helper, arguments, m_stage->path(), 900000,
+                        m_callbacks.cancel);
+        if (result.canceled)
+            fail(QStringLiteral("canceled"),
+                 QCoreApplication::translate("Processor",
+                                             "The operation was canceled"));
+        if (result.timedOut)
+            fail(QStringLiteral("timeout"),
+                 QCoreApplication::translate(
+                     "Processor", "A document tool exceeded its time limit"));
+        if (result.failedToStart)
+            fail(QStringLiteral("helper_missing"),
+                 result.standardError.trimmed().isEmpty()
+                     ? QCoreApplication::translate(
+                           "Processor",
+                           "The document helper runtime failed to start")
+                     : result.standardError.trimmed().left(400));
+        progress(80);
+        const QString output = result.standardOutput.trimmed();
+        const QJsonDocument helperResult =
+            QJsonDocument::fromJson(output.toUtf8());
+        const QJsonObject payload =
+            helperResult.isObject() ? helperResult.object() : QJsonObject();
+        const bool reportedFailure =
+            helperResult.isObject() &&
+            !payload.value(QStringLiteral("ok")).toBool();
+        if (result.exitCode != 0 || helperResult.isNull() ||
+            !helperResult.isObject() || reportedFailure) {
+            const QString detail = payload.value(QStringLiteral("detail"))
+                                       .toString()
+                                       .trimmed();
+            const QString error = payload.value(QStringLiteral("error"))
+                                      .toString()
+                                      .trimmed();
+            const QString fallback = lastLine(result.standardError);
+            fail(error.isEmpty() ? QStringLiteral("tool_failed") : error,
+                 !detail.isEmpty()
+                     ? detail
+                     : (!error.isEmpty()
+                            ? error
+                            : (fallback.isEmpty()
+                                   ? QCoreApplication::translate(
+                                         "Processor", "The document tool failed")
+                                   : fallback)));
+        }
+
+        QStringList outputPaths;
+        for (const QJsonValue &value :
+             payload.value(QStringLiteral("files")).toArray()) {
+            const QString candidate = QFileInfo(value.toString()).isAbsolute()
+                                          ? value.toString()
+                                          : QDir(m_stage->path())
+                                                .filePath(value.toString());
+            outputPaths.append(candidate);
+        }
+        for (const QJsonValue &value :
+             payload.value(QStringLiteral("outputs")).toArray()) {
+            const QString candidate = value.toString();
+            outputPaths.append(QFileInfo(candidate).isAbsolute()
+                                   ? candidate
+                                   : QDir(m_stage->path()).filePath(candidate));
+        }
+        const QStringList planKeys = {QStringLiteral("output"),
+                                      QStringLiteral("report"),
+                                      QStringLiteral("json_output"),
+                                      QStringLiteral("html_output"),
+                                      QStringLiteral("sidecar")};
+        for (const QString &key : planKeys) {
+            const QString value = plan.value(key).toString();
+            if (!value.isEmpty() && QFileInfo::exists(value))
+                outputPaths.append(value);
+        }
+        outputPaths.removeDuplicates();
+        QStringList kept;
+        const QString stageRoot =
+            QFileInfo(m_stage->path()).canonicalFilePath();
+        for (const QString &path : outputPaths) {
+            const QString absolute = QFileInfo(path).canonicalFilePath();
+            if (absolute.isEmpty() || stageRoot.isEmpty() ||
+                !absolute.startsWith(stageRoot + QLatin1Char('/')))
+                fail(QStringLiteral("invalid_output"),
+                     QCoreApplication::translate(
+                         "Processor", "The document tool produced an invalid path"));
+            if (!QFileInfo::exists(absolute) || QFileInfo(absolute).size() == 0)
+                continue;
+            if (kept.contains(absolute))
+                continue;
+            kept.append(absolute);
+        }
+        if (kept.isEmpty())
+            fail(QStringLiteral("empty_output"),
+                 QCoreApplication::translate(
+                     "Processor", "The operation produced no output files"));
+        for (const QString &path : kept) {
+            const QFileInfo info(path);
+            if (info.suffix().compare(QStringLiteral("pdf"),
+                                      Qt::CaseInsensitive) == 0) {
+                QString password = options.validationPassword;
+                if (password.isEmpty())
+                    password = plan.value(QStringLiteral("user_password")).toString();
+                addPdf(path, info.fileName(), password);
+            } else {
+                addFile(path, info.fileName());
+            }
+        }
+    }
+
     void annotate(const HelperPlanOptions &options)
     {
         if (m_inputs.size() != 1)
@@ -660,7 +840,7 @@ private:
     {
         for (const StagedOutput &output : m_outputs)
             if (output.pdf)
-                validatePdf(output.path);
+                validatePdf(output.path, output.validationPassword);
 
         for (const StagedOutput &output : m_outputs) {
             checkCancel();

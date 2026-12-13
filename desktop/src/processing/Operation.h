@@ -28,6 +28,7 @@ enum class OperationKind {
     EditorExport,
     OrganizePlan,
     Annotate,
+    DocumentTool,
 };
 
 enum class SplitMode {
@@ -136,16 +137,26 @@ struct HelperPlanOptions
     QString helper;  // editor_export.py or organizer.py
 };
 
+struct DocumentToolOptions
+{
+    QString helper;
+    QStringList helperArguments;
+    QString planJson;
+    QString outputName;  // primary staged file name; helpers may emit more
+    QString validationPassword;  // for intentionally encrypted PDF outputs
+};
+
 using OperationOptions =
     std::variant<std::monostate, MergeOptions, SplitOptions, PagesOptions,
                  ReorderOptions, RotateOptions, BlankOptions, CompressOptions,
                  RenderImagesOptions, ImagesToPdfOptions, MetadataOptions,
-                 HelperPlanOptions>;
+                 HelperPlanOptions, DocumentToolOptions>;
 
 struct Operation
 {
     OperationKind kind{OperationKind::Merge};
     OperationOptions options;
+    QString title;  // optional user-facing title for generic tools
 };
 
 QString operationKindId(OperationKind kind);

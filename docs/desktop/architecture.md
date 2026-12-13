@@ -21,7 +21,7 @@ web backend, PostgreSQL and Drogon are not part of the desktop product.
 | PDF | `src/pdf` | Viewer widget, page layout math, tab document model, thumbnails |
 | Editor | `src/editor` | Overlay object model, undo, text layout, scene overlay, inspector, layers, native text detection, export plan |
 | Processing | `src/processing` | Tool discovery, helper runtime, bounded `QProcess` runner, typed operations, staging/validation/publication, jobs |
-| UI | `src/ui` | Main window, home, library, page organizer, drafts, annotation dialog, flowing-document editor, tool dialogs |
+| UI | `src/ui` | Main window, home, library, page organizer, drafts, annotation dialog, flowing-document editor, document tools, forms and technical inspector |
 
 ## Visual system
 
@@ -89,6 +89,23 @@ with an explicit error. Unicode overlay text remains a separate capability.
 `EditorDocument` also records existing page text bounds for advisory collision
 checks and stores paragraph spacing, first-line indentation, auto-height and
 overflow state.
+
+## Document tools
+
+`OperationKind::DocumentTool` drives local helpers through the same bounded
+`QProcess` runner, staging and validation pipeline as native operations. The
+processor writes a JSON plan inside the task-owned stage, confines all helper
+outputs to that stage, validates PDFs with qpdf and collects sidecars, reports,
+comparison files and multiple table files. Publication never overwrites an
+existing document.
+
+OCR, Office conversion, PDF-to-DOCX, tables, PDF/A, forms, redaction,
+comparison, imposition, encryption, sanitization and attachment extraction are
+implemented by helper scripts adapted from the verified web tools. PDF/A
+conversion and validation are reported separately; veraPDF is optional and
+currently unavailable. `InspectionService` runs read-only PDF inspection in a
+worker future; `FormDialog` and `TechnicalInspectorDialog` update when it
+finishes, keeping inspection off the GUI thread.
 
 ## Flowing documents
 

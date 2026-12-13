@@ -2,7 +2,7 @@
 
 Updated: 2026-12-13
 
-Version: 0.4.0 (advanced native editing and document flow)
+Version: 0.5.0 (local document-processing parity)
 
 ## Environment
 
@@ -11,8 +11,9 @@ Version: 0.4.0 (advanced native editing and document flow)
 - qpdf 12.3.2 with `qpdf::libqpdf`
 - Poppler 26.01, Ghostscript 10.06, LibreOffice 26.2, Tesseract 5.5, Java 17
 - GCC 15.2, CMake 4.2.3, Ninja
-- Project helper runtime: pikepdf 10.18.4, ReportLab 5.1.3 in `desktop/.venv`
-- Missing: ocrmypdf, veraPDF, img2pdf
+- Project helper runtime: pikepdf 10.18.4, ReportLab 5.1.3, OCRmyPDF 16.13.0,
+  Pillow 13.0.0 in `desktop/.venv`
+- Missing: veraPDF, img2pdf
 
 Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-desktop`
 
@@ -118,6 +119,97 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   annotation preservation and creation.
 - Graphical verification: isolated dark editor and light home windows were
   captured window-only; Romanian menu/dialog text and diacritics render.
+
+## 0.5.0 local document-processing parity
+
+### Processing pipeline
+
+- Added `OperationKind::DocumentTool` with a helper name, bounded helper
+  arguments, a JSON plan, a staged primary output name and an optional
+  validation password for intentionally encrypted results.
+- The processor writes the plan inside the task-owned staging directory,
+  overrides helper output paths to that directory, collects primary and
+  secondary outputs (sidecars, reports, JSON/HTML comparisons, multiple table
+  files), validates PDFs with `qpdf --check`, and publishes every file without
+  overwriting existing documents.
+- Non-PDF outputs are accepted only after helper-level validation (DOCX package
+  structure, XLSX package content, CSV/text sidecars). Publication remains
+  atomic on the destination filesystem.
+- Added a generic `run_web_tool.py` bridge for the adapted web helpers, plus
+  dedicated OCR and Office conversion helpers and a local text-comparison
+  helper.
+- `ProcessRunner` now starts each external tool in its own process group and
+  terminates the whole group on cancellation or timeout. A regression test
+  verifies that a spawned child does not survive cancellation.
+
+### User-facing tools
+
+- `DocumentToolsDialog` adds six themed tabs: OCR, Convert (Office to PDF,
+  PDF to DOCX, PDF/A), Tables, Compare, Redact and Utilities (N-up/booklet,
+  encryption/decryption, sanitization, attachment extraction).
+- `FormDialog` lists AcroForm fields with type, value and constraints, submits
+  real fill/flatten jobs and preserves signatures/read-only fields.
+- `TechnicalInspectorDialog` presents page boxes, fonts and embedding, images,
+  transparency, color spaces, layers, forms, annotations, declared PDF/A or
+  PDF/X metadata and signature presence as a read-only structure. It states
+  explicitly that this is not a conformance or signature-trust verdict.
+- Inspection runs through `QtConcurrent` and `QFutureWatcher`, so slow
+  documents do not block the GUI thread.
+- The main window exposes Document tools, PDF forms and Technical inspector in
+  the Tools menus and command bar; actions are enabled only for an open PDF.
+
+### Verified behavior
+
+- OCR: a synthetic 300-DPI scan produces a searchable PDF; `QPdfDocument` and
+  the text sidecar recover the heading and year; the source hash is unchanged.
+- Office: a generated DOCX converts through an isolated LibreOffice profile and
+  extracts the expected heading and Romanian diacritics.
+- PDF to DOCX: the produced package contains valid `word/document.xml` with the
+  source headings and paragraphs.
+- Tables: CSV and XLSX outputs contain the expected cells and preserve a literal
+  `=SUM` as text, not a formula.
+- PDF/A: qpdf validates the converted file, the XMP declares the requested part,
+  and the report says validation was unavailable; no conformance is claimed.
+- Forms: fill writes text, checkbox and choice values; read-only, required and
+  invalid-choice requests fail with explicit reasons; flatten removes
+  `/AcroForm` and all Widget annotations while keeping the rendered text.
+- Redaction: the selected heading disappears, later pages remain, qpdf
+  validates the output and the source hash is unchanged.
+- Comparison: changed/removed/identical text results are machine-readable and
+  HTML reports are written; visual comparison produces JSON/HTML reports.
+- Imposition: N-up output has the expected page size; booklet output orders
+  pages across two sides.
+- Encryption/decryption: qpdf reports AES encryption and the decrypted copy
+  extracts the original text.
+- Sanitization: metadata/Info/XMP, OpenAction, AA, AF, Names, Perms, Outlines
+  and AcroForm/widget structures are removed, while page text remains.
+- Attachments: a synthetic embedded text file is extracted with its content.
+- Technical inspection: form.pdf reports one page, PDF 1.7, one text field and
+  font/box data; the dialog populates asynchronously.
+- Dialog integration: `DocumentToolsDialog` submits a real PDF/A job through the
+  job manager and updates its status; FormDialog submits a real fill job.
+- Publication never overwrites a pre-existing output file (sentinel test).
+- Mandatory local run: **21 suites, 193 executed cases, 193 passed, 0 failed,
+  0 skipped**.
+
+### Defects found and fixed in 0.5
+
+- Helper output paths could point outside staging when a dialog supplied an
+  absolute secondary path; the processor now maps all known output keys to
+  staged file names and rejects non-staged results.
+- Cancellation terminated only the direct Python process, leaving OCR or
+  LibreOffice children alive. Process-group termination now covers the tree.
+- Timeout escalation used the operation timeout instead of the stop time, so a
+  tool that ignored termination could hang. A dedicated stop timer now forces
+  `SIGKILL` after a bounded grace period.
+- Synchronous helper inspection blocked the GUI thread; dialogs now load
+  inspection results asynchronously.
+- The text-comparison HTML template used unescaped `%` characters, and the
+  helper initially read the wrong JSON keys; both were corrected and covered.
+- The attachments fixture used an obsolete pikepdf constructor; it now creates a
+  valid embedded file specification.
+- PDF-to-DOCX now launches OCRmyPDF through the helper interpreter and applies
+  the same isolated profile/macro security flags as Office-to-PDF.
 - Desktop CI: run 49036267794, Qt 6.8.3, helper venv installed; 14/14 suites
   passed (100%).
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
@@ -204,6 +296,10 @@ model tests:
   verification that an existing widget/AcroForm field survives.
 - `tst_newdocument`: image, table, A5 landscape page setup, margins, Romanian
   text, pagination and reopen verification.
+- `tst_documenttools`: OCR, Office/PDF/DOCX conversion, tables, PDF/A,
+  form fill/flatten, redaction, comparison, imposition, encryption,
+  sanitization, attachments, technical inspection, dialog job publication and
+  non-overwriting output; independent qpdf/Poppler/pikepdf/zipfile checks.
 
 Testability seams added without changing the architecture: MainWindow export and
 image-insertion entry points, library item operations, organizer plan/draft
@@ -234,7 +330,11 @@ minimal developer run may skip helper suites only without that variable.
 ## Not verified
 
 - Windows and macOS builds.
-- OCR, PDF/A, Office conversion.
+- PDF/A conformance validation (veraPDF is unavailable); conversion and
+  validation are reported separately.
+- Digital-signature cryptographic validity, chain trust and revocation.
+- OCR accuracy on arbitrary scans and languages beyond the installed Tesseract
+  models.
 - Direct existing-annotation edits are not stored in editor drafts; they publish
   a new PDF through the job system.
 - Exact reconstruction of arbitrary PDF layouts (the available reconstruction is

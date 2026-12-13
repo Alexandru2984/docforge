@@ -62,9 +62,24 @@
   </qresource>
   <qresource prefix="/helpers">
     <file alias="annotations.py">helpers/annotations.py</file>
+    <file alias="attachments.py">helpers/attachments.py</file>
+    <file alias="compare_text.py">helpers/compare_text.py</file>
     <file alias="editor_export.py">helpers/editor_export.py</file>
+    <file alias="form_fields.py">helpers/form_fields.py</file>
+    <file alias="impose.py">helpers/impose.py</file>
     <file alias="native_text.py">helpers/native_text.py</file>
+    <file alias="ocr.py">helpers/ocr.py</file>
+    <file alias="office_to_pdf.py">helpers/office_to_pdf.py</file>
     <file alias="organizer.py">helpers/organizer.py</file>
+    <file alias="page_geometry.py">helpers/page_geometry.py</file>
     <file alias="pdf_common.py">helpers/pdf_common.py</file>
+    <file alias="pdf_to_docx.py">helpers/pdf_to_docx.py</file>
+    <file alias="pdfa.py">helpers/pdfa.py</file>
+    <file alias="pdfinspect.py">helpers/pdfinspect.py</file>
+    <file alias="redact.py">helpers/redact.py</file>
+    <file alias="run_web_tool.py">helpers/run_web_tool.py</file>
+    <file alias="secure.py">helpers/secure.py</file>
+    <file alias="tables.py">helpers/tables.py</file>
+    <file alias="visualdiff.py">helpers/visualdiff.py</file>
   </qresource>
 </RCC>

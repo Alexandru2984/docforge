@@ -20,8 +20,10 @@ Created in `desktop/.venv`; never installed globally.
 
 | Package | Verified | Used for |
 | --- | --- | --- |
-| pikepdf | 10.18.4 | Overlay placement, page composition, native text content streams, annotations |
+| pikepdf | 10.18.4 | Overlay placement, page composition, native text content streams, annotations, forms, encryption, sanitization, imposition |
 | reportlab | 5.1.3 | Vector overlay PDF generation with embedded TrueType fonts |
+| ocrmypdf | 16.13.0 | Local searchable-PDF creation through Tesseract |
+| Pillow | 13.0.0 | Scan fixture generation and bounded visual-difference rendering |
 
 The app discovers the runtime from `DOCFORGE_HELPER_PYTHON` or a project
 `.venv`. The helper scripts themselves are embedded in the application
@@ -32,13 +34,18 @@ resources. Missing helpers disable only helper-backed features.
 | Tool | Verified | Unlocks |
 | --- | --- | --- |
 | Poppler (`pdfinfo`, `pdftoppm`, `pdftotext`) | 26.01 | Text extraction, page rasterization |
-| Ghostscript | 10.06 | Image-downsampling compression |
-| LibreOffice | 26.2 | Office conversion (detected, not wired) |
-| Tesseract | 5.5 | OCR (detected, not wired) |
+| Ghostscript | 10.06 | Image-downsampling compression and PDF/A conversion |
+| LibreOffice (`soffice`) | 26.2 | Office-to-PDF and PDF-to-DOCX through isolated profiles |
+| Tesseract | 5.5 (`eng`, `ron`, `osd`) | OCR language data |
 | Java | 17 | veraPDF prerequisite |
-| ocrmypdf | not installed | Searchable PDF output |
-| veraPDF | not installed | PDF/A validation |
-| img2pdf | not installed | Lossless image-to-PDF helper |
+| veraPDF | not installed | PDF/A validation; conversion reports validation as unavailable |
+| img2pdf | not installed | Not used by the current helpers |
+
+PDF/A conversion additionally uses Ghostscript. `pdf_to_docx.py` and
+`office_to_pdf.py` run LibreOffice with a task-owned profile, high macro
+security, `--headless`, `--norestore`, `--nolockcheck` and `--nodefault`. OCR runs
+through the helper interpreter (`sys.executable -m ocrmypdf`), not through an
+assumed `PATH` entry.
 
 ## Fonts
 

@@ -32,6 +32,7 @@ tmp/
 .DS_Store
 
 # local tooling
+desktop/.cache/
 .vscode/
 .idea/
 __pycache__/

@@ -112,7 +112,8 @@ quint64 JobManager::submit(const Operation &operation, const QStringList &inputs
     JobInfo info;
     info.id = m_nextId++;
     info.kindId = operationKindId(operation.kind);
-    info.title = operationTitle(operation.kind);
+    info.title = operation.title.isEmpty() ? operationTitle(operation.kind)
+                                           : operation.title;
     info.inputs = inputs;
     info.outputDir = outputDir;
     info.baseName = baseName;

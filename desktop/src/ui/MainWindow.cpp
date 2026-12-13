@@ -58,6 +58,9 @@
 #include "ui/AnnotationDialog.h"
 #include "ui/AnnotationManagerDialog.h"
 #include "ui/DocumentPropertiesDialog.h"
+#include "ui/DocumentToolsDialog.h"
+#include "ui/FormDialog.h"
+#include "ui/TechnicalInspectorDialog.h"
 #include "ui/DraftsDialog.h"
 #include "ui/HomeWidget.h"
 #include "ui/LibraryWidget.h"
@@ -469,6 +472,16 @@ void MainWindow::createActions()
     connect(m_manageAnnotationsAction, &QAction::triggered, this,
             &MainWindow::manageAnnotations);
 
+    m_documentToolsAction = new QAction(this);
+    connect(m_documentToolsAction, &QAction::triggered, this,
+            &MainWindow::openDocumentTools);
+    m_formAction = new QAction(this);
+    connect(m_formAction, &QAction::triggered, this,
+            &MainWindow::openFormDialog);
+    m_technicalInspectorAction = new QAction(this);
+    connect(m_technicalInspectorAction, &QAction::triggered, this,
+            &MainWindow::openTechnicalInspector);
+
     m_reconstructAction = new QAction(this);
     connect(m_reconstructAction, &QAction::triggered, this,
             &MainWindow::reconstructFlowingDocument);
@@ -596,6 +609,9 @@ void MainWindow::createActions()
         {m_nativeTextAction, "NativeTextAction"},
         {m_insertImageAction, "InsertImageAction"},
         {m_organizerAction, "OrganizerAction"},
+        {m_documentToolsAction, "DocumentToolsAction"},
+        {m_formAction, "FormAction"},
+        {m_technicalInspectorAction, "TechnicalInspectorAction"},
         {m_groupAction, "GroupAction"},
         {m_ungroupAction, "UngroupAction"},
         {m_alignLeftAction, "AlignLeftAction"},
@@ -722,6 +738,9 @@ void MainWindow::createMenus()
     m_toolsMenu->addAction(m_repairAction);
     m_toolsMenu->addAction(m_linearizeAction);
     m_toolsMenu->addSeparator();
+    m_toolsMenu->addAction(m_documentToolsAction);
+    m_toolsMenu->addAction(m_formAction);
+    m_toolsMenu->addAction(m_technicalInspectorAction);
     m_toolsMenu->addAction(m_annotateAction);
     m_toolsMenu->addAction(m_organizerAction);
     m_toolsMenu->addSeparator();
@@ -939,6 +958,9 @@ void MainWindow::createToolBars()
     reviewMenu->addAction(m_stampToolAction);
     reviewMenu->addAction(m_propertiesAction);
     QMenu *toolsMenu = addCommandMenu(tr("Tools"));
+    toolsMenu->addAction(m_documentToolsAction);
+    toolsMenu->addAction(m_formAction);
+    toolsMenu->addAction(m_technicalInspectorAction);
     toolsMenu->addAction(m_organizerAction);
     toolsMenu->addAction(m_draftsAction);
     toolsMenu->addSeparator();
@@ -1317,6 +1339,7 @@ void MainWindow::updateTabState()
         m_textAction,      m_imagesAction,    m_metadataAction,
         m_stripMetadataAction, m_repairAction, m_linearizeAction,
         m_propertiesAction, m_singlePageAction, m_multiPageAction,
+        m_documentToolsAction, m_formAction, m_technicalInspectorAction,
         m_zoomInAction,    m_zoomOutAction,   m_fitWidthAction,
         m_fitPageAction,   m_rotateLeftAction, m_rotateRightAction,
         m_findAction,      m_findNextAction,  m_findPreviousAction,
@@ -2137,6 +2160,48 @@ void MainWindow::resetWorkspace()
     statusBar()->showMessage(tr("Workspace layout reset."), 8000);
 }
 
+void MainWindow::openDocumentTools()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    DocumentToolsDialog dialog(m_jobs, tab->filePath(),
+                               QFileInfo(tab->filePath()).absolutePath(),
+                               tab->pageCount(), this);
+    connect(&dialog, &DocumentToolsDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    connect(&dialog, &DocumentToolsDialog::outputsReady, this,
+            [this](const QStringList &paths) {
+                for (const QString &path : paths) {
+                    if (!path.endsWith(QStringLiteral(".pdf"), Qt::CaseInsensitive))
+                        statusBar()->showMessage(tr("Output written: %1").arg(path),
+                                                 12000);
+                }
+            });
+    dialog.exec();
+}
+
+void MainWindow::openFormDialog()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    FormDialog dialog(m_jobs, tab->filePath(),
+                      QFileInfo(tab->filePath()).absolutePath(), this);
+    connect(&dialog, &FormDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
+void MainWindow::openTechnicalInspector()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    TechnicalInspectorDialog dialog(tab->filePath(), this);
+    dialog.exec();
+}
+
 void MainWindow::openAnnotationDialog()
 {
     PdfTab *tab = requirePdfTab();
@@ -2303,6 +2368,9 @@ void MainWindow::applyIcons()
     set(m_jobsAction, QStringLiteral("jobs"));
     set(m_propertiesAction, QStringLiteral("properties"));
     set(m_organizerAction, QStringLiteral("organizer"));
+    set(m_documentToolsAction, QStringLiteral("tools"));
+    set(m_formAction, QStringLiteral("properties"));
+    set(m_technicalInspectorAction, QStringLiteral("search"));
     set(m_draftsAction, QStringLiteral("draft"));
     set(m_newDocumentAction, QStringLiteral("new-doc"));
     set(m_annotateAction, QStringLiteral("annotation"));
@@ -2409,6 +2477,14 @@ void MainWindow::retranslateUi()
     m_newDocumentAction->setToolTip(tr("Create a flowing rich-text document"));
     m_draftsAction->setText(tr("&Drafts…"));
     m_draftsAction->setToolTip(tr("Recover, rename or delete local drafts"));
+    m_documentToolsAction->setText(tr("&Document tools…"));
+    m_documentToolsAction->setToolTip(
+        tr("OCR, conversion, tables, comparison, redaction and utilities"));
+    m_formAction->setText(tr("PDF &forms…"));
+    m_formAction->setToolTip(tr("Inspect, fill and flatten AcroForm fields"));
+    m_technicalInspectorAction->setText(tr("Technical &inspector…"));
+    m_technicalInspectorAction->setToolTip(
+        tr("Inspect fonts, boxes, resources, forms, annotations and signatures"));
     m_organizerAction->setText(tr("Page &organizer…"));
     m_organizerAction->setToolTip(tr("Arrange pages from multiple documents"));
     m_jobsAction->setText(tr("&Job center"));

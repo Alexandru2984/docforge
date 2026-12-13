@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.4.0
+    VERSION 0.5.0
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 
@@ -48,6 +48,7 @@ add_library(docforge_desktop_lib STATIC
     src/pdf/ViewLayout.cpp
     src/processing/Capabilities.cpp
     src/processing/HelperRuntime.cpp
+    src/processing/InspectionService.cpp
     src/processing/JobManager.cpp
     src/processing/Operation.cpp
     src/processing/ProcessRunner.cpp
@@ -56,6 +57,9 @@ add_library(docforge_desktop_lib STATIC
     src/ui/AnnotationManagerDialog.cpp
     src/ui/DependenciesDialog.cpp
     src/ui/DocumentPropertiesDialog.cpp
+    src/ui/DocumentToolsDialog.cpp
+    src/ui/FormDialog.cpp
+    src/ui/TechnicalInspectorDialog.cpp
     src/ui/DraftsDialog.cpp
     src/ui/HomeWidget.cpp
     src/ui/JobCenterDialog.cpp

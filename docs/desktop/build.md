@@ -9,9 +9,9 @@
   PrintSupport and LinguistTools
 - qpdf development package (`qpdf::libqpdf` CMake target)
 - Optional runtime tools: Poppler utilities, Ghostscript, LibreOffice,
-  Tesseract, Java/veraPDF, ocrmypdf
-- Optional Python helper runtime with `pikepdf` and `reportlab` for editor
-  export, organizer, native text replacement and annotations
+  Tesseract language data, Java/veraPDF
+- Optional Python helper runtime with `pikepdf`, `reportlab`, `ocrmypdf` and
+  `Pillow` for editing, OCR, document tools and visual comparison
 
 On Ubuntu 26.04 the verified packages were: `qt6-base-dev`, `qt6-pdf-dev`,
 `libqpdf-dev`, `qpdf`, `poppler-utils`, `ghostscript`, `qt6-tools-dev`.
@@ -37,14 +37,22 @@ Create a project-scoped environment (never modify the global Python):
 ```sh
 cd desktop
 python3 -m venv .venv
-.venv/bin/pip install "pikepdf>=10,<11" "reportlab>=4,<6"
+.venv/bin/pip install "pikepdf>=10,<11" "reportlab>=4,<6" \
+    "ocrmypdf>=16,<17" "Pillow>=11,<14"
 ```
+
+On the verification machine this produced pikepdf 10.18.4, ReportLab 5.1.3,
+OCRmyPDF 16.13.0 and Pillow 13.0.0. Tesseract language packs `eng` and `ron`
+were installed system-wide; OCR reports unavailable if the helper runtime or
+models are missing.
 
 The application discovers `desktop/.venv/bin/python` for development builds and
 also accepts `DOCFORGE_HELPER_PYTHON=/path/to/python`. The local tools dialog
 reports whether the helper runtime is available. Without it, native qpdf
-operations still work; editor export, organizer, native text replacement and
-annotations report an explicit unavailable state.
+operations still work; editor export, organizer, native text replacement,
+annotations and advanced document tools report an explicit unavailable state.
+Office conversion additionally requires `soffice`; PDF/A conversion requires
+Ghostscript; redaction, table extraction and comparison require Poppler.
 
 ## Test
 

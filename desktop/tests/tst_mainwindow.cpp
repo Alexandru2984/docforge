@@ -44,6 +44,7 @@ private slots:
     void switchesLanguage();
     void switchesTheme();
     void closesDocumentTab();
+    void enablesDocumentToolActions();
 
 private:
     QTabWidget *tabs() const;
@@ -188,6 +189,12 @@ void TestMainWindow::switchesLanguage()
     QTRY_COMPARE(m_window->menuBar()->actions().at(1)->text(),
                  QStringLiteral("&Editare"));
     QTRY_COMPARE(tabs()->tabText(0), QStringLiteral("Acasă"));
+    auto *tools = m_window->findChild<QAction *>(
+        QStringLiteral("DocumentToolsAction"));
+    QVERIFY(tools);
+    QTRY_COMPARE(tools->text(), QStringLiteral("&Instrumente pentru documente…"));
+    QTRY_COMPARE(tools->toolTip(),
+                 QStringLiteral("OCR, conversie, tabele, comparare, radiere și utilitare"));
     m_application->setLanguage(QStringLiteral("en"));
     QTRY_COMPARE(m_window->menuBar()->actions().at(0)->text(),
                  QStringLiteral("&File"));
@@ -204,6 +211,25 @@ void TestMainWindow::switchesTheme()
     QCOMPARE(m_application->theme(), ThemeMode::Light);
     QCOMPARE(Settings::theme(), ThemeMode::Light);
     m_application->setTheme(previous);
+}
+
+void TestMainWindow::enablesDocumentToolActions()
+{
+    auto *tools = m_window->findChild<QAction *>(
+        QStringLiteral("DocumentToolsAction"));
+    auto *forms = m_window->findChild<QAction *>(
+        QStringLiteral("FormAction"));
+    auto *inspector = m_window->findChild<QAction *>(
+        QStringLiteral("TechnicalInspectorAction"));
+    QVERIFY(tools && forms && inspector);
+    QVERIFY(!tools->isEnabled());
+    QVERIFY(!forms->isEnabled());
+    QVERIFY(!inspector->isEnabled());
+    m_window->openPaths({fixturePath(QStringLiteral("simple.pdf"))});
+    QTRY_VERIFY(tools->isEnabled());
+    QTRY_VERIFY(forms->isEnabled());
+    QTRY_VERIFY(inspector->isEnabled());
+    QVERIFY(tools->text().contains(QStringLiteral("Document tools")));
 }
 
 void TestMainWindow::closesDocumentTab()

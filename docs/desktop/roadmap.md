@@ -57,7 +57,7 @@ Remaining:
 - Named workspaces; a reset action exists and persistence uses window state.
 - Windows and macOS build verification.
 
-## Milestone 0.4.0 — advanced native editing and document flow — current
+## Milestone 0.4.0 — advanced native editing and document flow — complete
 
 Implemented:
 
@@ -83,9 +83,49 @@ Remaining:
   a paginated preview.
 - Richer reconstruction (columns, images, tables, heading detection).
 
+## Milestone 0.5.0 — local document-processing parity — current
+
+Implemented:
+
+- Local OCR through OCRmyPDF/Tesseract in the project-scoped helper runtime,
+  with language selection (English/Romanian plus installed extras), skip/redo/
+  force modes, deskew, rotation correction and an optional text sidecar.
+- Office document to PDF conversion through an isolated LibreOffice profile
+  with high macro security; PDF reconstruction to editable DOCX in text,
+  best-effort layout and OCR-assisted modes.
+- Conservative table detection to CSV/XLSX without formula execution.
+- PDF/A-1b/2b/3b conversion through Ghostscript with an explicit report; a
+  successful conversion is never presented as validated conformance.
+- AcroForm inspection, filling and flattening through a real field dialog,
+  including inherited fields, choices, required/read-only constraints and
+  appearance regeneration.
+- Region/term redaction with rasterization and post-redaction text
+  verification; the destructive trade-off is stated in the UI.
+- Text and bounded visual comparison with JSON and HTML reports.
+- N-up/booklet imposition, AES encryption/decryption, sanitization and
+  attachment extraction.
+- Read-only technical inspector for page boxes, fonts/embedding, images,
+  transparency, color spaces, layers, forms, annotations, declared PDF/A or
+  PDF/X metadata and signature presence.
+- Generic `DocumentTool` operation with staged output collection, structural
+  PDF validation, non-overwriting publication and job history.
+- Process-group cancellation so OCR, LibreOffice and Ghostscript children do
+  not survive a canceled job.
+
+Remaining in this milestone:
+
+- veraPDF is not available; PDF/A validation cannot be claimed. The conversion
+  report records validation as unavailable.
+- OCR accuracy depends on the installed Tesseract models; only English,
+  Romanian and orientation data are present on the verification machine.
+- Signature inspection reports structure, not cryptographic validity, chain
+  trust or revocation.
+- Existing image-object editing, rulers/guides/snapping, configurable units and
+  fully WYSIWYG paginated flow editing remain future work.
+
 ## Later milestones
 
-- Office format viewing/conversion with format-specific implementations.
-- OCR through Tesseract/ocrmypdf in a project-scoped environment.
-- PDF/A conversion and veraPDF validation.
-- Printing, shared thumbnail dock, digital signature awareness.
+- Printing integration and a shared thumbnail dock.
+- Office format viewing without conversion.
+- Signature trust validation through an explicitly configured local service.
+- Windows and macOS build verification.
