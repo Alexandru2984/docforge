@@ -209,6 +209,9 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
 - Mandatory local run: **25 suites, 234 executed cases, 234 passed, 0 failed,
   0 skipped** with `DOCFORGE_REQUIRE_HELPERS=1`,
   `DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`.
+- 0.6 Desktop CI run 49060610598 is green on Qt 6.8.3 with the official
+  checksum/GPG-verified veraPDF 1.30.4 distribution, OCR/Office dependencies and
+  all three mandatory gates; 25/25 suites passed with no `SKIP!` lines.
 
 ### Performance measurements
 

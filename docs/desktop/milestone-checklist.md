@@ -209,17 +209,18 @@ and improved reconstruction are implemented.
 - `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`,
   `DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`: 25/25 suites,
   234/234 cases passed, 0 failed, 0 skipped.
-- 0.5 Desktop CI was green at run 49052347107 (21/21 suites). The 0.6 CI
-  additionally installs official veraPDF 1.30.4 and sets
-  `DOCFORGE_REQUIRE_VERAPDF=1`; the final run is recorded after the
-  implementation commit.
+- 0.6 Desktop CI is green at run 49060610598 on Qt 6.8.3 with official
+  veraPDF 1.30.4 installed from the checksum/GPG-verified distribution,
+  `DOCFORGE_REQUIRE_HELPERS=1`, `DOCFORGE_REQUIRE_ADVANCED=1` and
+  `DOCFORGE_REQUIRE_VERAPDF=1`: 25/25 suites passed with no `SKIP!` lines. The
+  0.5 run was 49052347107 (21/21 suites).
 - Milestone commits: `3b0a2e4` implementation, `c8a2b49` documentation,
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
   test, `16fb635` automated acceptance workflows, `3943fdd` advanced native
   text/document flow implementation, `80031c4` 0.5 document tools,
-  `b1d3920` CI helper Python selection; 0.6 implementation commit recorded
-  after the final verification run.
+  `b1d3920` CI helper Python selection; `ded64e1` 0.6 automation and local
+  lifecycle implementation.
 
 ## External blockers
 

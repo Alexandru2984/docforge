@@ -3,8 +3,9 @@
 Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
 25 CTest executables, 234 executed test cases, 234 passed, 0 failed, 0 skipped.
 The mandatory run sets `DOCFORGE_REQUIRE_HELPERS=1`,
-`DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`. The 0.6 CI run
-is recorded after the implementation commit.
+`DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`. 0.6 Desktop CI
+run 49060610598 passed 25/25 suites with no skips and all three mandatory
+environment gates.
 
 ## Manual checklist mapped to automated coverage
 

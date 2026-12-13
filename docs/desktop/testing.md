@@ -14,10 +14,9 @@ DOCFORGE_REQUIRE_VERAPDF=1 ctest --test-dir build/dev --output-on-failure
 ```
 
 25 CTest executables · **234 executed test cases** · **234 passed** · **0 failed**
-· **0 skipped** in the mandatory helper/advanced/veraPDF-enabled run. The 0.5
-Desktop CI run 49052347107 passed 21/21 suites; the 0.6 run additionally
-installs official veraPDF 1.30.4 and sets `DOCFORGE_REQUIRE_VERAPDF=1`. The 0.6
-CI result is recorded after the implementation commit.
+· **0 skipped** in the mandatory helper/advanced/veraPDF-enabled run. 0.6 Desktop CI run
+49060610598 passed 25/25 suites with official veraPDF 1.30.4 installed and all
+three mandatory gates enabled; the log contains no `SKIP!` lines.
 
 | Suite | Level | Covers |
 | --- | --- | --- |
