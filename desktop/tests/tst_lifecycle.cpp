@@ -5,15 +5,21 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 #include <QTabWidget>
 
 #include "core/AppPaths.h"
 #include "core/BackupService.h"
 #include "core/Database.h"
 #include "core/DocumentLifecycle.h"
+#include "editor/EditorDocument.h"
 #include "processing/HelperRuntime.h"
 #include "ui/BackupDialog.h"
+#include "ui/PageOrganizerDialog.h"
 #include "ui/TrashDialog.h"
 #include "ui/VersionHistoryDialog.h"
 
@@ -39,6 +45,15 @@ bool copyFixture(const QString &fixture, const QString &target)
     return QFile::copy(fixture, target) && QFileInfo::exists(target);
 }
 
+bool execFixtureSql(const QString &path, const QString &statement)
+{
+    const QString name = QStringLiteral("lifecycle-fault-fixture");
+    const auto remove = qScopeGuard([&] { QSqlDatabase::removeDatabase(name); });
+    auto connection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+    connection.setDatabaseName(path);
+    return connection.open() && QSqlQuery(connection).exec(statement);
+}
+
 }  // namespace
 
 class TestLifecycle : public QObject
@@ -52,8 +67,13 @@ private slots:
     void externalReferencesAreNeverTrashed();
     void trashAndPermanentDeletion();
     void deletingVersionPreservesSharedFile();
+    void draftDeletionRequiresOwnershipAndSuccessfulCommit();
+    void failedDeletionPreservesTrash();
+    void failedVersionRecordRollsBackRestore();
     void backupVerifyAndRestore();
     void backupRejectsUnexpectedArchiveMember();
+    void backupRejectsUnexpectedArchiveMember_data();
+    void backupFaultBoundaries();
     void backupFailsBeforePublishingMissingManagedContent();
     void lifecycleDialogs();
     void schemaAndInterruptedHistory();
@@ -238,6 +258,101 @@ void TestLifecycle::deletingVersionPreservesSharedFile()
     QCOMPARE(hashFile(m_database->documentVersionById(second).path), before);
 }
 
+void TestLifecycle::failedDeletionPreservesTrash()
+{
+    const qint64 id = managedDocument(fixturePath(QStringLiteral("simple.pdf")),
+                                      QStringLiteral("delete-fault.pdf"));
+    QVERIFY(id > 0);
+    const QString managed = QDir(AppPaths::libraryDir()).filePath(QStringLiteral("delete-fault.pdf"));
+    const QByteArray before = hashFile(managed);
+    QString error;
+    qint64 versionId = 0;
+    QVERIFY2(m_lifecycle->addVersion(id, QStringLiteral("Retained"), {}, {}, &versionId, &error),
+             qPrintable(error));
+    const auto version = m_database->documentVersionById(versionId);
+    QVERIFY(m_lifecycle->trashDocument(id, &error));
+    QVERIFY(execFixtureSql(m_database->path(), QStringLiteral(
+        "CREATE TRIGGER reject_delete BEFORE DELETE ON library_items "
+        "BEGIN SELECT RAISE(ABORT, 'delete fault'); END")));
+    const auto drop = qScopeGuard([&] {
+        execFixtureSql(m_database->path(), QStringLiteral("DROP TRIGGER IF EXISTS reject_delete"));
+    });
+    QVERIFY(!m_lifecycle->deleteDocumentPermanently(id, &error));
+    QVERIFY(error.contains(QStringLiteral("delete fault")));
+    QCOMPARE(hashFile(managed), before);
+    QCOMPARE(DocumentLifecycle::sha256(version.path), version.sha256);
+    QCOMPARE(m_database->trashedLibraryItems().front().id, id);
+    QVERIFY(execFixtureSql(m_database->path(), QStringLiteral("DROP TRIGGER reject_delete")));
+    QVERIFY2(m_lifecycle->deleteDocumentPermanently(id, &error), qPrintable(error));
+    QVERIFY(!QFileInfo::exists(managed));
+}
+
+void TestLifecycle::draftDeletionRequiresOwnershipAndSuccessfulCommit()
+{
+    const QString outside = m_output->filePath(QStringLiteral("outside-draft.pdf"));
+    QVERIFY(QFile::copy(fixturePath(QStringLiteral("simple.pdf")), outside));
+    const QByteArray before = hashFile(outside);
+    const qint64 external = m_database->saveDraft(QStringLiteral("editor"), {},
+                        QStringLiteral("Outside draft"), outside, 0, 0);
+    QVERIFY(external > 0);
+    QString error;
+    QVERIFY(!m_lifecycle->deleteDraftPermanently(external, &error));
+    QCOMPARE(hashFile(outside), before);
+    QCOMPARE(m_database->draftById(external).id, external);
+    // Drop the synthetic reference so it does not enter later backup cases.
+    QVERIFY(m_database->removeDraft(external));
+
+    QTemporaryFile file(QDir(AppPaths::draftsDir()).filePath(QStringLiteral("delete-XXXXXX")));
+    QVERIFY(file.open());
+    QCOMPARE(file.write("{}"), 2);
+    file.close();
+    const qint64 draft = m_database->saveDraft(QStringLiteral("editor"), {},
+                        QStringLiteral("Managed draft"), file.fileName(), 0, 0);
+    QVERIFY(draft > 0);
+    const qint64 alias = m_database->duplicateDraft(draft, file.fileName());
+    QVERIFY(alias > 0);
+    QVERIFY(execFixtureSql(m_database->path(), QStringLiteral(
+        "CREATE TRIGGER reject_draft_delete BEFORE DELETE ON drafts "
+        "BEGIN SELECT RAISE(ABORT, 'draft delete fault'); END")));
+    const auto drop = qScopeGuard([&] {
+        execFixtureSql(m_database->path(), QStringLiteral("DROP TRIGGER IF EXISTS reject_draft_delete"));
+    });
+    QVERIFY(!m_lifecycle->deleteDraftPermanently(draft, &error));
+    QCOMPARE(m_database->draftById(draft).id, draft);
+    QCOMPARE(QFileInfo(file.fileName()).size(), 2);
+    QVERIFY(execFixtureSql(m_database->path(), QStringLiteral("DROP TRIGGER reject_draft_delete")));
+    QVERIFY(m_lifecycle->deleteDraftPermanently(draft, &error));
+    QVERIFY(QFileInfo::exists(m_database->draftById(alias).draftPath));
+    QVERIFY(m_lifecycle->deleteDraftPermanently(alias, &error));
+    QVERIFY(!QFileInfo::exists(file.fileName()));
+}
+
+void TestLifecycle::failedVersionRecordRollsBackRestore()
+{
+    const qint64 id = managedDocument(fixturePath(QStringLiteral("simple.pdf")),
+                                      QStringLiteral("restore-fault.pdf"));
+    QVERIFY(id > 0);
+    QString error;
+    qint64 first = 0;
+    QVERIFY(m_lifecycle->addVersion(id, QStringLiteral("First"), {}, {}, &first, &error));
+    const QString managed = QDir(AppPaths::libraryDir()).filePath(QStringLiteral("restore-fault.pdf"));
+    QVERIFY(QFile::remove(managed));
+    QVERIFY(QFile::copy(fixturePath(QStringLiteral("mixed.pdf")), managed));
+    const QByteArray current = hashFile(managed);
+    QVERIFY(execFixtureSql(m_database->path(), QStringLiteral(
+        "CREATE TRIGGER reject_revision BEFORE INSERT ON document_versions "
+        "WHEN NEW.version_number = 3 BEGIN SELECT RAISE(ABORT, 'revision fault'); END")));
+    const auto drop = qScopeGuard([&] {
+        execFixtureSql(m_database->path(), QStringLiteral("DROP TRIGGER IF EXISTS reject_revision"));
+    });
+    QVERIFY(!m_lifecycle->restoreVersionAsNew(first, &error));
+    QVERIFY(error.contains(QStringLiteral("revision fault")));
+    QCOMPARE(hashFile(managed), current);
+    const auto versions = m_database->documentVersions(id);
+    QCOMPARE(versions.size(), 2);
+    QCOMPARE(hashFile(versions.front().path), current);
+}
+
 void TestLifecycle::backupVerifyAndRestore()
 {
     if (!HelperRuntime::instance().available()) {
@@ -261,16 +376,35 @@ void TestLifecycle::backupVerifyAndRestore()
     QVERIFY(m_database->saveWorkflow(workflow, &error) > 0);
     const QString draftFile = QDir(AppPaths::draftsDir())
                                   .filePath(QStringLiteral("backup-draft.json"));
-    QFile draft(draftFile);
-    QVERIFY(draft.open(QIODevice::WriteOnly));
-    draft.write("{\"objects\":[]}");
-    draft.close();
-    QVERIFY(m_database->saveDraft(QStringLiteral("editor"), {}, QStringLiteral("Backup draft"),
-                                  draftFile, 0, 0) > 0);
+    const QString managed = QDir(AppPaths::libraryDir()).filePath(QStringLiteral("backup.pdf"));
+    EditorDocument editor;
+    editor.setSource(managed, {QSizeF(595, 842)});
+    editor.addText(0, QRectF(20, 20, 100, 25), QStringLiteral("Recovered edit"));
+    QVERIFY(editor.saveToFile(draftFile, &error));
+    const qint64 draftId = m_database->saveDraft(QStringLiteral("editor"), managed,
+                                                  QStringLiteral("Backup draft"), draftFile, 0, 0);
+    QVERIFY(draftId > 0);
     const QString external = m_output->filePath(QStringLiteral("external-ref.pdf"));
     QVERIFY(copyFixture(fixturePath(QStringLiteral("simple.pdf")), external));
     QVERIFY(m_database->addLibraryItem(external, QString(),
                                        QStringLiteral("External"), 3) > 0);
+    PageOrganizerDialog organizer(nullptr, m_database.get(), {managed, external},
+                                  m_output->path());
+    const int organizedPageCount = organizer.pageRowCount();
+    QVERIFY(organizedPageCount > 1);
+    const QString organizerPath = QDir(AppPaths::draftsDir())
+                                      .filePath(QStringLiteral("backup-organizer.json"));
+    QVERIFY2(organizer.saveDraftToFile(QStringLiteral("Backup organizer"), organizerPath,
+                                       &error), qPrintable(error));
+    const qint64 organizerId = m_database->draftForSource(QStringLiteral("organizer"),
+                                                          QString()).id;
+    QVERIFY(organizerId > 0);
+    const QStringList historicalInputs{managed, external};
+    const qint64 jobId = m_database->recordJobStart(QStringLiteral("merge"),
+                                                   QStringLiteral("Backup history"),
+                                                   historicalInputs, m_output->path());
+    QVERIFY(jobId > 0);
+    QVERIFY(m_database->finishJob(jobId, QStringLiteral("succeeded"), {}, 42));
 
     const QString archive = m_output->filePath(QStringLiteral("backup.zip"));
     const QByteArray sourceHash = hashFile(
@@ -301,7 +435,13 @@ void TestLifecycle::backupVerifyAndRestore()
              qPrintable(error));
     QVERIFY(restoredDatabase.libraryItems().size() >= 1);
     QVERIFY(restoredDatabase.workflows().size() >= 1);
-    QVERIFY(!restoredDatabase.documentVersions(id).isEmpty());
+    const auto restoredVersion = restoredDatabase.documentVersionById(versionId);
+    QVERIFY(restoredVersion.path.startsWith(restoredDir));
+    QCOMPARE(hashFile(restoredVersion.path), sourceHash);
+    const auto history = restoredDatabase.jobHistory();
+    QVERIFY(!history.isEmpty());
+    QCOMPARE(history.front().id, jobId);
+    QCOMPARE(history.front().inputs, historicalInputs);
     bool restoredDocumentFound = false;
     for (const LibraryItem &item : restoredDatabase.libraryItems()) {
         if (item.title == QLatin1String("backup.pdf") &&
@@ -309,33 +449,68 @@ void TestLifecycle::backupVerifyAndRestore()
             item.managedPath.startsWith(restoredDir)) {
             restoredDocumentFound = true;
             QCOMPARE(hashFile(item.managedPath), sourceHash);
+            const DraftRecord recovered = restoredDatabase.draftById(draftId);
+            QCOMPARE(recovered.sourcePath, item.managedPath);
+            EditorDocument restoredEditor;
+            QVERIFY2(restoredEditor.loadFromFile(recovered.draftPath, &error), qPrintable(error));
+            QCOMPARE(restoredEditor.sourcePath(), item.managedPath);
+            QCOMPARE(restoredEditor.objects().size(), 1);
+            const DraftRecord recoveredOrganizer = restoredDatabase.draftById(organizerId);
+            PageOrganizerDialog restoredOrganizer(nullptr, &restoredDatabase, {},
+                                                   m_output->path());
+            QVERIFY2(restoredOrganizer.loadPlanFile(recoveredOrganizer.draftPath, &error),
+                     qPrintable(error));
+            QCOMPARE(restoredOrganizer.pageRowCount(), organizedPageCount);
+            QCOMPARE(restoredOrganizer.pages().front().source, item.managedPath);
+            QCOMPARE(restoredOrganizer.pages().back().source, external);
         }
     }
     QVERIFY(restoredDocumentFound);
+    QVERIFY(restoredDatabase.libraryItemByPath(external) > 0);
+    QCOMPARE(m_database->draftById(draftId).sourcePath, managed);
     QCOMPARE(hashFile(QDir(AppPaths::libraryDir())
                           .filePath(QStringLiteral("backup.pdf"))),
              sourceHash);
 }
 
+void TestLifecycle::backupRejectsUnexpectedArchiveMember_data()
+{
+    QTest::addColumn<QString>("mode");
+    for (const char *mode : {"unexpected", "duplicate", "manifest", "checksum", "special"})
+        QTest::newRow(mode) << QString::fromLatin1(mode);
+}
+
 void TestLifecycle::backupRejectsUnexpectedArchiveMember()
 {
+    QFETCH(QString, mode);
     const auto &helper = HelperRuntime::instance();
     if (!helper.available()) {
         if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
             QFAIL("The helper runtime is required for backup tests");
         QSKIP("The helper runtime is not available");
     }
-    const QString archive = m_output->filePath(QStringLiteral("unexpected.zip"));
+    const QString archive = m_output->filePath(mode + QStringLiteral(".zip"));
     const BackupResult created = BackupService::create(archive, {}, m_database->path());
     QVERIFY2(created.ok, qPrintable(created.error));
 
     QProcess writer;
     writer.start(helper.pythonPath(),
                  {QStringLiteral("-I"), QStringLiteral("-c"),
-                  QStringLiteral("import sys, zipfile\n"
-                                 "with zipfile.ZipFile(sys.argv[1], 'a') as z:\n"
-                                 "    z.writestr('extra.txt', 'synthetic extra member')"),
-                  archive});
+                  QStringLiteral("import stat, sys, zipfile\n"
+                                 "path, mode = sys.argv[1:]\n"
+                                 "with zipfile.ZipFile(path) as z:\n"
+                                 "    entries = [(i, z.read(i)) for i in z.infolist()]\n"
+                                 "with zipfile.ZipFile(path, 'w') as z:\n"
+                                 "    for info, data in entries:\n"
+                                 "        if info.filename == 'preferences.json':\n"
+                                 "            if mode == 'checksum': data = b'{\"changed\":true}'\n"
+                                 "            if mode == 'special': info.external_attr = stat.S_IFIFO << 16\n"
+                                 "        if info.filename == 'manifest.json' and mode == 'manifest':\n"
+                                 "            data = b'{'\n"
+                                 "        z.writestr(info, data)\n"
+                                 "    if mode == 'unexpected': z.writestr('extra.txt', 'unlisted')\n"
+                                 "    if mode == 'duplicate': z.writestr('preferences.json', '{}')"),
+                  archive, mode});
     QVERIFY(writer.waitForFinished());
     QCOMPARE(writer.exitCode(), 0);
 
@@ -344,6 +519,34 @@ void TestLifecycle::backupRejectsUnexpectedArchiveMember()
     QVERIFY(restoreRoot.isValid());
     QVERIFY(!BackupService::restore(archive, restoreRoot.path()).ok);
     QVERIFY(QDir(restoreRoot.path()).isEmpty());
+}
+
+void TestLifecycle::backupFaultBoundaries()
+{
+    const auto &helper = HelperRuntime::instance();
+    if (!helper.available()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
+            QFAIL("The helper runtime is required for backup tests");
+        QSKIP("The helper runtime is not available");
+    }
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString library = root.filePath(QStringLiteral("library"));
+    QVERIFY(QDir().mkpath(library));
+    const QString managed = QDir(library).filePath(QStringLiteral("fault.pdf"));
+    QVERIFY(QFile::copy(fixturePath(QStringLiteral("simple.pdf")), managed));
+    Database database;
+    QString error;
+    QVERIFY2(database.open(root.filePath(QStringLiteral("profile.db")), &error), qPrintable(error));
+    QVERIFY(database.addLibraryItem(managed, managed, {}, 3) > 0);
+    QProcess probe;
+    probe.start(helper.pythonPath(),
+                {QStringLiteral("-I"), QStringLiteral("-B"),
+                 QStringLiteral(DOCFORGE_SOURCE_DIR "/tests/fixtures/check_backup_faults.py"),
+                 QStringLiteral(DOCFORGE_SOURCE_DIR "/resources/helpers/backup.py"),
+                 root.path(), managed, database.path()});
+    QVERIFY(probe.waitForFinished(15000));
+    QVERIFY2(probe.exitCode() == 0, probe.readAllStandardError().constData());
 }
 
 void TestLifecycle::backupFailsBeforePublishingMissingManagedContent()

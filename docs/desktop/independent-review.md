@@ -1,6 +1,105 @@
-# DocForge Desktop 0.6.1 independent review
+# DocForge Desktop independent review
 
-## Baseline
+## 0.6.2 focused stabilization
+
+The work began at a clean `desktop` checkout at
+`841a353831c319ee9e30effb5b3ed27e8b7f29ba`, verified by
+[Desktop CI 49106990663](https://github.com/Alexandru2984/docforge/actions/runs/49106990663).
+The 0.6.1 baseline comprised 25 suites, 194 scenario checks and 50
+suite setup and teardown checks. This milestone reused the Debug and sanitizer
+build directories and added `desktop/build/audit-release`.
+
+| ID | Severity | Confirmed issue and correction | Regression evidence |
+| --- | --- | --- | --- |
+| DF-13 | High | A second application could mark live job rows interrupted and run migrations concurrently. Application startup now holds a Qt profile lock from before SQLite initialization through dialog-worker and database shutdown. Explicit profile overrides use profile-local preferences. | `profileOwnershipAndCrashRecovery` uses independent processes, checks the live row and proves recovery after the owned test process is killed. |
+| DF-14 | High | Re-adding a source as an external reference replaced an existing managed-copy association. Library upserts preserve an existing managed association and check their SQLite commit. Imports stage the copied PDF and use exclusive publication before registration. | The library workflow re-adds and reimports a source, then injects a registration failure with a SQLite trigger. It checks managed IDs, the file inventory, external-reference status and the original source bytes. |
+| DF-15 | High | Draft deletion ignored SQLite failure and could delete a file outside draft storage or referenced by another record. The draft dialog uses the same ownership and reference checks as managed document deletion. Unix removal opens each directory without following symlinks and unlinks relative to the final directory descriptor. | `draftDeletionRequiresOwnershipAndSuccessfulCommit`, `failedDeletionPreservesTrash`, and the shared version test cover outside paths, shared references and SQL trigger failures. `failedVersionRecordRollsBackRestore` verifies original bytes and the retained safety revision when a restore record fails. |
+| DF-16 | Medium | Publication required hard links even when Linux could atomically rename without replacement. Processing, reports, flow, print and backup files now share the Linux no-replace rename path with exclusive hard-link fallback. | Concurrent publication and exact-name failures check destination and source hashes. Local `strace` injection of `ENOSYS` for `renameat2` forced the fallback, and injecting `EACCES` for the fallback verified failure with staging preserved. |
+| DF-17 | Medium | Restored editor and organizer drafts could still point to the original managed files. Restoration rewrites known source fields only for archived managed content and preserves explicit external references and historical job paths. Backup and restore staging remains owned by the application during helper cancellation. | Backup round-trip checks version bytes, workflows, editor and organizer drafts, managed source relinking and unchanged external and historical job paths. Archive cases reject duplicate members, malformed manifests, changed checksums, extra members and special-file entries. `backupFaultBoundaries` changes a synthetic database and managed file at the backup verification boundary, lowers an expansion limit, and injects a restore rename failure. |
+| DF-18 | Medium | Graceful shutdown could drop queued worker completions after stopping the job pool. Shutdown now drains worker completions on the database owner thread. Pending editor drafts flush before close and a save failure is reported before leaving the editor. Version files use unique names so a leftover copy cannot block the next revision number. | `shutdownPersistsCanceledJobs` synchronizes on a synthetic running helper with a workflow and batch in the queue, then checks canceled records, empty staging destination and source bytes. `closesWithPendingDraft` exercises the window close path and reopens the serialized editor state. |
+| DF-19 | Medium | The redaction prompt implied sanitization beyond the selected regions. The UI now describes rasterization, what remains visible and the separate Sanitize copy action. | `redactionKeepsUnselectedPageStructures` checks that document-level metadata and attachments are dropped, selected-page annotations are removed, and an unselected-page annotation and text remain. |
+| DF-20 | High | Metadata editing passed a pointer from a temporary encoded filename to the qpdf writer, which later accessed the freed buffer during `write()`. Encoded paths now outlive the reader and writer. | `editsAndStripsMetadata` reproduced the heap-use-after-free under AddressSanitizer. It now also checks both outputs with qpdf, uses a Romanian directory name, preserves the page count and verifies the source hash. |
+
+### Processing boundary
+
+A private unprivileged Linux network namespace could not be created on the
+test machine because the UID-map operation was denied. DocForge now uses a
+per-process Linux x86-64 seccomp policy to deny IPv4 and IPv6 socket creation
+by helpers and their children. The test creates no network connections and
+verifies the inherited restriction alongside working Unix sockets. Helper
+configuration, cache and data paths are task-local. Both LibreOffice conversion
+paths disable macro execution in their disposable profiles.
+
+This policy bounds ordinary helper networking. Filesystem access and local
+IPC still use the account's operating-system permissions. The audit did not
+establish full isolation from external references or local services. Windows
+and macOS process trees and native builds remain unverified.
+
+### Recovery boundaries and release status
+
+- Profile locks coordinate cooperating versions and prevent concurrent startup
+  recovery from rewriting another active history. Older versions and external
+  editors do not participate. Overrides point to independent local settings.
+- SQL failures were injected at import registration, revision creation,
+  permanent deletion and draft deletion boundaries. SQLite and the
+  filesystem retain independent commit points. An abrupt exit may leave an
+  unreferenced private file or an empty restore container. Recovery leaves
+  these bytes intact and does not automatically delete them.
+- Managed deletion anchors directories on Unix. The account controlling the
+  profile or the selected output directory can still change entries around
+  operations. Atomic no-replace publication protects the destination name.
+  Multi-file publication can retain a validated prefix when a later commit
+  fails. Filesystems lacking both safe operations fail without copying over
+  an existing target.
+- Editor and organizer draft relinking is limited to well-formed known formats.
+  Historical job paths and external source paths retain their original
+  meaning. Automatic live-profile restoration remains deferred.
+- Linux group cancellation covers members that remain in the owned process
+  group. Abrupt application termination, escaped subprocess groups, full-disk
+  conditions and filesystem power-loss behavior remain outside verification.
+- Public distribution awaits project licensing and dependency redistribution
+  decisions. Physical printer testing was intentionally excluded.
+
+### Verification
+
+- The mandatory Linux run executed 25 CTest suites and 258 Qt Test checks
+  (208 scenarios and 50 suite setup and teardown checks). All passed. It
+  reported zero failures, skips, expected failures or blacklisted checks. Use
+  `--test-output-size-passed 65536` with `--output-junit` to retain the Qt
+  totals for verbose suites.
+- Focused ASan, UBSan and LeakSanitizer covered 7 suites and 114 checks
+  (100 scenarios and 14 suite setup and teardown checks). The final run
+  passed without suppressions with leak detection enabled. An earlier run
+  found DF-20 and reported 5,752 bytes in 67 allocations during a test-side
+  call to Qt 6.10.2 `QPdfDocument::getAllText` on the rasterized redaction
+  page. The regression checks that page with independent Poppler text
+  extraction and uses Qt PDF for raster validation and unaffected page text.
+  The Qt PDF observation remains open for the dependency. Printing and the
+  previously isolated CUPS leak were outside this focused sanitizer run.
+- Clang-tidy 21.1.8 ran analyzer and focused bugprone checks on `Application`,
+  `DocumentLifecycle`, `ProcessRunner`, `JobManager` and `Processor`. It
+  reported no application findings and 15 filtered non-user diagnostics.
+  GCC reported no compiler warnings in the rebuilt changed sources.
+- Independent output checks used qpdf for PDF structure, Poppler for
+  redacted-page text, Qt PDF for raster geometry, and veraPDF 1.30.4 for PDF/A.
+  The restore test reopens SQLite, editor and organizer state and verifies
+  version hashes and external and historical reference paths. Original hashes
+  are checked in processing, cancellation, redaction and backup scenarios.
+- The Romanian catalog has 1,624 entries, zero unfinished entries, and zero
+  missing extracted keys or placeholder differences. Dynamic helper
+  diagnostics can still contain English. No native Windows or macOS
+  verification was performed.
+- Debug and Release benchmarks used five paired samples. All ten isolated
+  application startups closed gracefully. The exact fixtures, timings and
+  process IDs are in [performance.md](performance.md).
+- From the repository root, launch the verified Release build with
+  `./desktop/build/audit-release/docforge-desktop`. The corresponding GitHub
+  run can be selected by commit on the
+  [Desktop CI workflow](https://github.com/Alexandru2984/docforge/actions/workflows/desktop-ci.yml?query=branch%3Adesktop).
+
+---
+
+## 0.6.1 baseline
 
 - Clean `desktop` branch at `9ce442d78cff70fa6ec11ee9ea2841650bbcc5b1`. The remote branch matched the local checkout. The previous implementation commit was `ded64e1c8ef56c58b15f15e1c4447f7d88aebbf8`.
 - GitHub reported success for [implementation CI](https://github.com/Alexandru2984/docforge/actions/runs/49060610598) and [documentation CI](https://github.com/Alexandru2984/docforge/actions/runs/49061118633) at those respective commits.

@@ -471,8 +471,8 @@ bool NewDocumentDialog::saveDraftToFile(const QString &name,
             *error = file.errorString();
         return false;
     }
-    file.write(QJsonDocument(flowState()).toJson(QJsonDocument::Compact));
-    if (!file.commit()) {
+    const QByteArray bytes = QJsonDocument(flowState()).toJson(QJsonDocument::Compact);
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error)
             *error = file.errorString();
         return false;

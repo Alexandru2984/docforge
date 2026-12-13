@@ -21,6 +21,7 @@
 #include <QPdfDocument>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QDateTime>
@@ -33,6 +34,7 @@
 #include "core/Database.h"
 #include "core/DocumentLifecycle.h"
 #include "core/Settings.h"
+#include "processing/Processor.h"
 
 namespace df {
 namespace {
@@ -318,39 +320,27 @@ QString LibraryWidget::selectedEffectivePath() const
     return item ? item->data(Qt::UserRole + 1).toString() : QString();
 }
 
-int LibraryWidget::pageCountFor(const QString &path) const
+int LibraryWidget::pageCountFor(const QString &path, bool *recognized) const
 {
+    if (recognized)
+        *recognized = false;
     QPdfDocument document;
     document.load(path);
     for (int attempt = 0; attempt < 250; ++attempt) {
-        if (document.status() == QPdfDocument::Status::Ready)
+        if (document.status() == QPdfDocument::Status::Ready) {
+            if (recognized)
+                *recognized = true;
             return document.pageCount();
-        if (document.status() == QPdfDocument::Status::Error)
+        }
+        if (document.status() == QPdfDocument::Status::Error) {
+            if (recognized)
+                *recognized = document.error() == QPdfDocument::Error::IncorrectPassword;
             return 0;
+        }
         QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents);
         QThread::msleep(10);
     }
     return 0;
-}
-
-QString LibraryWidget::uniqueLibraryPath(const QString &fileName) const
-{
-    const QString directory = AppPaths::libraryDir();
-    QDir().mkpath(directory);
-    const QFileInfo info(fileName);
-    const QString suffix =
-        info.suffix().isEmpty() ? QStringLiteral(".pdf")
-                                : QStringLiteral(".") + info.suffix();
-    const QString stem = info.completeBaseName();
-    for (int attempt = 1; attempt < 1000; ++attempt) {
-        const QString name =
-            attempt == 1 ? stem + suffix
-                         : QStringLiteral("%1 (%2)%3").arg(stem).arg(attempt).arg(suffix);
-        const QString candidate = QDir(directory).filePath(name);
-        if (!QFileInfo::exists(candidate))
-            return candidate;
-    }
-    return {};
 }
 
 void LibraryWidget::addReference()
@@ -558,22 +548,41 @@ bool LibraryWidget::importCopyFile(const QString &path, QString *error)
             *error = tr("The selected file does not exist.");
         return false;
     }
-    const QString destination = uniqueLibraryPath(info.fileName());
+    const QFileInfo library(AppPaths::libraryDir());
+    const QString dataRoot = QFileInfo(AppPaths::dataDir()).canonicalFilePath();
+    if (dataRoot.isEmpty() || library.isSymLink() ||
+        library.canonicalFilePath() != QDir(dataRoot).filePath(QStringLiteral("library"))) {
+        if (error)
+            *error = tr("The library is unavailable.");
+        return false;
+    }
+    QTemporaryDir stage(QDir(library.absoluteFilePath()).filePath(QStringLiteral(".docforge-import-XXXXXX")));
+    const QString staged = stage.filePath(QStringLiteral("document.pdf"));
+    if (!stage.isValid() || !QFile::copy(info.absoluteFilePath(), staged)) {
+        if (error)
+            *error = tr("The document could not be copied into the library.");
+        return false;
+    }
+    bool recognized = false;
+    const int pages = pageCountFor(staged, &recognized);
+    if (!recognized) {
+        if (error)
+            *error = tr("The selected document is not a readable PDF.");
+        return false;
+    }
+    const QString destination = Processor::publishStagedOutput(
+        staged, library.absoluteFilePath(), info.fileName(), {info.absoluteFilePath()});
     if (destination.isEmpty()) {
         if (error)
             *error = tr("No unique name is available in the library folder.");
         return false;
     }
-    if (!QFile::copy(info.absoluteFilePath(), destination)) {
+    const qint64 id = m_database->addLibraryItem(info.absoluteFilePath(), destination,
+                                                  info.fileName(), pages);
+    if (id == 0 || m_database->libraryItemByManagedPath(destination) != id) {
         if (error)
-            *error = tr("The document could not be copied into the library.");
-        return false;
-    }
-    const int pages = pageCountFor(destination);
-    if (m_database->addLibraryItem(info.absoluteFilePath(), destination,
-                                   info.fileName(), pages) == 0) {
-        if (error)
-            *error = m_database->lastError();
+            *error = id == 0 ? m_database->lastError()
+                            : tr("This source already has a managed copy or is in the trash.");
         QFile::remove(destination);
         return false;
     }

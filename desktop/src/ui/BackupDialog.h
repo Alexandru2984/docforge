@@ -2,6 +2,9 @@
 
 #include <QDialog>
 
+#include <atomic>
+#include <memory>
+
 #include "core/BackupService.h"
 
 class QLabel;
@@ -21,12 +24,12 @@ class BackupDialog : public QDialog
 public:
     explicit BackupDialog(Database *database = nullptr,
                           QWidget *parent = nullptr);
+    ~BackupDialog() override;
 
 private:
     void buildUi();
-    void run(BackupResult (*operation)(const QString &, const QString &),
-             const QString &first, const QString &second,
-             const QString &description);
+    void run(std::function<BackupResult(const CancelCheck &)> operation,
+             const QString &path, const QString &description);
     void showResult(const BackupResult &result);
 
     Database *m_database{nullptr};
@@ -41,7 +44,7 @@ private:
     QPushButton *m_createButton{nullptr};
     QPushButton *m_verifyButton{nullptr};
     QPushButton *m_restoreButton{nullptr};
-    bool m_busy{false};
+    std::shared_ptr<std::atomic_bool> m_cancel;
 };
 
 }  // namespace df

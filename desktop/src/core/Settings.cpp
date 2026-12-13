@@ -1,12 +1,18 @@
 #include "core/Settings.h"
 
+#include <QDir>
 #include <QSettings>
+
+#include "core/AppPaths.h"
 
 namespace df {
 namespace {
 
 QSettings store()
 {
+    if (!qEnvironmentVariable("DOCFORGE_DESKTOP_HOME").trimmed().isEmpty())
+        return QSettings(QDir(AppPaths::dataDir()).filePath(QStringLiteral("preferences.ini")),
+                         QSettings::IniFormat);
     return QSettings();
 }
 
@@ -41,7 +47,7 @@ ThemeMode Settings::theme()
 
 void Settings::setTheme(ThemeMode mode)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("appearance/theme"), themeModeToString(mode));
 }
 
@@ -57,7 +63,7 @@ QString Settings::language()
 
 void Settings::setLanguage(const QString &language)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("appearance/language"), language);
 }
 
@@ -68,7 +74,7 @@ QString Settings::lastDirectory()
 
 void Settings::setLastDirectory(const QString &directory)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("files/lastDirectory"), directory);
 }
 
@@ -79,7 +85,7 @@ QByteArray Settings::windowGeometry()
 
 void Settings::setWindowGeometry(const QByteArray &geometry)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("window/geometry"), geometry);
 }
 
@@ -90,7 +96,7 @@ QByteArray Settings::windowState()
 
 void Settings::setWindowState(const QByteArray &state)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("window/state"), state);
 }
 
@@ -101,7 +107,7 @@ bool Settings::showThumbnails()
 
 void Settings::setShowThumbnails(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("window/thumbnails"), value);
 }
 
@@ -112,7 +118,7 @@ bool Settings::showOutline()
 
 void Settings::setShowOutline(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("window/outline"), value);
 }
 
@@ -123,7 +129,7 @@ int Settings::processingConcurrency()
 
 void Settings::setProcessingConcurrency(int value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("processing/concurrency"), value);
 }
 
@@ -134,7 +140,7 @@ bool Settings::editorShowRulers()
 
 void Settings::setEditorShowRulers(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("editor/rulers"), value);
 }
 
@@ -145,7 +151,7 @@ bool Settings::editorShowGrid()
 
 void Settings::setEditorShowGrid(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("editor/grid"), value);
 }
 
@@ -156,7 +162,7 @@ bool Settings::editorSnapGrid()
 
 void Settings::setEditorSnapGrid(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("editor/snapGrid"), value);
 }
 
@@ -167,7 +173,7 @@ bool Settings::editorSnapObjects()
 
 void Settings::setEditorSnapObjects(bool value)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("editor/snapObjects"), value);
 }
 
@@ -178,13 +184,13 @@ QString Settings::editorUnit()
 
 void Settings::setEditorUnit(const QString &unit)
 {
-    QSettings settings;
+    auto settings = store();
     settings.setValue(QStringLiteral("editor/unit"), unit);
 }
 
 void Settings::resetWorkspace()
 {
-    QSettings settings;
+    auto settings = store();
     settings.remove(QStringLiteral("window"));
     settings.remove(QStringLiteral("editor"));
     settings.remove(QStringLiteral("files/lastDirectory"));
@@ -193,7 +199,7 @@ void Settings::resetWorkspace()
 
 void Settings::sync()
 {
-    QSettings settings;
+    auto settings = store();
     settings.sync();
 }
 

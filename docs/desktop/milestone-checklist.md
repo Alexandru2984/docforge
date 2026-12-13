@@ -4,9 +4,17 @@ Updated: 2026-12-13
 
 ## Current milestone
 
-Milestone 0.6.1 — Independent Linux stabilization. The reference baseline,
-confirmed defects, regression evidence and outstanding acceptance checks are
-tracked in [independent-review.md](independent-review.md).
+Milestone 0.6.2 — Local reliability and security hardening. The Linux milestone
+covers single-writer profiles, shutdown and job history, managed storage and
+draft ownership, no-replace publication, isolated backup and restore, helper
+network restrictions, and redaction scope. The build, verification results and
+remaining release blockers are recorded in [independent-review.md](independent-review.md).
+Debug and Release measurements are in [performance.md](performance.md).
+Native Windows and macOS acceptance and licensing decisions remain open before
+public distribution.
+
+Milestone 0.6.1 — Independent Linux stabilization. The reference baseline and
+regression evidence are preserved in the independent review.
 
 Milestone 0.6.0 — Automation, local document lifecycle and professional
 reliability. The 0.5 document-processing workspace is preserved. Workflow

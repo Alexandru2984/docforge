@@ -12,11 +12,12 @@
 #include "core/AppPaths.h"
 #include "core/Settings.h"
 #include "processing/HelperRuntime.h"
+#include "processing/Processor.h"
 
 namespace df {
 namespace {
 
-BackupResult runHelper(const QJsonObject &plan, const QString &action)
+BackupResult runHelper(const QJsonObject &plan, const QString &action, const CancelCheck &cancel)
 {
     BackupResult result;
     result.action = action;
@@ -45,7 +46,7 @@ BackupResult runHelper(const QJsonObject &plan, const QString &action)
     }
     file.close();
     const ProcessResult process = HelperRuntime::instance().run(
-        QStringLiteral("backup.py"), {planPath}, work.path(), 1200000);
+        QStringLiteral("backup.py"), {planPath}, work.path(), 1200000, cancel);
     if (process.canceled || process.timedOut || process.failedToStart) {
         result.error = QCoreApplication::translate(
             "BackupService", "The backup operation was interrupted.");
@@ -94,7 +95,7 @@ bool BackupService::available()
 
 BackupResult BackupService::create(const QString &destination,
                                    const QString &notes,
-                                   const QString &databasePath)
+                                   const QString &databasePath, const CancelCheck &cancel)
 {
     BackupResult result;
     result.action = QStringLiteral("create");
@@ -108,25 +109,46 @@ BackupResult BackupService::create(const QString &destination,
             "BackupService", "The backup destination must be a .zip file.");
         return result;
     }
-    if (QFileInfo::exists(destination)) {
+    const QFileInfo target(destination);
+    if (target.exists() || target.isSymLink()) {
         result.error = QCoreApplication::translate(
             "BackupService", "DocForge does not overwrite an existing backup.");
         return result;
     }
+    QTemporaryDir stage(QDir(target.absolutePath()).filePath(QStringLiteral(".docforge-backup-XXXXXX")));
+    if (!stage.isValid()) {
+        result.error = stage.errorString();
+        return result;
+    }
+    const QString staged = stage.filePath(QStringLiteral("backup.zip"));
     QJsonObject plan;
     plan.insert(QStringLiteral("action"), QStringLiteral("create"));
     plan.insert(QStringLiteral("data_dir"), AppPaths::dataDir());
     plan.insert(QStringLiteral("database_path"),
                 QFileInfo(databasePath.isEmpty() ? AppPaths::databasePath()
                                                  : databasePath).absoluteFilePath());
-    plan.insert(QStringLiteral("output"), QFileInfo(destination).absoluteFilePath());
+    plan.insert(QStringLiteral("output"), staged);
     plan.insert(QStringLiteral("preferences"), preferences());
     plan.insert(QStringLiteral("app_version"), QCoreApplication::applicationVersion());
     plan.insert(QStringLiteral("notes"), notes);
-    return runHelper(plan, QStringLiteral("create"));
+    result = runHelper(plan, QStringLiteral("create"), cancel);
+    if (!result.ok)
+        return result;
+    const QString published = Processor::publishStagedOutput(
+        staged, target.absolutePath(), target.fileName(), {}, false);
+    if (published.isEmpty()) {
+        result.ok = false;
+        result.output.clear();
+        result.error = QCoreApplication::translate(
+            "Processor", "Cannot publish the output file: %1").arg(target.fileName());
+        return result;
+    }
+    result.output = published;
+    result.summary.insert(QStringLiteral("output"), published);
+    return result;
 }
 
-BackupResult BackupService::verify(const QString &archive)
+BackupResult BackupService::verify(const QString &archive, const CancelCheck &cancel)
 {
     BackupResult result;
     result.action = QStringLiteral("verify");
@@ -138,11 +160,11 @@ BackupResult BackupService::verify(const QString &archive)
     QJsonObject plan;
     plan.insert(QStringLiteral("action"), QStringLiteral("verify"));
     plan.insert(QStringLiteral("archive"), QFileInfo(archive).absoluteFilePath());
-    return runHelper(plan, QStringLiteral("verify"));
+    return runHelper(plan, QStringLiteral("verify"), cancel);
 }
 
 BackupResult BackupService::restore(const QString &archive,
-                                    const QString &destination)
+                                    const QString &destination, const CancelCheck &cancel)
 {
     BackupResult result;
     result.action = QStringLiteral("restore");
@@ -156,11 +178,19 @@ BackupResult BackupService::restore(const QString &archive,
                                                    "Choose a writable restore folder.");
         return result;
     }
+    const QString directory = QFileInfo(destination).canonicalFilePath();
+    QTemporaryDir stage(QDir(directory).filePath(QStringLiteral(".docforge-restore-XXXXXX")));
+    if (directory.isEmpty() || !stage.isValid()) {
+        result.error = QCoreApplication::translate("BackupService",
+                                                   "Choose a writable restore folder.");
+        return result;
+    }
     QJsonObject plan;
     plan.insert(QStringLiteral("action"), QStringLiteral("restore"));
     plan.insert(QStringLiteral("archive"), QFileInfo(archive).absoluteFilePath());
-    plan.insert(QStringLiteral("destination"), QDir(destination).absolutePath());
-    return runHelper(plan, QStringLiteral("restore"));
+    plan.insert(QStringLiteral("destination"), directory);
+    plan.insert(QStringLiteral("stage"), stage.path());
+    return runHelper(plan, QStringLiteral("restore"), cancel);
 }
 
 }  // namespace df

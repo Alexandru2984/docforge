@@ -74,6 +74,7 @@ public:
 
     void cancel(quint64 id);
     void cancelAll();
+    void shutdown();
 
     QList<JobInfo> jobs() const;
     JobInfo job(quint64 id) const;
@@ -92,6 +93,7 @@ private:
 
     Database *m_database{nullptr};
     Capabilities m_capabilities;
+    bool m_shuttingDown{false};
     QThreadPool *m_pool{nullptr};
     QList<JobInfo> m_jobs;
     QHash<quint64, std::shared_ptr<std::atomic_bool>> m_cancelFlags;

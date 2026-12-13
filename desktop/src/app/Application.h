@@ -3,9 +3,12 @@
 #include <QObject>
 #include <QString>
 
+#include <memory>
+
 #include "app/Theme.h"
 
 class QApplication;
+class QLockFile;
 class QTranslator;
 
 namespace df {
@@ -44,6 +47,7 @@ private:
     QString effectiveLanguage() const;
 
     QApplication &m_application;
+    std::unique_ptr<QLockFile> m_profileLock;
     Database *m_database{nullptr};
     QTranslator *m_translator{nullptr};
     QString m_startupWarning;

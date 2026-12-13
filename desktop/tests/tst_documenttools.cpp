@@ -107,6 +107,7 @@ private slots:
     void fillsTypedFormFields();
     void sanitizesSensitiveStructures();
     void redactsTerms();
+    void redactionKeepsUnselectedPageStructures();
     void refusesToPublishAnEmptyRedaction();
     void comparesTextDocuments();
     void imposesNup();
@@ -667,8 +668,15 @@ void TestDocumentTools::redactsTerms()
         {source}, QStringLiteral("redacted.pdf"), QStringLiteral("redact"));
     QVERIFY2(result.ok, qPrintable(result.errorMessage));
     QVERIFY(qpdfCheck(result.outputs.front()));
-    const QString first = extracted(result.outputs.front(), 0);
-    QVERIFY(!first.contains(QStringLiteral("Page one heading")));
+    const QString pdftotext = QStandardPaths::findExecutable(QStringLiteral("pdftotext"));
+    QVERIFY(!pdftotext.isEmpty());
+    QProcess text;
+    text.start(pdftotext, {QStringLiteral("-f"), QStringLiteral("1"), QStringLiteral("-l"),
+                           QStringLiteral("1"), result.outputs.front(), QStringLiteral("-")});
+    QVERIFY(text.waitForFinished(30000));
+    QCOMPARE(text.exitStatus(), QProcess::NormalExit);
+    QCOMPARE(text.exitCode(), 0);
+    QVERIFY(text.readAllStandardOutput().trimmed().isEmpty());
     QPdfDocument raster;
     QCOMPARE(raster.load(result.outputs.front()), QPdfDocument::Error::None);
     const QImage page = raster.render(0, QSize(595, 842));
@@ -678,6 +686,48 @@ void TestDocumentTools::redactsTerms()
     QVERIFY(extracted(result.outputs.front(), 1).contains(
         QStringLiteral("Page two heading")));
     QCOMPARE(hashFile(source), sourceHash);
+}
+
+void TestDocumentTools::redactionKeepsUnselectedPageStructures()
+{
+    const QString annotated = m_output->filePath(QStringLiteral("redaction-structures.pdf"));
+    const QString prepared = runPython(QStringLiteral(
+        "import pikepdf, sys\n"
+        "with pikepdf.open(sys.argv[1]) as pdf:\n"
+        "    pdf.docinfo['/Title'] = 'Synthetic catalog title'\n"
+        "    pdf.attachments['catalog.txt'] = b'catalog attachment'\n"
+        "    for p in pdf.pages[:2]:\n"
+        "        p.obj['/Annots'] = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(\n"
+        "            Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Text,\n"
+        "            Rect=pikepdf.Array([60, 120, 80, 140]), Contents='Synthetic page note'))])\n"
+        "    pdf.save(sys.argv[2])\n"
+        "print('ready')\n"), {fixturePath(QStringLiteral("simple.pdf")), annotated});
+    QCOMPARE(prepared.trimmed(), QStringLiteral("ready"));
+    const QByteArray before = hashFile(annotated);
+    const QJsonObject plan{
+        {QStringLiteral("input"), annotated},
+        {QStringLiteral("pages"), QJsonArray{QJsonObject{
+            {QStringLiteral("page"), 1},
+            {QStringLiteral("rects"), QJsonArray{QJsonObject{
+                {QStringLiteral("x"), 0.05}, {QStringLiteral("y"), 0.05},
+                {QStringLiteral("w"), 0.9}, {QStringLiteral("h"), 0.15}}}}}}}
+    };
+    const OperationResult result = runTool(
+        QStringLiteral("run_web_tool.py"), {QStringLiteral("redact.py")}, plan, {annotated},
+        QStringLiteral("structures.pdf"), QStringLiteral("redaction-structures"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    QCOMPARE(result.outputs.size(), 1);
+    QVERIFY(qpdfCheck(result.outputs.front()));
+    QCOMPARE(runPython(QStringLiteral(
+        "import pikepdf, sys\n"
+        "with pikepdf.open(sys.argv[1]) as pdf:\n"
+        "    assert not pdf.attachments\n"
+        "    assert str(pdf.docinfo.get('/Title', '')) != 'Synthetic catalog title'\n"
+        "    assert '/Annots' not in pdf.pages[0].obj\n"
+        "    assert str(pdf.pages[1].obj['/Annots'][0]['/Contents']) == 'Synthetic page note'\n"
+        "print('verified')\n"), result.outputs).trimmed(), QStringLiteral("verified"));
+    QVERIFY(extracted(result.outputs.front(), 1).contains(QStringLiteral("Page two heading")));
+    QCOMPARE(hashFile(annotated), before);
 }
 
 void TestDocumentTools::refusesToPublishAnEmptyRedaction()

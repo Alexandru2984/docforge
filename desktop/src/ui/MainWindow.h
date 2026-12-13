@@ -123,7 +123,7 @@ private:
     void resetWorkspace();
     void openDraftsDialog();
     void scheduleEditorDraft(PdfTab *tab);
-    void saveEditorDraft(PdfTab *tab);
+    bool saveEditorDraft(PdfTab *tab);
     void toggleNativeText(bool active);
     void insertImageObject();
     void setEditorTool(EditorOverlay::Tool tool);

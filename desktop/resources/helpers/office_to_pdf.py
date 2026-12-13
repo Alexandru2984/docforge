@@ -2,6 +2,7 @@
 """Convert Office documents to PDF with an isolated LibreOffice profile."""
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -27,11 +28,12 @@ def main():
             '<oor:items xmlns:oor="http://openoffice.org/2001/registry">'
             '<item oor:path="/org.openoffice.Office.Common/Security/Scripting">'
             '<prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>'
+            '<prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>'
             '</item></oor:items>'
         )
     argv = [
         "soffice", "--headless", "--norestore", "--nolockcheck", "--nodefault",
-        f"-env:UserInstallation=file://{profile}",
+        f"-env:UserInstallation={Path(profile).resolve().as_uri()}",
         "--convert-to", "pdf", "--outdir", outdir, source,
     ]
     result = subprocess.run(argv, capture_output=True, text=True, timeout=600)

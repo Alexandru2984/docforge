@@ -419,9 +419,12 @@ QWidget *DocumentToolsDialog::buildRedactTab()
     auto *run = new QPushButton(tr("Apply redaction…"), page);
     layout->addRow(run);
     auto *hint = new QLabel(
-        tr("Affected pages are rasterized and sanitized; original text and "
-           "structure on those pages are removed. This is not forensic secure "
-           "erasure."), page);
+        tr("Selected pages are rasterized and their original text and "
+           "annotations are replaced. Pixels outside the selected regions "
+           "remain visible. Other pages can still contain text, annotations, "
+           "attachments and hidden content. Document-level structures are "
+           "discarded when the PDF is rebuilt. Use Sanitize copy for "
+           "document-wide cleanup."), page);
     hint->setWordWrap(true);
     layout->addRow(hint);
     connect(run, &QPushButton::clicked, this, [this] {
@@ -473,7 +476,6 @@ QWidget *DocumentToolsDialog::buildRedactTab()
         }
         plan.insert(QStringLiteral("terms"), QJsonArray::fromStringList(terms));
         plan.insert(QStringLiteral("dpi"), 200);
-        plan.insert(QStringLiteral("sanitize"), true);
         submitOperation(tr("PDF redaction"), QStringLiteral("run_web_tool.py"),
                {QStringLiteral("redact.py")}, plan, {m_source},
                QFileInfo(output).fileName(), QFileInfo(output).absolutePath());

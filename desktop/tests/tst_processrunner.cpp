@@ -27,6 +27,7 @@ private slots:
     void stopsHelperChildren();
     void boundsOutput();
     void buildsControlledEnvironment();
+    void restrictsHelperSockets();
 };
 
 void TestProcessRunner::runsProgram()
@@ -159,6 +160,35 @@ void TestProcessRunner::buildsControlledEnvironment()
     QVERIFY(environment.contains(QStringLiteral("PATH")));
     QVERIFY(QFileInfo::exists(
         QDir(directory.path()).filePath(QStringLiteral("tmp"))));
+}
+
+void TestProcessRunner::restrictsHelperSockets()
+{
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+    ProcessSpec spec;
+    spec.program = QStandardPaths::findExecutable(QStringLiteral("python3"));
+    QVERIFY(!spec.program.isEmpty());
+    spec.arguments = {QStringLiteral("-I"), QStringLiteral("-c"),
+        QStringLiteral(
+            "import errno, socket, subprocess, sys\n"
+            "check = '''import errno, socket\n"
+            "socket.socket(socket.AF_UNIX).close()\n"
+            "for family in (socket.AF_INET, socket.AF_INET6):\n"
+            "    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):\n"
+            "        try:\n"
+            "            socket.socket(family, kind).close()\n"
+            "        except OSError as exc:\n"
+            "            assert exc.errno == errno.EAFNOSUPPORT\n"
+            "        else:\n"
+            "            raise AssertionError('Internet socket was available')\n"
+            "'''\n"
+            "exec(check)\n"
+            "subprocess.run([sys.executable, '-I', '-c', check], check=True)\n")};
+    const ProcessResult result = runProcess(spec);
+    QVERIFY2(result.exitCode == 0, qPrintable(result.standardError));
+#else
+    QSKIP("The Linux x86-64 helper socket policy is unavailable on this platform.");
+#endif
 }
 
 QTEST_GUILESS_MAIN(TestProcessRunner)

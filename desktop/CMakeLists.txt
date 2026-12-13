@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.6.1
+    VERSION 0.6.2
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 

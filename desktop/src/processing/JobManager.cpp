@@ -1,6 +1,8 @@
 #include "processing/JobManager.h"
 
 #include <QCoreApplication>
+#include <QEvent>
+#include <QSignalBlocker>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -216,15 +218,25 @@ JobManager::JobManager(Database *database, Capabilities capabilities,
 
 JobManager::~JobManager()
 {
+    const QSignalBlocker blockSignals(this);
+    shutdown();
+}
+
+void JobManager::shutdown()
+{
+    if (m_shuttingDown)
+        return;
+    m_shuttingDown = true;
     cancelAll();
-    if (m_pool)
-        m_pool->waitForDone(4000);
+    m_pool->waitForDone();
+    // Complete the SQLite updates on the owning thread before destruction.
+    QCoreApplication::sendPostedEvents(this, QEvent::MetaCall);
 }
 
 quint64 JobManager::submit(const Operation &operation, const QStringList &inputs,
                            const QString &outputDir, const QString &baseName)
 {
-    if (activeCount() >= pendingLimit())
+    if (m_shuttingDown || activeCount() >= pendingLimit())
         return 0;
 
     JobInfo info;
@@ -267,7 +279,7 @@ quint64 JobManager::submitWorkflow(const WorkflowDefinition &workflow,
                                    const QString &outputDir,
                                    const QString &baseName)
 {
-    if (activeCount() >= pendingLimit())
+    if (m_shuttingDown || activeCount() >= pendingLimit())
         return 0;
     QString validationError;
     if (!validateWorkflow(workflow, &validationError))
@@ -329,7 +341,7 @@ quint64 JobManager::submitWorkflow(const WorkflowDefinition &workflow,
 
 quint64 JobManager::submitBatch(const BatchRequest &request)
 {
-    if (activeCount() >= pendingLimit())
+    if (m_shuttingDown || activeCount() >= pendingLimit())
         return 0;
     const WorkflowKindInfo *kind = workflowKind(request.step.kind);
     if (!kind || !kind->each || request.inputs.isEmpty())

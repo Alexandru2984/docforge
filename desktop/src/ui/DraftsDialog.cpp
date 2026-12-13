@@ -23,6 +23,7 @@
 
 #include "core/AppPaths.h"
 #include "core/Database.h"
+#include "core/DocumentLifecycle.h"
 
 namespace df {
 
@@ -192,9 +193,9 @@ void DraftsDialog::deleteSelected()
         QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
     if (answer != QMessageBox::Yes)
         return;
-    m_database->removeDraft(id);
-    if (!record.draftPath.isEmpty())
-        QFile::remove(record.draftPath);
+    QString error;
+    if (!DocumentLifecycle(m_database).deleteDraftPermanently(id, &error))
+        QMessageBox::warning(this, tr("Cannot delete draft"), error);
     reload();
 }
 

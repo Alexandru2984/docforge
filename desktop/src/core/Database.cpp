@@ -663,6 +663,10 @@ qint64 Database::addLibraryItem(const QString &path, const QString &managedPath,
 {
     if (!isOpen() || path.isEmpty())
         return 0;
+    if (!m_db.transaction()) {
+        setError(m_db.lastError().text());
+        return 0;
+    }
     const QFileInfo info(path);
     const QString absolute = info.absoluteFilePath();
     const QString effective = managedPath.isEmpty() ? absolute : managedPath;
@@ -677,7 +681,8 @@ qint64 Database::addLibraryItem(const QString &path, const QString &managedPath,
         " managed_path = excluded.managed_path,"
         " size_bytes = excluded.size_bytes,"
         " page_count = excluded.page_count,"
-        " updated_at = excluded.updated_at"));
+        " updated_at = excluded.updated_at"
+        " WHERE library_items.managed_path = '' AND library_items.trashed_at = 0"));
     query.addBindValue(absolute);
     query.addBindValue(title.isEmpty() ? info.fileName() : title);
     query.addBindValue(QStringLiteral("[]"));
@@ -688,14 +693,25 @@ qint64 Database::addLibraryItem(const QString &path, const QString &managedPath,
     query.addBindValue(now);
     if (!query.exec()) {
         setError(query.lastError().text());
+        m_db.rollback();
         return 0;
     }
     QSqlQuery idQuery(m_db);
     idQuery.prepare(QStringLiteral("SELECT id FROM library_items WHERE path = ?"));
     idQuery.addBindValue(absolute);
-    if (idQuery.exec() && idQuery.next())
-        return idQuery.value(0).toLongLong();
-    return 0;
+    if (!idQuery.exec() || !idQuery.next()) {
+        setError(idQuery.lastError().text());
+        m_db.rollback();
+        return 0;
+    }
+    const qint64 id = idQuery.value(0).toLongLong();
+    idQuery.finish();
+    if (!m_db.commit()) {
+        setError(m_db.lastError().text());
+        m_db.rollback();
+        return 0;
+    }
+    return id;
 }
 
 bool Database::removeLibraryItem(qint64 id)
@@ -908,7 +924,11 @@ bool Database::removeDraft(qint64 id)
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM drafts WHERE id = ?"));
     query.addBindValue(id);
-    return query.exec();
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.numRowsAffected() == 1;
 }
 
 bool Database::renameDraft(qint64 id, const QString &name)
@@ -1248,7 +1268,7 @@ bool Database::deleteDocumentVersionRecord(qint64 id)
 }
 
 bool Database::hasOtherFileReferences(const QString &path, qint64 deletedDocument,
-                                      qint64 deletedVersion) const
+                                      qint64 deletedVersion, qint64 deletedDraft) const
 {
     const QString target = QFileInfo(path).canonicalFilePath();
     if (target.isEmpty() || !isOpen())
@@ -1258,11 +1278,14 @@ bool Database::hasOtherFileReferences(const QString &path, qint64 deletedDocumen
         "SELECT path FROM library_items WHERE id <> ?"
         " UNION SELECT managed_path FROM library_items WHERE id <> ? AND managed_path <> ''"
         " UNION SELECT path FROM document_versions WHERE document_id <> ? AND id <> ?"
-        " UNION SELECT source_path FROM drafts WHERE source_path <> ''"));
+        " UNION SELECT source_path FROM drafts WHERE id <> ? AND source_path <> ''"
+        " UNION SELECT draft_path FROM drafts WHERE id <> ?"));
     query.addBindValue(deletedDocument);
     query.addBindValue(deletedDocument);
     query.addBindValue(deletedDocument);
     query.addBindValue(deletedVersion);
+    query.addBindValue(deletedDraft);
+    query.addBindValue(deletedDraft);
     if (!query.exec())
         return true;
     while (query.next()) {

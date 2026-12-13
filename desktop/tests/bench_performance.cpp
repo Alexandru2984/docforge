@@ -5,7 +5,6 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QProcess>
-#include <QSettings>
 #include <QSysInfo>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -14,6 +13,10 @@
 #include <QtTest>
 
 #include <cstdio>
+
+#ifdef Q_OS_LINUX
+#include <sys/resource.h>
+#endif
 
 #include "app/Application.h"
 #include "core/AppPaths.h"
@@ -135,17 +138,24 @@ int main(int argc, char **argv)
 
     const QString small = fixture(QStringLiteral("simple.pdf"));
     const QString large = home.filePath(QStringLiteral("large.pdf"));
+    const QString images = home.filePath(QStringLiteral("images.pdf"));
     const QString python =
         QStringLiteral(DOCFORGE_SOURCE_DIR) + QStringLiteral("/.venv/bin/python");
-    QProcess generator;
-    generator.start(python, {QStringLiteral(DOCFORGE_SOURCE_DIR) +
-                                 QStringLiteral("/tests/fixtures/generate_large.py"),
-                             large, QStringLiteral("200")});
-    if (!generator.waitForFinished(120000) || generator.exitCode() != 0 ||
-        QFileInfo(large).size() == 0)
+    const auto generate = [&python](const QString &path, QStringList arguments) {
+        QProcess generator;
+        arguments.prepend(path);
+        arguments.prepend(QStringLiteral(DOCFORGE_SOURCE_DIR "/tests/fixtures/generate_large.py"));
+        generator.start(python, arguments);
+        return generator.waitForFinished(120000) && generator.exitCode() == 0 &&
+               QFileInfo(path).size() > 0;
+    };
+    if (!generate(large, {QStringLiteral("200")}) ||
+        !generate(images, {QStringLiteral("8"), QStringLiteral("--images")}))
         return 1;
     metric(QStringLiteral("small_fixture_bytes"), QFileInfo(small).size(), QStringLiteral("bytes"));
     metric(QStringLiteral("large_fixture_bytes"), QFileInfo(large).size(),
+           QStringLiteral("bytes"));
+    metric(QStringLiteral("image_fixture_bytes"), QFileInfo(images).size(),
            QStringLiteral("bytes"));
 
     const qint64 rssBefore = processMemoryKb("VmRSS:");
@@ -200,6 +210,19 @@ int main(int argc, char **argv)
     if (!QTest::qWaitFor([&] { return tab.view()->hasPageImage(0); }, 10000))
         return 1;
     metric(QStringLiteral("open_and_render_first_large_page"), timer.elapsed(), QStringLiteral("ms"));
+    tab.closeDocument();
+
+    timer.restart();
+    if (!tab.openFile(images) || !waitForDocument(&tab) ||
+        !QTest::qWaitFor([&] { return tab.view()->hasPageImage(0); }, 10000))
+        return 1;
+    metric(QStringLiteral("open_and_render_first_image_page"), timer.elapsed(), QStringLiteral("ms"));
+    if (!QTest::qWaitFor([&] {
+            const auto *model = thumbnails->model();
+            return !model->data(model->index(0, 0), Qt::DecorationRole).value<QPixmap>().isNull();
+        }, 10000))
+        return 1;
+    metric(QStringLiteral("open_and_render_image_thumbnail"), timer.elapsed(), QStringLiteral("ms"));
     tab.closeDocument();
 
     timer.restart();
@@ -294,6 +317,11 @@ int main(int argc, char **argv)
     const qint64 peakRss = processMemoryKb("VmHWM:");
     if (peakRss > 0)
         metric(QStringLiteral("peak_rss"), peakRss, QStringLiteral("KiB"));
+#ifdef Q_OS_LINUX
+    rusage children{};
+    if (::getrusage(RUSAGE_CHILDREN, &children) == 0)
+        metric(QStringLiteral("peak_child_rss"), children.ru_maxrss, QStringLiteral("KiB"));
+#endif
     metric(QStringLiteral("sampled_peak_staging_bytes"), stagePeak, QStringLiteral("bytes"));
     metric(QStringLiteral("output_bytes"), directoryBytes(output.path()),
            QStringLiteral("bytes"));

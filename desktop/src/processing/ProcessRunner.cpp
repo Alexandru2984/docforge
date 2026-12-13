@@ -16,6 +16,17 @@
 #include <unistd.h>
 #endif
 
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+#include <cstddef>
+#include <cerrno>
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/syscall.h>
+#endif
+
 namespace df {
 namespace {
 
@@ -29,6 +40,32 @@ void appendBounded(QString &target, const QByteArray &data, int limit)
     target.append(QString::fromLocal8Bit(data.constData(),
                                          std::min<int>(data.size(), remaining)));
 }
+
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+bool restrictInternetSockets()
+{
+    // Applied to the child and inherited by its descendants. Local IPC,
+    // including the Unix sockets needed by some toolkits, still works.
+    constexpr unsigned denied = SECCOMP_RET_ERRNO | EAFNOSUPPORT;
+    sock_filter filters[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AUDIT_ARCH_X86_64, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_socket, 0, 4),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, args[0])),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET, 1, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_INET6, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, denied),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    sock_fprog program{static_cast<unsigned short>(std::size(filters)), filters};
+    return ::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 &&
+           ::prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program) == 0;
+}
+#endif
 
 }  // namespace
 
@@ -46,6 +83,10 @@ QProcessEnvironment controlledEnvironment(const QString &workingDirectory,
     const QString temp = QDir(workingDirectory).filePath(QStringLiteral("tmp"));
     QDir().mkpath(temp);
     environment.insert(QStringLiteral("HOME"), workingDirectory);
+    environment.insert(QStringLiteral("XDG_CONFIG_HOME"), QDir(workingDirectory).filePath(QStringLiteral("config")));
+    environment.insert(QStringLiteral("XDG_CACHE_HOME"), QDir(workingDirectory).filePath(QStringLiteral("cache")));
+    environment.insert(QStringLiteral("XDG_DATA_HOME"), QDir(workingDirectory).filePath(QStringLiteral("data")));
+    environment.insert(QStringLiteral("GSETTINGS_BACKEND"), QStringLiteral("memory"));
     environment.insert(QStringLiteral("TMPDIR"), temp);
     environment.insert(QStringLiteral("TMP"), temp);
     environment.insert(QStringLiteral("TEMP"), temp);
@@ -101,10 +142,21 @@ ProcessResult runProcess(const ProcessSpec &spec, const CancelCheck &cancel)
 #if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
     process.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
                                      QProcess::UnixProcessFlag::CloseFileDescriptors);
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+    process.setChildProcessModifier([&process] {
+        if (!restrictInternetSockets())
+            process.failChildProcessModifier("seccomp", errno);
+    });
+#endif
 #else
+    process.setUnixProcessParameters(QProcess::UnixProcessFlag::CloseFileDescriptors);
     process.setChildProcessModifier([] {
         if (::setpgid(0, 0) != 0)
             ::_exit(127);
+#if defined(Q_OS_LINUX) && defined(Q_PROCESSOR_X86_64)
+        if (!restrictInternetSockets())
+            ::_exit(127);
+#endif
     });
 #endif
 #endif

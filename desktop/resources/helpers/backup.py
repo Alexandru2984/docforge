@@ -11,6 +11,7 @@ import stat
 import sys
 import tempfile
 import time
+import uuid
 import zipfile
 
 MANIFEST_NAME = "manifest.json"
@@ -139,8 +140,8 @@ def create(payload):
     data_dir = Path(payload["data_dir"]).resolve()
     database = payload["database_path"]
     output = Path(payload["output"]).absolute()
-    # The verified archive is linked into place on the same filesystem.
-    # An existing output entry makes the link fail without replacing it.
+    # BackupService reserves this output inside a private staging directory.
+    # The application publishes it only after this helper completes.
     with tempfile.TemporaryDirectory(prefix=".docforge-backup-", dir=output.parent) as work:
         snapshot = Path(work) / "docforge.db"
         staged = Path(work) / "backup.zip"
@@ -195,7 +196,7 @@ def create(payload):
             if source.execute("PRAGMA data_version").fetchone() != data_version:
                 raise ValueError("the library changed while the archive was being created")
         staged.chmod(0o600)
-        os.link(staged, output)
+        staged.rename(output)
     return report("create", output=str(output), sha256=archive_hash,
                   documents=len(documents), versions=len(versions), drafts=len(drafts),
                   external_references=len(external), excluded_trash_items=trashed,
@@ -294,47 +295,85 @@ def verify(payload):
                   **counts)
 
 
+def update_draft(connection, item, stage, target, relocated):
+    draft_id = item["id"]
+    kind, source = connection.execute(
+        "SELECT kind, source_path FROM drafts WHERE id = ?", (draft_id,)).fetchone()
+    new_source = source
+    draft = stage / item["arcname"]
+    # Leave existing unrecognized formats and malformed drafts intact.
+    if kind in ("editor", "organizer") and draft.stat().st_size <= MAX_METADATA:
+        try:
+            content = json.loads(draft.read_bytes())
+        except (ValueError, UnicodeError):
+            content = None
+        changed = False
+        if isinstance(content, dict):
+            if kind == "editor" and source in relocated and content.get("source") == source:
+                new_source = relocated[source]
+                content["source"] = new_source
+                changed = True
+            if kind == "organizer" and isinstance(content.get("pages"), list):
+                for page in content["pages"]:
+                    old = page.get("source") if isinstance(page, dict) else None
+                    if isinstance(old, str) and old in relocated:
+                        page["source"] = relocated[old]
+                        changed = True
+            if changed:
+                draft.write_text(json.dumps(content, ensure_ascii=False), encoding="utf-8")
+    connection.execute("UPDATE drafts SET draft_path = ?, source_path = ? WHERE id = ?",
+                       (str(target / item["arcname"]), new_source, draft_id))
+
+
 def restore(payload):
     archive_path = payload["archive"]
     destination = Path(payload["destination"]).resolve(strict=True)
-    with tempfile.TemporaryDirectory(prefix=".docforge-restore-", dir=destination) as work:
-        stage = Path(work) / "profile"
-        with zipfile.ZipFile(archive_path) as archive:
-            manifest = check_archive(archive, stage, restore_files=True)
-        container = Path(tempfile.mkdtemp(
-            prefix=time.strftime("docforge-restore-%Y%m%d-%H%M%S-"), dir=destination))
-        target = container / "profile"
-        try:
-            # Use paths in the final directory even though the database is
-            # prepared inside staging.
-            with closing(sqlite3.connect(stage / DATABASE_NAME)) as connection:
-                connection.execute("PRAGMA trusted_schema = OFF")
-                connection.execute("PRAGMA foreign_keys = ON")
-                with connection:
-                    connection.execute("DELETE FROM document_versions WHERE trashed_at > 0")
-                    connection.execute("DELETE FROM library_items WHERE trashed_at > 0")
-                    for item in manifest["files"]:
-                        path = str(target / item["arcname"])
-                        if item["kind"] == "document":
-                            connection.execute(
-                                "UPDATE library_items SET path = ?, managed_path = ? WHERE id = ?",
-                                (path, path, item["id"]))
-                        elif item["kind"] == "version":
-                            connection.execute("UPDATE document_versions SET path = ? WHERE id = ?",
-                                               (path, item["id"]))
-                        else:
-                            connection.execute("UPDATE drafts SET draft_path = ? WHERE id = ?",
-                                               (path, item["id"]))
-                check_database(connection)
-            (stage / "restore-manifest.json").write_text(json.dumps({
-                "archive": os.path.abspath(archive_path),
-                "restored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                "source_manifest": manifest,
-            }, indent=2), encoding="utf-8")
-            stage.rename(target)
-        except Exception:
-            container.rmdir()
-            raise
+    stage = Path(payload["stage"]) / "profile"
+    with zipfile.ZipFile(archive_path) as archive:
+        manifest = check_archive(archive, stage, restore_files=True)
+    container = destination / (time.strftime("docforge-restore-%Y%m%d-%H%M%S-") + uuid.uuid4().hex)
+    target = container / "profile"
+    drafts = []
+    relocated = {}
+    with closing(sqlite3.connect(stage / DATABASE_NAME)) as connection:
+        connection.execute("PRAGMA trusted_schema = OFF")
+        connection.execute("PRAGMA foreign_keys = ON")
+        with connection:
+            connection.execute("DELETE FROM document_versions WHERE trashed_at > 0")
+            connection.execute("DELETE FROM library_items WHERE trashed_at > 0")
+            for item in manifest["files"]:
+                path = str(target / item["arcname"])
+                if item["kind"] == "document":
+                    old, = connection.execute(
+                        "SELECT managed_path FROM library_items WHERE id = ?", (item["id"],)).fetchone()
+                    relocated.setdefault(old, path)
+                    connection.execute(
+                        "UPDATE library_items SET path = ?, managed_path = ? WHERE id = ?",
+                        (path, path, item["id"]))
+                elif item["kind"] == "version":
+                    old, = connection.execute(
+                        "SELECT path FROM document_versions WHERE id = ?", (item["id"],)).fetchone()
+                    relocated.setdefault(old, path)
+                    connection.execute("UPDATE document_versions SET path = ? WHERE id = ?",
+                                       (path, item["id"]))
+                else:
+                    drafts.append(item)
+            for entry in manifest["external_references"]:
+                relocated.pop(entry["path"], None)
+            for item in drafts:
+                update_draft(connection, item, stage, target, relocated)
+        check_database(connection)
+    (stage / "restore-manifest.json").write_text(json.dumps({
+        "archive": os.path.abspath(archive_path),
+        "restored_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "source_manifest": manifest,
+    }, indent=2), encoding="utf-8")
+    container.mkdir(mode=0o700)
+    try:
+        stage.rename(target)
+    except OSError:
+        container.rmdir()
+        raise
     return report("restore", destination=str(target), database=str(target / DATABASE_NAME),
                   files_verified=len(manifest["files"]),
                   external_references=len(manifest["external_references"]))

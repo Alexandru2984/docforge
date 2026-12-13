@@ -2,10 +2,14 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QLibraryInfo>
 #include <QLocale>
+#include <QLockFile>
 #include <QStyleHints>
 #include <QTranslator>
+#include <QThreadPool>
 
 #include "core/AppPaths.h"
 #include "core/Database.h"
@@ -27,6 +31,10 @@ Application::Application(QApplication &application, QObject *parent)
 
 Application::~Application()
 {
+    // Dialog workers can still be reading the profile after their UI closes.
+    // Keep ownership until these workers and the database have finished.
+    if (m_profileLock)
+        QThreadPool::globalInstance()->waitForDone();
     delete m_database;
     m_database = nullptr;
 }
@@ -38,7 +46,29 @@ QString Application::version()
 
 bool Application::initialize(QString *error)
 {
+    if (m_profileLock)
+        return true;
     initDocForgeResources();
+
+    m_language = Settings::language();
+    installTranslators();
+    const QString dataDir = AppPaths::dataDir();
+    const QString profile = QDir().mkpath(dataDir)
+                                ? QFileInfo(dataDir).canonicalFilePath() : QString();
+    if (profile.isEmpty()) {
+        if (error)
+            *error = tr("Cannot access the local profile folder.");
+        return false;
+    }
+    auto lock = std::make_unique<QLockFile>(QDir(profile).filePath(QStringLiteral(".profile.lock")));
+    lock->setStaleLockTime(0);
+    if (!lock->tryLock()) {
+        if (error)
+            *error = lock->error() == QLockFile::LockFailedError
+                         ? tr("This profile is already open in DocForge Desktop.")
+                         : tr("Cannot lock the local profile for writing.");
+        return false;
+    }
 
     QString directoryError;
     if (!AppPaths::ensureDirs(&directoryError)) {
@@ -48,10 +78,9 @@ bool Application::initialize(QString *error)
     }
 
     m_theme = Settings::theme();
-    m_language = Settings::language();
     applyTheme();
-    installTranslators();
 
+    m_profileLock = std::move(lock);
     m_database = new Database;
     QString databaseError;
     if (!m_database->open(AppPaths::databasePath(), &databaseError)) {

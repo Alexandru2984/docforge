@@ -174,7 +174,11 @@ MainWindow::MainWindow(Application &application, QWidget *parent)
     updateTabState();
 }
 
-MainWindow::~MainWindow() = default;
+MainWindow::~MainWindow()
+{
+    disconnect(m_jobs, nullptr, this, nullptr);
+    m_jobs->shutdown();
+}
 
 void MainWindow::activateEditorForCurrentTab()
 {
@@ -1446,11 +1450,10 @@ PdfTab *MainWindow::openPdf(const QString &path, bool offerDraft)
 
 void MainWindow::closeTab(int index)
 {
-    if (!m_tabs || index < 0 ||
-        !qobject_cast<PdfTab *>(m_tabs->widget(index)))
+    auto *tab = m_tabs && index >= 0 ? qobject_cast<PdfTab *>(m_tabs->widget(index)) : nullptr;
+    if (!tab)
         return;
-    if (auto *tab = qobject_cast<PdfTab *>(m_tabs->widget(index));
-        tab && tab->isEditorModified()) {
+    if (tab->isEditorModified()) {
         const auto answer = QMessageBox::question(
             this, tr("Unsaved changes"),
             tr("This document has editor changes that are not exported.\n"
@@ -1459,13 +1462,13 @@ void MainWindow::closeTab(int index)
             QMessageBox::Save);
         if (answer == QMessageBox::Cancel)
             return;
-        if (answer == QMessageBox::Save)
-            saveEditorDraft(tab);
+        if (answer == QMessageBox::Save && !saveEditorDraft(tab))
+            return;
     }
-    QWidget *widget = m_tabs->widget(index);
+    if (auto *timer = m_draftTimers.take(tab))
+        timer->stop();
     m_tabs->removeTab(index);
-    if (widget)
-        widget->deleteLater();
+    tab->deleteLater();
     if (m_tabs->currentIndex() == 0)
         setWindowTitle(tr("DocForge Desktop"));
     updateTabState();
@@ -2217,19 +2220,21 @@ void MainWindow::scheduleEditorDraft(PdfTab *tab)
     timer->start();
 }
 
-void MainWindow::saveEditorDraft(PdfTab *tab)
+bool MainWindow::saveEditorDraft(PdfTab *tab)
 {
     if (!tab || !tab->hasDocument())
-        return;
+        return false;
     Database *database = m_application.database();
     if (!database)
-        return;
+        return false;
     EditorDocument *editor = tab->editor();
-    if (!editor || (editor->objects().isEmpty() && editor->replacements().isEmpty()))
-        return;
+    if (!editor)
+        return false;
     const QString directory = AppPaths::draftsDir();
-    if (!QDir().mkpath(directory))
-        return;
+    if (!QDir().mkpath(directory)) {
+        statusBar()->showMessage(tr("The drafts folder is unavailable."), 15000);
+        return false;
+    }
     const QString hash = QString::fromLatin1(
         QCryptographicHash::hash(tab->filePath().toUtf8(),
                                  QCryptographicHash::Sha1)
@@ -2240,16 +2245,17 @@ void MainWindow::saveEditorDraft(PdfTab *tab)
     QString error;
     if (!editor->saveToFile(path, &error)) {
         statusBar()->showMessage(tr("Cannot save draft: %1").arg(error), 15000);
-        return;
+        return false;
     }
     const QFileInfo source(tab->filePath());
     if (database->saveDraft(QStringLiteral("editor"), tab->filePath(),
                             tab->displayName(), path,
                             source.lastModified().toMSecsSinceEpoch(), source.size()) <= 0) {
         statusBar()->showMessage(tr("Cannot save draft: %1").arg(database->lastError()), 15000);
-        return;
+        return false;
     }
     statusBar()->showMessage(tr("Draft saved locally."), 4000);
+    return true;
 }
 
 void MainWindow::reconstructFlowingDocument()
@@ -3003,13 +3009,21 @@ void MainWindow::closeEvent(QCloseEvent *event)
             event->ignore();
             return;
         }
-        m_jobs->cancelAll();
     }
+    bool saved = true;
     for (int index = 0; index < m_tabs->count(); ++index) {
         if (auto *tab = qobject_cast<PdfTab *>(m_tabs->widget(index)); tab &&
             tab->isEditorModified())
-            saveEditorDraft(tab);
+            saved = saveEditorDraft(tab) && saved;
     }
+    if (!saved && QMessageBox::warning(
+                       this, tr("Cannot save draft"),
+                       tr("Some local drafts could not be saved. Quit anyway?"),
+                       QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes) {
+        event->ignore();
+        return;
+    }
+    m_jobs->shutdown();
     Settings::setWindowGeometry(saveGeometry());
     Settings::setWindowState(saveState());
     Settings::sync();

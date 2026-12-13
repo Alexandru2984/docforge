@@ -1568,6 +1568,18 @@
         <source>%1 interrupted job(s) were recorded from the previous session.</source>
         <translation>%1 sarcină(i) întreruptă(e) au fost înregistrate din sesiunea anterioară.</translation>
     </message>
+    <message>
+        <source>Cannot access the local profile folder.</source>
+        <translation>Dosarul profilului local nu poate fi accesat.</translation>
+    </message>
+    <message>
+        <source>Cannot lock the local profile for writing.</source>
+        <translation>Profilul local nu poate fi blocat pentru scriere.</translation>
+    </message>
+    <message>
+        <source>This profile is already open in DocForge Desktop.</source>
+        <translation>Acest profil este deja deschis în DocForge Desktop.</translation>
+    </message>
 </context>
 <context>
     <name>df::AttachmentManagerDialog</name>
@@ -3004,6 +3016,10 @@
         <source>Running %1 in the background…</source>
         <translation>Se execută %1 în fundal…</translation>
     </message>
+    <message>
+        <source>Selected pages are rasterized and their original text and annotations are replaced. Pixels outside the selected regions remain visible. Other pages can still contain text, annotations, attachments and hidden content. Document-level structures are discarded when the PDF is rebuilt. Use Sanitize copy for document-wide cleanup.</source>
+        <translation>Paginile selectate sunt rasterizate, iar textul și adnotările originale sunt înlocuite. Pixelii din afara zonelor selectate rămân vizibili. Celelalte pagini pot păstra text, adnotări, fișiere atașate și conținut ascuns. Structurile de la nivelul documentului sunt eliminate la reconstruirea PDF-ului. Folosiți „Sanitizează o copie” pentru a curăța întregul document.</translation>
+    </message>
 </context>
 <context>
     <name>df::DraftsDialog</name>
@@ -3106,6 +3122,10 @@
         <location filename="../src/ui/DraftsDialog.cpp" line="190"/>
         <source>Delete the draft &quot;%1&quot;? The source document is not affected.</source>
         <translation>Ștergeți schița „%1”? Documentul sursă nu este afectat.</translation>
+    </message>
+    <message>
+        <source>Cannot delete draft</source>
+        <translation>Ciorna nu a putut fi ștearsă</translation>
     </message>
 </context>
 <context>
@@ -4468,6 +4488,14 @@ Fișierul sursă original nu este niciodată șters.</translation>
         <source>Set collection…</source>
         <translation>Setează colecția…</translation>
     </message>
+    <message>
+        <source>The selected document is not a readable PDF.</source>
+        <translation>Documentul selectat nu este un PDF care poate fi citit.</translation>
+    </message>
+    <message>
+        <source>This source already has a managed copy or is in the trash.</source>
+        <translation>Această sursă are deja o copie gestionată sau se află în coșul de gunoi.</translation>
+    </message>
 </context>
 <context>
     <name>df::MainWindow</name>
@@ -5717,6 +5745,18 @@ Continuați?</translation>
         <location filename="../src/ui/MainWindow.cpp" line="2998"/>
         <source>Background jobs are still running. Quit and cancel them?</source>
         <translation>Sarcinile din fundal încă rulează. Ieșiți și anulați-le?</translation>
+    </message>
+    <message>
+        <source>Cannot save draft</source>
+        <translation>Ciorna nu a putut fi salvată</translation>
+    </message>
+    <message>
+        <source>Some local drafts could not be saved. Quit anyway?</source>
+        <translation>Unele ciorne locale nu au putut fi salvate. Doriți totuși să închideți aplicația?</translation>
+    </message>
+    <message>
+        <source>The drafts folder is unavailable.</source>
+        <translation>Dosarul ciornelor nu este disponibil.</translation>
     </message>
 </context>
 <context>
@@ -8473,6 +8513,10 @@ Acest fișier nu mai este disponibil.</translation>
     <message>
         <source>The version was not found in the trash.</source>
         <translation>Versiunea nu a fost găsită în coșul de gunoi.</translation>
+    </message>
+    <message>
+        <source>The draft path is outside DocForge draft storage.</source>
+        <translation>Calea ciornei se află în afara spațiului DocForge pentru ciorne.</translation>
     </message>
 </context>
 </TS>

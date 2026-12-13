@@ -20,6 +20,7 @@ public:
     bool trashDocument(qint64 documentId, QString *error = nullptr);
     bool restoreDocument(qint64 documentId, QString *error = nullptr);
     bool deleteDocumentPermanently(qint64 documentId, QString *error = nullptr);
+    bool deleteDraftPermanently(qint64 draftId, QString *error = nullptr);
 
     bool trashVersion(qint64 versionId, QString *error = nullptr);
     bool restoreVersion(qint64 versionId, QString *error = nullptr);

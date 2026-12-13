@@ -32,6 +32,14 @@
 #include <limits>
 #include <stdexcept>
 
+#ifdef Q_OS_LINUX
+#include <fcntl.h>
+#include <linux/fs.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+#include <cerrno>
+#endif
+
 #include "core/PageSelection.h"
 #include "processing/HelperRuntime.h"
 
@@ -102,6 +110,26 @@ QString lastLine(const QString &text)
     if (lines.isEmpty())
         return QString();
     return lines.constLast().trimmed().left(400);
+}
+
+std::error_code publishFile(const QFileInfo &source, const QFileInfo &destination)
+{
+#ifdef Q_OS_LINUX
+    const QByteArray from = QFile::encodeName(source.absoluteFilePath());
+    const QByteArray to = QFile::encodeName(destination.absoluteFilePath());
+    if (::syscall(SYS_renameat2, AT_FDCWD, from.constData(),
+                  AT_FDCWD, to.constData(), RENAME_NOREPLACE) == 0)
+        return {};
+    const std::error_code renameError(errno, std::generic_category());
+    if (renameError != std::errc::function_not_supported &&
+        renameError != std::errc::operation_not_supported &&
+        renameError != std::errc::invalid_argument)
+        return renameError;
+#endif
+    std::error_code error;
+    std::filesystem::create_hard_link(source.filesystemAbsoluteFilePath(),
+                                      destination.filesystemAbsoluteFilePath(), error);
+    return error;
 }
 
 void writeBlankPdf(const QString &path, double widthPt, double heightPt, int count)
@@ -202,11 +230,7 @@ QString Processor::publishStagedOutput(const QString &source, const QString &dir
         if (target.exists() || target.isSymLink())
             continue;
 
-        // Both paths are on the destination filesystem. Creating a hard link
-        // publishes the complete file with an atomic no-replace operation.
-        std::error_code error;
-        std::filesystem::create_hard_link(staged.filesystemAbsoluteFilePath(),
-                                          target.filesystemAbsoluteFilePath(), error);
+        const std::error_code error = publishFile(staged, target);
         if (!error)
             return candidate;
         if (error != std::errc::file_exists)
@@ -1384,8 +1408,10 @@ private:
         pageCount(input);
         const QString out = stagePath(QStringLiteral("metadata.pdf"));
         try {
+            const QByteArray inputName = QFile::encodeName(input);
+            const QByteArray outputName = QFile::encodeName(out);
             QPDF pdf;
-            pdf.processFile(QFile::encodeName(input).constData());
+            pdf.processFile(inputName.constData());
             if (pdf.isEncrypted())
                 fail(QStringLiteral("encrypted_pdf"),
                      QCoreApplication::translate("Processor",
@@ -1414,8 +1440,7 @@ private:
                 }
                 pdf.getTrailer().replaceKey("/Info", pdf.makeIndirectObject(info));
             }
-            QPDFWriter writer(pdf);
-            writer.setOutputFilename(QFile::encodeName(out).constData());
+            QPDFWriter writer(pdf, outputName.constData());
             writer.write();
         } catch (const Failure &) {
             throw;

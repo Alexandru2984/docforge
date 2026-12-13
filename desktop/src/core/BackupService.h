@@ -3,6 +3,8 @@
 #include <QJsonObject>
 #include <QString>
 
+#include "processing/ProcessRunner.h"
+
 namespace df {
 
 struct BackupResult
@@ -22,10 +24,11 @@ class BackupService
 public:
     static BackupResult create(const QString &destination,
                                const QString &notes = QString(),
-                               const QString &databasePath = QString());
-    static BackupResult verify(const QString &archive);
+                               const QString &databasePath = QString(),
+                               const CancelCheck &cancel = {});
+    static BackupResult verify(const QString &archive, const CancelCheck &cancel = {});
     static BackupResult restore(const QString &archive,
-                                const QString &destination);
+                                const QString &destination, const CancelCheck &cancel = {});
     static bool available();
 };
 

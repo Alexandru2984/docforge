@@ -4,8 +4,11 @@
 #include <QApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QJsonArray>
@@ -116,6 +119,38 @@ void TestLibraryWorkflow::completeLibraryAndDraftWorkflow()
     QVERIFY(stored.favorite);
     QCOMPARE(stored.collection, QStringLiteral("Acceptance"));
     QCOMPARE(stored.tags.size(), 2);
+    const QStringList managedFiles = QDir(AppPaths::libraryDir()).entryList(QDir::Files);
+    QVERIFY2(library->addReferenceFile(externalB, &error), qPrintable(error));
+    QCOMPARE(database->libraryItemByManagedPath(managedPath), copyId);
+    QVERIFY(!library->importCopyFile(externalB, &error));
+    QCOMPARE(QDir(AppPaths::libraryDir()).entryList(QDir::Files), managedFiles);
+    QCOMPARE(database->libraryItemByManagedPath(managedPath), copyId);
+
+    const QString failureConnection = QStringLiteral("library-import-fault-fixture");
+    {
+        const auto removeConnection = qScopeGuard([&] {
+            QSqlDatabase::removeDatabase(failureConnection);
+        });
+        auto connection = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), failureConnection);
+        connection.setDatabaseName(database->path());
+        QVERIFY(connection.open());
+        QSqlQuery query(connection);
+        QVERIFY(query.exec(QStringLiteral(
+            "CREATE TRIGGER reject_managed_import BEFORE UPDATE OF managed_path ON library_items "
+            "BEGIN SELECT RAISE(ABORT, 'import registration fault'); END")));
+        QVERIFY(!library->importCopyFile(externalC, &error));
+        QVERIFY2(error.contains(QStringLiteral("import registration fault")), qPrintable(error));
+        QCOMPARE(QDir(AppPaths::libraryDir()).entryList(QDir::AllEntries | QDir::Hidden |
+                                                        QDir::NoDotAndDotDot), managedFiles);
+        QVERIFY(query.exec(QStringLiteral("DROP TRIGGER reject_managed_import")));
+    }
+    auto sourceC = QFile(externalC);
+    auto fixtureC = QFile(fixturePath(QStringLiteral("rotated.pdf")));
+    QVERIFY(sourceC.open(QIODevice::ReadOnly));
+    QVERIFY(fixtureC.open(QIODevice::ReadOnly));
+    QCOMPARE(sourceC.readAll(), fixtureC.readAll());
+    sourceC.close();
+    fixtureC.close();
 
     library->setSearchText(QStringLiteral("external-b"));
     QCOMPARE(library->visibleRowCount(), 1);
@@ -156,8 +191,10 @@ void TestLibraryWorkflow::completeLibraryAndDraftWorkflow()
     // Removing the external reference never deletes other originals.
     qint64 referenceC = 0;
     for (const LibraryItem &item : database->libraryItems()) {
-        if (item.path == QFileInfo(externalC).absoluteFilePath())
+        if (item.path == QFileInfo(externalC).absoluteFilePath()) {
             referenceC = item.id;
+            QVERIFY(item.managedPath.isEmpty());
+        }
     }
     QVERIFY(referenceC > 0);
     QVERIFY(library->removeItem(referenceC, false, &error));

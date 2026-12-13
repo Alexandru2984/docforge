@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
+#include <QProcess>
 #include <QMenuBar>
 #include <QSettings>
 #include <QSpinBox>
@@ -12,7 +13,11 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 
+#include <cstdio>
+
 #include "app/Application.h"
+#include "core/Database.h"
+#include "editor/EditorDocument.h"
 #include "core/Settings.h"
 #include "pdf/PdfTab.h"
 #include "pdf/ThumbnailList.h"
@@ -47,6 +52,8 @@ private slots:
     void closesDocumentTab();
     void enablesDocumentToolActions();
     void commandPaletteFiltersAndTriggers();
+    void profileOwnershipAndCrashRecovery();
+    void closesWithPendingDraft();
 
 private:
     QTabWidget *tabs() const;
@@ -265,6 +272,88 @@ void TestMainWindow::closesDocumentTab()
     QCOMPARE(m_window->windowTitle(), QStringLiteral("DocForge Desktop"));
 }
 
-QTEST_MAIN(TestMainWindow)
+void TestMainWindow::profileOwnershipAndCrashRecovery()
+{
+    const qint64 live = m_application->database()->recordJobStart(
+        QStringLiteral("test"), QStringLiteral("Active owner"), {}, {});
+    QVERIFY(live > 0);
+    const QString executable = QCoreApplication::applicationFilePath();
+    QProcess contender;
+    contender.start(executable, {QStringLiteral("--profile-probe")});
+    QVERIFY(contender.waitForFinished(10000));
+    QCOMPARE(contender.exitCode(), 5);
+    QVERIFY(contender.readAllStandardOutput().contains("profile is already open"));
+    QCOMPARE(m_application->database()->jobHistory().front().id, live);
+    QCOMPARE(m_application->database()->jobHistory().front().status, QStringLiteral("running"));
+
+    QTemporaryDir isolated;
+    QVERIFY(isolated.isValid());
+    QProcess owner;
+    auto environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("DOCFORGE_DESKTOP_HOME"), isolated.path());
+    owner.setProcessEnvironment(environment);
+    owner.start(executable, {QStringLiteral("--own-profile")});
+    QVERIFY(owner.waitForReadyRead(10000));
+    QCOMPARE(owner.readAllStandardOutput().trimmed(), QByteArray("ready"));
+    owner.kill();
+    QVERIFY(owner.waitForFinished(10000));
+
+    QProcess successor;
+    successor.setProcessEnvironment(environment);
+    successor.start(executable, {QStringLiteral("--profile-probe")});
+    QVERIFY(successor.waitForFinished(10000));
+    QCOMPARE(successor.exitCode(), 0);
+    QVERIFY(successor.readAllStandardOutput().contains("interrupted"));
+}
+
+void TestMainWindow::closesWithPendingDraft()
+{
+    m_window->openPaths({fixturePath(QStringLiteral("simple.pdf"))});
+    PdfTab *tab = currentPdf();
+    QVERIFY(tab);
+    tab->setEditorActive(true);
+    tab->editor()->addText(0, QRectF(20, 20, 100, 25), QStringLiteral("Pending edit"));
+    QVERIFY(tab->isEditorModified());
+    auto *database = m_application->database();
+    const QString source = tab->filePath();
+    QCOMPARE(database->draftForSource(QStringLiteral("editor"), source).id, 0);
+    QVERIFY(m_window->close());
+    const DraftRecord draft = database->draftForSource(QStringLiteral("editor"), source);
+    QVERIFY(draft.id > 0);
+    EditorDocument recovered;
+    QString error;
+    QVERIFY2(recovered.loadFromFile(draft.draftPath, &error), qPrintable(error));
+    QCOMPARE(recovered.objects().size(), 1);
+}
+
+int main(int argc, char **argv)
+{
+    QApplication app(argc, argv);
+    const auto arguments = app.arguments();
+    if (arguments.contains(QStringLiteral("--profile-probe")) ||
+        arguments.contains(QStringLiteral("--own-profile"))) {
+        QCoreApplication::setOrganizationName(QStringLiteral("DocForge"));
+        QCoreApplication::setApplicationName(QStringLiteral("DocForge Desktop Test"));
+        Application application(app);
+        QString error;
+        if (!application.initialize(&error)) {
+            std::puts(qPrintable(error));
+            return 5;
+        }
+        if (arguments.contains(QStringLiteral("--own-profile"))) {
+            if (application.database()->recordJobStart(
+                    QStringLiteral("test"), QStringLiteral("Crash fixture"), {}, {}) <= 0)
+                return 6;
+            std::puts("ready");
+            std::fflush(stdout);
+            std::getchar();
+        } else {
+            std::puts(qPrintable(application.startupWarning()));
+        }
+        return 0;
+    }
+    TestMainWindow test;
+    return QTest::qExec(&test, argc, argv);
+}
 
 #include "tst_mainwindow.moc"

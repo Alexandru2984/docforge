@@ -143,6 +143,7 @@ private slots:
     void repairsAndLinearizes();
     void avoidsOverwritingOnNameCollision();
     void publishesConcurrentOutputsWithDistinctNames();
+    void failedExactPublicationLeavesStagingIntact();
     void rejectsEncryptedDocuments();
     void honorsCancellation();
     void rejectsInvalidPageSpecification();
@@ -438,6 +439,9 @@ void TestProcessing::convertsImagesToPdf()
 
 void TestProcessing::editsAndStripsMetadata()
 {
+    const QString source = fixturePath(QStringLiteral("simple.pdf"));
+    const QByteArray original = hashFile(source);
+    QVERIFY(!original.isEmpty());
     Operation edit;
     edit.kind = OperationKind::MetadataEdit;
     MetadataOptions options;
@@ -446,9 +450,11 @@ void TestProcessing::editsAndStripsMetadata()
     options.creator = QStringLiteral("DocForge Tests");
     edit.options = options;
     const OperationResult edited =
-        run(edit, {fixturePath(QStringLiteral("simple.pdf"))},
-            outputDir(QStringLiteral("metadata")), QStringLiteral("simple"));
+        run(edit, {source}, outputDir(QStringLiteral("dosar pentru metadate românești")),
+            QStringLiteral("simple"));
     QVERIFY2(edited.ok, qPrintable(edited.errorMessage));
+    QCOMPARE(edited.outputs.size(), 1);
+    QVERIFY(qpdfCheck(edited.outputs.front()));
     QCOMPARE(pdfInfoValue(edited.outputs.front(), QStringLiteral("/Title")),
              QStringLiteral("DocForge Test Title"));
     QCOMPARE(pdfInfoValue(edited.outputs.front(), QStringLiteral("/Author")),
@@ -460,7 +466,11 @@ void TestProcessing::editsAndStripsMetadata()
         run(strip, {edited.outputs.front()},
             outputDir(QStringLiteral("metadata-strip")), QStringLiteral("simple"));
     QVERIFY2(stripped.ok, qPrintable(stripped.errorMessage));
+    QCOMPARE(stripped.outputs.size(), 1);
+    QVERIFY(qpdfCheck(stripped.outputs.front()));
+    QCOMPARE(pdfPageCount(stripped.outputs.front()), pdfPageCount(source));
     QVERIFY(pdfInfoValue(stripped.outputs.front(), QStringLiteral("/Title")).isEmpty());
+    QCOMPARE(hashFile(source), original);
 }
 
 void TestProcessing::repairsAndLinearizes()
@@ -530,6 +540,28 @@ void TestProcessing::publishesConcurrentOutputsWithDistinctNames()
     QVERIFY(resultA != resultB);
     QCOMPARE(hashFile(resultA), hashFile(first));
     QCOMPARE(hashFile(resultB), hashFile(second));
+}
+
+void TestProcessing::failedExactPublicationLeavesStagingIntact()
+{
+    const QString source = fixturePath(QStringLiteral("simple.pdf"));
+    const auto original = hashFile(source);
+    QTemporaryDir stage;
+    QVERIFY(stage.isValid());
+    const QString staged = stage.filePath(QStringLiteral("ready.pdf"));
+    QVERIFY(QFile::copy(source, staged));
+    const QString destination = outputDir(QStringLiteral("exact-publication"));
+    const QString target = QDir(destination).filePath(QStringLiteral("exact.pdf"));
+    QVERIFY(QFile::copy(fixturePath(QStringLiteral("mixed.pdf")), target));
+    const auto existing = hashFile(target);
+    QVERIFY(Processor::publishStagedOutput(staged, destination, QStringLiteral("exact.pdf"),
+                                           {}, false).isEmpty());
+    QCOMPARE(hashFile(target), existing);
+    QVERIFY(Processor::publishStagedOutput(
+        staged, QDir(destination).filePath(QStringLiteral("absent")), QStringLiteral("new.pdf"),
+        {}, false).isEmpty());
+    QCOMPARE(hashFile(staged), original);
+    QCOMPARE(hashFile(source), original);
 }
 
 void TestProcessing::rejectsEncryptedDocuments()

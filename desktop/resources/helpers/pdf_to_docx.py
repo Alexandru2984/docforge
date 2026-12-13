@@ -12,6 +12,7 @@ uses LibreOffice's Writer PDF import and is explicitly best-effort.
 import html
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -89,6 +90,7 @@ def prepare_profile(profile):
             '<oor:items xmlns:oor="http://openoffice.org/2001/registry">'
             '<item oor:path="/org.openoffice.Office.Common/Security/Scripting">'
             '<prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>'
+            '<prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>'
             '</item></oor:items>'
         )
 
@@ -97,7 +99,7 @@ def convert_html(html_path, output_dir, profile):
     run(
         [
             "soffice", "--headless", "--norestore", "--nolockcheck",
-            "--nodefault", f"-env:UserInstallation=file://{profile}",
+            "--nodefault", f"-env:UserInstallation={Path(profile).resolve().as_uri()}",
             "--convert-to", "docx:MS Word 2007 XML", "--outdir", output_dir,
             html_path,
         ],
@@ -109,7 +111,7 @@ def convert_layout(pdf_path, output_dir, profile):
     run(
         [
             "soffice", "--headless", "--norestore", "--nolockcheck",
-            "--nodefault", f"-env:UserInstallation=file://{profile}",
+            "--nodefault", f"-env:UserInstallation={Path(profile).resolve().as_uri()}",
             "--infilter=writer_pdf_import",
             "--convert-to", "docx:MS Word 2007 XML", "--outdir", output_dir,
             pdf_path,

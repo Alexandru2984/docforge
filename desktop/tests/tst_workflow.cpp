@@ -2,10 +2,12 @@
 
 #include <QFile>
 #include <QFileInfo>
+#include <QDirIterator>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QPdfDocument>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -16,6 +18,7 @@
 
 #include "TestJobs.h"
 #include "core/Database.h"
+#include "core/Settings.h"
 #include "processing/Capabilities.h"
 #include "processing/HelperRuntime.h"
 #include "workflow/BatchExecutor.h"
@@ -88,6 +91,7 @@ private slots:
     void jobCenterExposesHistory();
     void decoratesAndRemovesBlankPages();
     void marksInterruptedJobs();
+    void shutdownPersistsCanceledJobs();
     void workflowStateText();
 
 private:
@@ -517,6 +521,62 @@ void TestWorkflow::marksInterruptedJobs()
         }
     }
     QVERIFY(found);
+}
+
+void TestWorkflow::shutdownPersistsCanceledJobs()
+{
+    const int concurrency = Settings::processingConcurrency();
+    const auto restore = qScopeGuard([&] { Settings::setProcessingConcurrency(concurrency); });
+    Settings::setProcessingConcurrency(1);
+    QTemporaryDir output;
+    QVERIFY(output.isValid());
+    QTemporaryDir tools;
+    QVERIFY(tools.isValid());
+    QFile helper(tools.filePath(QStringLiteral("slow-qpdf")));
+    QVERIFY(helper.open(QIODevice::WriteOnly));
+    const QByteArray script("#!/bin/sh\nprintf ready > child-ready\nexec sleep 8\n");
+    QCOMPARE(helper.write(script), script.size());
+    helper.close();
+    QVERIFY(helper.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+    Capabilities capabilities = *m_capabilities;
+    auto *qpdf = capabilities.find(QStringLiteral("qpdf"));
+    QVERIFY(qpdf);
+    qpdf->path = helper.fileName();
+
+    const QString source = fixturePath(QStringLiteral("simple.pdf"));
+    const QByteArray original = hashFile(source);
+    auto jobs = std::make_unique<JobManager>(m_database.get(), capabilities);
+    Operation operation;
+    operation.kind = OperationKind::Compress;
+    operation.options = CompressOptions{};
+    QVERIFY(jobs->submit(operation, {source}, output.path(), QStringLiteral("active")) > 0);
+    QVERIFY(QTest::qWaitFor([&] {
+        QDirIterator entries(output.path(), {QStringLiteral("child-ready")},
+                             QDir::Files | QDir::Hidden, QDirIterator::Subdirectories);
+        return entries.hasNext();
+    }, 5000));
+
+    WorkflowDefinition workflow;
+    workflow.name = QStringLiteral("Queued workflow");
+    workflow.steps = {step(QStringLiteral("compress"), WorkflowStepMode::Each)};
+    QVERIFY(jobs->submitWorkflow(workflow, {source}, output.path(), QStringLiteral("queued")) > 0);
+    BatchRequest batch;
+    batch.step = workflow.steps.front();
+    batch.inputs = {source};
+    batch.outputDir = output.path();
+    QVERIFY(jobs->submitBatch(batch) > 0);
+    jobs.reset();
+
+    int canceled = 0;
+    for (const JobRecord &record : m_database->jobHistory()) {
+        if (record.outputDir == output.path()) {
+            QCOMPARE(record.status, QStringLiteral("canceled"));
+            ++canceled;
+        }
+    }
+    QCOMPARE(canceled, 3);
+    QVERIFY(QDir(output.path()).isEmpty());
+    QCOMPARE(hashFile(source), original);
 }
 
 void TestWorkflow::workflowStateText()

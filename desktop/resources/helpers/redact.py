@@ -151,7 +151,7 @@ def main():
                         new_pdf.pages.append(replacement.pages[0])
                 else:
                     new_pdf.pages.append(pdf.pages[index])
-            if payload.get("sanitize", True):
+            if payload.get("sanitize", False):
                 sanitize_document(new_pdf)
             new_pdf.save(
                 output,

@@ -410,8 +410,8 @@ bool PageOrganizerDialog::saveDraftToFile(const QString &name,
             *error = file.errorString();
         return false;
     }
-    file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
-    if (!file.commit()) {
+    const QByteArray bytes = QJsonDocument(plan).toJson(QJsonDocument::Compact);
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error)
             *error = file.errorString();
         return false;

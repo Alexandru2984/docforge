@@ -2,7 +2,20 @@
 
 Updated: 2026-12-13
 
-Version: 0.6.0 (automation, local lifecycle and professional reliability)
+Current desktop version 0.6.2.
+
+## 0.6.2 local reliability and security hardening
+
+Profile ownership now covers database startup and shutdown. Managed imports
+preserve their existing associations, permanent deletion confines eligible
+files, and editor drafts flush before close. Jobs drain cancellation results
+before closing SQLite. Backup and restore use application-owned staging and
+isolated restoration relinks archived managed editor and organizer sources.
+Linux helpers restrict ordinary IPv4 and IPv6 sockets. The redaction prompt
+describes the scope of rasterization and separates sanitization. PDF metadata
+editing now keeps encoded filenames alive for qpdf. See
+[independent-review.md](independent-review.md) for regression evidence and
+[performance.md](performance.md) for measurements.
 
 ## 0.6.1 independent stabilization
 
@@ -14,7 +27,7 @@ findings, acceptance results and remaining limitations. Earlier sections
 below retain the evidence reported for their own milestones.
 
 
-## Environment
+## 0.6.0 implementation environment
 
 - Ubuntu (GNOME, Wayland) x86-64
 - Qt 6.10.2 locally; CI Qt 6.8.3

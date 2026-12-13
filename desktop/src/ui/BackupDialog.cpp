@@ -20,26 +20,18 @@
 #include "core/Database.h"
 
 namespace df {
-namespace {
-
-BackupResult verifyBackup(const QString &path, const QString &)
-{
-    return BackupService::verify(path);
-}
-
-BackupResult restoreBackup(const QString &archive, const QString &destination)
-{
-    return BackupService::restore(archive, destination);
-}
-
-}  // namespace
-
 BackupDialog::BackupDialog(Database *database, QWidget *parent)
     : QDialog(parent), m_database(database)
 {
     setWindowTitle(tr("Backup and restore"));
     resize(860, 620);
     buildUi();
+}
+
+BackupDialog::~BackupDialog()
+{
+    if (m_cancel)
+        m_cancel->store(true);
 }
 
 void BackupDialog::buildUi()
@@ -165,57 +157,34 @@ void BackupDialog::buildUi()
             m_restoreDestination->setText(path);
     });
     connect(m_createButton, &QPushButton::clicked, this, [this] {
-        if (m_busy)
-            return;
-        if (m_backupPath->text().trimmed().isEmpty()) {
-            m_status->setText(tr("Choose a backup file first."));
-            return;
-        }
-        if (!BackupService::available()) {
-            m_status->setText(tr("The document helper runtime is not available."));
-            return;
-        }
-        m_busy = true;
-        m_createButton->setEnabled(false);
-        m_verifyButton->setEnabled(false);
-        m_restoreButton->setEnabled(false);
-        m_status->setText(tr("Creating backup…"));
-        m_details->clear();
         const QString path = m_backupPath->text();
         const QString notes = m_notes->text();
         const QString databasePath = m_database ? m_database->path() : QString();
-        auto *watcher = new QFutureWatcher<BackupResult>(this);
-        connect(watcher, &QFutureWatcher<BackupResult>::finished, this,
-                [this, watcher] {
-                    const BackupResult result = watcher->result();
-                    watcher->deleteLater();
-                    m_busy = false;
-                    m_createButton->setEnabled(true);
-                    m_verifyButton->setEnabled(true);
-                    m_restoreButton->setEnabled(true);
-                    showResult(result);
-                });
-        watcher->setFuture(QtConcurrent::run([path, notes, databasePath] {
-            return BackupService::create(path, notes, databasePath);
-        }));
+        run([path, notes, databasePath](const CancelCheck &cancel) {
+            return BackupService::create(path, notes, databasePath, cancel);
+        }, path, tr("Creating backup…"));
     });
     connect(m_verifyButton, &QPushButton::clicked, this, [this] {
-        run(verifyBackup, m_verifyPath->text(), QString(),
-            tr("Verifying backup…"));
+        const QString path = m_verifyPath->text();
+        run([path](const CancelCheck &cancel) {
+            return BackupService::verify(path, cancel);
+        }, path, tr("Verifying backup…"));
     });
     connect(m_restoreButton, &QPushButton::clicked, this, [this] {
-        run(restoreBackup, m_restorePath->text(), m_restoreDestination->text(),
-            tr("Restoring into an isolated folder…"));
+        const QString path = m_restorePath->text();
+        const QString destination = m_restoreDestination->text();
+        run([path, destination](const CancelCheck &cancel) {
+            return BackupService::restore(path, destination, cancel);
+        }, path, tr("Restoring into an isolated folder…"));
     });
 }
 
-void BackupDialog::run(BackupResult (*operation)(const QString &, const QString &),
-                       const QString &first, const QString &second,
-                       const QString &description)
+void BackupDialog::run(std::function<BackupResult(const CancelCheck &)> operation,
+                       const QString &path, const QString &description)
 {
-    if (m_busy)
+    if (m_cancel)
         return;
-    if (first.trimmed().isEmpty()) {
+    if (path.trimmed().isEmpty()) {
         m_status->setText(tr("Choose a backup file first."));
         return;
     }
@@ -223,7 +192,7 @@ void BackupDialog::run(BackupResult (*operation)(const QString &, const QString 
         m_status->setText(tr("The document helper runtime is not available."));
         return;
     }
-    m_busy = true;
+    m_cancel = std::make_shared<std::atomic_bool>(false);
     m_createButton->setEnabled(false);
     m_verifyButton->setEnabled(false);
     m_restoreButton->setEnabled(false);
@@ -234,14 +203,14 @@ void BackupDialog::run(BackupResult (*operation)(const QString &, const QString 
             [this, watcher] {
                 const BackupResult result = watcher->result();
                 watcher->deleteLater();
-                m_busy = false;
+                m_cancel.reset();
                 m_createButton->setEnabled(true);
                 m_verifyButton->setEnabled(true);
                 m_restoreButton->setEnabled(true);
                 showResult(result);
             });
-    watcher->setFuture(QtConcurrent::run([operation, first, second] {
-        return operation(first, second);
+    watcher->setFuture(QtConcurrent::run([operation = std::move(operation), cancel = m_cancel] {
+        return operation([&cancel] { return cancel->load(); });
     }));
 }
 

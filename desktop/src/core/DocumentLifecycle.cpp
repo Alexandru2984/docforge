@@ -8,8 +8,15 @@
 #include <QFileInfo>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QUuid>
 
 #include <limits>
+
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
 
 #include "core/AppPaths.h"
 #include "core/Database.h"
@@ -30,10 +37,35 @@ bool pathWithin(const QString &path, const QString &root)
            canonical.startsWith(expectedRoot + QLatin1Char('/'));
 }
 
-bool removeManagedFile(const QString &path, QString *error)
+bool removeOwnedFile(const QString &path, QString *error, bool draft = false)
 {
-    if (DocumentLifecycle::managedPathIsSafe(path) && QFile::remove(path))
-        return true;
+    if (draft ? pathWithin(path, AppPaths::draftsDir()) : DocumentLifecycle::managedPathIsSafe(path)) {
+#ifdef Q_OS_UNIX
+        const QDir root(AppPaths::dataDir());
+        const QString relative = root.relativeFilePath(QFileInfo(path).absoluteFilePath());
+        const QStringList parts = relative.split(QLatin1Char('/'));
+        const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+        int directory = ::open(QFile::encodeName(root.absolutePath()).constData(), flags);
+        for (qsizetype i = 0; directory >= 0 && i < parts.size() - 1; ++i) {
+            const int child = ::openat(directory, QFile::encodeName(parts.at(i)).constData(), flags);
+            ::close(directory);
+            directory = child;
+        }
+        if (directory >= 0) {
+            const QByteArray name = QFile::encodeName(parts.last());
+            struct stat status {};
+            const bool removed =
+                ::fstatat(directory, name.constData(), &status, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISREG(status.st_mode) && ::unlinkat(directory, name.constData(), 0) == 0;
+            ::close(directory);
+            if (removed)
+                return true;
+        }
+#else
+        if (QFile::remove(path))
+            return true;
+#endif
+    }
     if (error)
         *error = QCoreApplication::translate("DocumentLifecycle", "The record was removed, but the managed file could not be deleted: %1")
                      .arg(path);
@@ -165,9 +197,9 @@ bool DocumentLifecycle::addVersion(qint64 documentId,
         return false;
     }
     const QString target = QDir(directory).filePath(
-        QStringLiteral("v%1-%2.pdf")
+        QStringLiteral("v%1-%2-%3.pdf")
             .arg(number, 4, 10, QLatin1Char('0'))
-            .arg(safeStem(document->title)));
+            .arg(safeStem(document->title), QUuid::createUuid().toString(QUuid::Id128)));
     QFile input(source.absoluteFilePath());
     if (!input.copy(target)) {
         if (error)
@@ -182,11 +214,18 @@ bool DocumentLifecycle::addVersion(qint64 documentId,
     version.path = target;
     version.sizeBytes = QFileInfo(target).size();
     version.sha256 = sha256(target);
+    if (version.sha256.isEmpty()) {
+        removeOwnedFile(target, nullptr);
+        if (error)
+            *error = QCoreApplication::translate(
+                "DocumentLifecycle", "The version file is missing or failed its integrity check.");
+        return false;
+    }
     version.operation = operation.trimmed();
     version.createdAt = QDateTime::currentMSecsSinceEpoch();
     const qint64 id = m_database->addDocumentVersion(version, error);
     if (id <= 0) {
-        QFile::remove(target);
+        removeOwnedFile(target, nullptr);
         return false;
     }
     if (versionId)
@@ -265,12 +304,36 @@ bool DocumentLifecycle::deleteDocumentPermanently(qint64 documentId,
         }
         bool removed = true;
         for (const QString &path : toRemove)
-            removed = removeManagedFile(path, error) && removed;
+            removed = removeOwnedFile(path, error) && removed;
         return removed;
     }
     if (error)
         *error = QCoreApplication::translate("DocumentLifecycle", "The managed document was not found in the trash.");
     return false;
+}
+
+bool DocumentLifecycle::deleteDraftPermanently(qint64 draftId, QString *error)
+{
+    if (!m_database)
+        return false;
+    const DraftRecord draft = m_database->draftById(draftId);
+    if (draft.id == 0)
+        return false;
+    const QFileInfo file(draft.draftPath);
+    const bool present = file.exists() || file.isSymLink();
+    if (present && !pathWithin(draft.draftPath, AppPaths::draftsDir())) {
+        if (error)
+            *error = QCoreApplication::translate(
+                "DocumentLifecycle", "The draft path is outside DocForge draft storage.");
+        return false;
+    }
+    const bool remove = present && !m_database->hasOtherFileReferences(draft.draftPath, 0, 0, draftId);
+    if (!m_database->removeDraft(draftId)) {
+        if (error)
+            *error = m_database->lastError();
+        return false;
+    }
+    return !remove || removeOwnedFile(draft.draftPath, error, true);
 }
 
 bool DocumentLifecycle::trashVersion(qint64 versionId, QString *error)
@@ -319,7 +382,7 @@ bool DocumentLifecycle::deleteVersionPermanently(qint64 versionId,
             *error = m_database->lastError();
         return false;
     }
-    return !remove || removeManagedFile(version.path, error);
+    return !remove || removeOwnedFile(version.path, error);
 }
 
 bool DocumentLifecycle::restoreVersionAsNew(qint64 versionId, QString *error,
@@ -431,7 +494,7 @@ bool DocumentLifecycle::duplicateVersionAsDocument(qint64 versionId,
         target, target, source->title + QStringLiteral(" (version copy)"),
         source->pageCount);
     if (id == 0) {
-        QFile::remove(target);
+        removeOwnedFile(target, nullptr);
         if (error)
             *error = m_database->lastError();
         return false;

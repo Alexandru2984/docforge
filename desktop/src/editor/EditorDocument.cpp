@@ -879,8 +879,8 @@ bool EditorDocument::saveToFile(const QString &path, QString *error) const
             *error = file.errorString();
         return false;
     }
-    file.write(QJsonDocument(toJson()).toJson(QJsonDocument::Compact));
-    if (!file.commit()) {
+    const QByteArray bytes = QJsonDocument(toJson()).toJson(QJsonDocument::Compact);
+    if (file.write(bytes) != bytes.size() || !file.commit()) {
         if (error)
             *error = file.errorString();
         return false;

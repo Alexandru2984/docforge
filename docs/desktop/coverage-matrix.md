@@ -1,11 +1,11 @@
 # Acceptance coverage matrix
 
-Updated: 2026-12-13. Test counts are for the mandatory helper-enabled run:
-25 CTest executables, 234 executed test cases, 234 passed, 0 failed, 0 skipped.
-The mandatory run sets `DOCFORGE_REQUIRE_HELPERS=1`,
-`DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`. 0.6 Desktop CI
-run 49060610598 passed 25/25 suites with no skips and all three mandatory
-environment gates.
+Updated 2026-12-13. The 0.6.2 mandatory Linux run covers 25 CTest suites and
+258 Qt Test checks, including 208 scenario checks and 50 suite setup and
+teardown checks. All passed with zero skips. The run sets
+`DOCFORGE_REQUIRE_HELPERS=1`, `DOCFORGE_REQUIRE_ADVANCED=1` and
+`DOCFORGE_REQUIRE_VERAPDF=1`. See [independent-review.md](independent-review.md)
+for focused fault injection, sanitizer coverage and release limits.
 
 ## Manual checklist mapped to automated coverage
 

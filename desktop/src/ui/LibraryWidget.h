@@ -57,8 +57,7 @@ private:
     void showContextMenu(const QPoint &position);
     qint64 selectedId() const;
     QString selectedEffectivePath() const;
-    int pageCountFor(const QString &path) const;
-    QString uniqueLibraryPath(const QString &fileName) const;
+    int pageCountFor(const QString &path, bool *recognized = nullptr) const;
 
     Database *m_database{nullptr};
     QLineEdit *m_search{nullptr};
