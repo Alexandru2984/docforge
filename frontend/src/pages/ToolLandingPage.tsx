@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,6 +27,9 @@ import type { Capabilities } from '@/lib/types';
 import { Badge, ButtonLink, Card } from '@/components/ui';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { localizedPublicPath } from '@/lib/publicRoutes';
+import { isLocalToolKind } from '@/lib/local-pdf';
+
+const LocalToolPanel = lazy(() => import('@/components/local-tool'));
 
 const copy = {
   en: {
@@ -223,6 +226,14 @@ export function ToolLandingPage() {
             <Lock className="size-3.5 text-accent" />
             {text.private}
           </p>
+
+          {isLocalToolKind(tool.kind) && (
+            <div className="mt-8">
+              <Suspense fallback={<div className="h-64 animate-pulse rounded-xl border border-line bg-surface-2/40" />}>
+                <LocalToolPanel kind={tool.kind} />
+              </Suspense>
+            </div>
+          )}
 
           <section className="mt-10">
             <h2 className="font-serif text-2xl font-semibold">{text.what}</h2>

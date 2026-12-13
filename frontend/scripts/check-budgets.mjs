@@ -24,10 +24,13 @@ for (const name of new Set(initial)) {
     failures.push(`${name}: ${Math.round(gzip / 1024)} KiB gzip exceeds ${Math.round(budgets[ext] / 1024)} KiB`);
   }
 }
-const pdf = files.find((name) => name.startsWith('pdfjs-') && name.endsWith('.js'));
-if (pdf) {
-  const gzip = gzipSync(await readFile(path.join(assets, pdf))).length;
-  measured.push({ name: pdf, gzip, lazy: true });
+// Lazy chunks are reported, and must never be referenced by index.html.
+for (const prefix of ['pdfjs-', 'pdf-lib-']) {
+  const lazy = files.find((name) => name.startsWith(prefix) && name.endsWith('.js'));
+  if (!lazy) continue;
+  if (initial.includes(lazy)) failures.push(`${lazy} must be lazy-loaded`);
+  const gzip = gzipSync(await readFile(path.join(assets, lazy))).length;
+  measured.push({ name: lazy, gzip, lazy: true });
 }
 console.log(measured.map((item) => `${item.name}: ${(item.gzip / 1024).toFixed(1)} KiB gzip${item.lazy ? ' (lazy)' : ''}`).join('\n'));
 if (failures.length) {

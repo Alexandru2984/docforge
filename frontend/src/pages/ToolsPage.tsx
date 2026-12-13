@@ -10,6 +10,7 @@ import { toolCategories, tools, type ToolCategory } from '@/lib/tools';
 import { publicMetadata, toolPath, toolSeoByKind } from '@/lib/seo';
 import { Badge, Input } from '@/components/ui';
 import { cn } from '@/lib/utils';
+import { isLocalToolKind } from '@/lib/local-pdf';
 
 export function ToolsPage() {
   const { t, language } = useI18n();
@@ -106,7 +107,9 @@ export function ToolsPage() {
         {filtered.map((tool) => {
           const seo = toolSeoByKind.get(tool.kind);
           if (!seo) return null;
-          const enabled = available(tool);
+          const local = isLocalToolKind(tool.kind);
+          // In-browser tools work even when the server-side tool is disabled.
+          const enabled = available(tool) || local;
           const target = enabled
             ? toolPath(seo.slug, language)
             : user
@@ -125,8 +128,11 @@ export function ToolsPage() {
                 <span className="flex size-10 items-center justify-center rounded-xl bg-accent/10 text-accent">
                   <tool.icon className="size-5" />
                 </span>
-                {tool.destructive && <Badge tone="warning">{t('common.warning')}</Badge>}
-                {!enabled && <Badge>{t('common.disabled')}</Badge>}
+                <div className="flex flex-wrap justify-end gap-1">
+                  {local && <Badge tone="success">{t('local.inBrowser')}</Badge>}
+                  {tool.destructive && <Badge tone="warning">{t('common.warning')}</Badge>}
+                  {!enabled && <Badge>{t('common.disabled')}</Badge>}
+                </div>
               </div>
               <h2 className="mt-4 text-sm font-semibold">{t(tool.titleKey)}</h2>
               <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">
