@@ -165,7 +165,8 @@ unless stated otherwise.
 
 | Check | Result |
 | --- | --- |
-| Backend `ctest` | 100 % passed; the PostgreSQL job-lifecycle suite skipped (no `DOCFORGE_TEST_DATABASE`) |
+| Backend `ctest` | 100 % passed (unit and PostgreSQL job-lifecycle suites; the latter against a separate, freshly migrated 001–009 test database) |
+| Python helper tests | 31 passed |
 | Frontend `tsc`, Vitest | passed; 28 Vitest tests (post-login redirect guard, user agent labels, in-browser PDF operations, translation parity) |
 | `npm run build`, `check:seo` (82 URLs), `check:budgets` | passed; initial JS 170.8 KiB gzip, pdf-lib (177 KiB) and PDF.js chunks lazy only |
 | `npm audit` (all dependencies) | 0 vulnerabilities |
