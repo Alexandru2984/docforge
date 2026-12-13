@@ -2825,9 +2825,28 @@ const ro: Record<string, string> = {
   'onboarding.shareBody': 'Creează din meniul unui document un link care expiră, cu parolă opțională.',
   'onboarding.done': 'finalizat',
   'onboarding.todo': 'de făcut',
+  'library.move': 'Mută',
+  'library.tagPlaceholder': 'Etichetă nouă',
+  'library.downloadSelected': 'Descarcă ZIP',
+  'library.bulkUpdated': 'Documentele selectate au fost actualizate',
+  'palette.title': 'Paleta de comenzi',
+  'palette.open': 'Deschide paleta de comenzi',
+  'palette.placeholder': 'Caută unelte, secțiuni și documente…',
+  'palette.navigation': 'Secțiune',
+  'palette.tool': 'Unealtă',
+  'palette.document': 'Document',
+  'palette.noResults': 'Nicio comandă sau document care să corespundă.',
+  'palette.hint': 'Ctrl/Cmd+K deschide paleta · săgețile navighează · Enter deschide · Esc închide',
+  'tool.pdfa': 'Convertește în PDF/A',
+  'tool.pdfaDesc': 'Creează o copie de arhivare PDF/A-2b cu Ghostscript și valideaz-o independent cu veraPDF.',
+  'tool.pdfaProfile': 'Profil PDF/A',
+  'tool.pdfaHint': 'Conversia și validarea independentă sunt raportate separat. Dacă validatorul nu este disponibil, rezultatul nu este declarat conform.',
+  'tool.flatten_forms': 'Aplatizează formularele PDF',
+  'tool.flatten_formsDesc': 'Transformă valorile completate în conținut obișnuit al paginii și elimină interactivitatea.',
 };
 
-const dictionaries: Record<Language, Record<string, string>> = { en, ro };
+// Exported for the translation completeness test.
+export const dictionaries: Record<Language, Record<string, string>> = { en, ro };
 
 interface I18nValue {
   language: Language;
