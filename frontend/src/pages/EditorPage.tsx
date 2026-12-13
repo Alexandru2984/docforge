@@ -1428,8 +1428,11 @@ export function EditorPage() {
   const primary = selected as EditorObject;
   return (
     <div className="space-y-3">
+      {/* The toolbar must not reflow while drawing: the title truncates within a
+          fixed basis and the save status has a fixed width, so neither a long
+          file name nor the "unsaved" state can move the page under the pointer. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
           <Link
             to={`/app/documents/${doc.id}`}
             className="inline-flex items-center gap-1.5 text-xs text-muted hover:text-ink"
@@ -1437,8 +1440,10 @@ export function EditorPage() {
             <ArrowLeft className="size-3.5" />
             {t('common.back')}
           </Link>
-          <h1 className="truncate font-serif text-lg font-semibold">{doc.name}</h1>
-          <span className="text-xs text-muted">{t('editor.title')}</span>
+          <h1 className="min-w-0 truncate font-serif text-lg font-semibold" title={doc.name}>
+            {doc.name}
+          </h1>
+          <span className="shrink-0 whitespace-nowrap text-xs text-muted">{t('editor.title')}</span>
         </div>
         <div className="flex flex-wrap items-center gap-1">
           <Button variant="ghost" size="icon" onClick={undo} disabled={history.length === 0} aria-label={t('editor.undo')}>
@@ -1474,7 +1479,7 @@ export function EditorPage() {
           <Button variant={fitWidth ? 'secondary' : 'ghost'} size="sm" onClick={() => setFitWidth(true)}>
             {t('editor.fitWidth')}
           </Button>
-          <span className="hidden px-2 text-[10px] text-muted md:inline">
+          <span className="hidden w-32 truncate px-2 text-right text-[10px] text-muted md:inline-block">
             {dirty
               ? t('editor.unsaved')
               : lastSaved
