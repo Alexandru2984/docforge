@@ -277,6 +277,28 @@ paths:
                 type: object
                 properties:
                   recovery_codes: { type: array, items: { type: string, example: abcde-fgh27 } }
+  /auth/export:
+    post:
+      tags: [Authentication]
+      summary: Download a JSON export of the account's personal data and metadata
+      description: >
+        Browser sessions only; requires the current password and is limited to
+        five exports per hour. File contents are not included. Secrets such as
+        password, token and TOTP hashes are never exported.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password: { type: string, format: password }
+      responses:
+        '200': { description: JSON attachment (format docforge-account-export, version 1) }
+        '401': { description: Password is incorrect }
+        '403': { description: Not available to API tokens }
+        '429': { description: Too many exports }
   /auth/totp/recovery-codes:
     get:
       tags: [Authentication]

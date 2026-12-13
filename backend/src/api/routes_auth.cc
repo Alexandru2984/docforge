@@ -479,6 +479,83 @@ void register_auth_routes(AppState &state)
               return json_response(Json::Value(Json::objectValue));
           });
 
+    // Machine-readable copy of the account's personal data and metadata.
+    // File contents are excluded; they are downloaded from the library.
+    route(state, "/api/v1/auth/export", {drogon::Post},
+          [&state](const HttpRequestPtr &req) {
+              HttpResponsePtr error;
+              auto ctx = require_auth(state, req, error);
+              if (!ctx)
+                  return error;
+              if (ctx->via_bearer)
+                  throw ApiError(403, "forbidden",
+                                 "Data export requires a browser session");
+              auto body = request_json(req, 4096);
+              require_password(state, *ctx, req, json_str(body, "password"),
+                               "Password is incorrect");
+              enforce_rate(state, "export:" + ctx->user.id, 5, 3600);
+              auto row = state.db.query_one(
+                  "SELECT json_build_object("
+                  " 'format', 'docforge-account-export', 'version', 1,"
+                  " 'generated_at', now(),"
+                  " 'profile', (SELECT json_build_object('id', u.id, 'email', u.email::text,"
+                  "   'display_name', u.display_name, 'role', u.role, 'status', u.status,"
+                  "   'email_verified', u.email_verified, 'two_factor_enabled', u.totp_enabled,"
+                  "   'storage_quota_bytes', u.storage_quota_bytes, 'created_at', u.created_at,"
+                  "   'last_login_at', u.last_login_at) FROM users u WHERE u.id=$1),"
+                  " 'folders', COALESCE((SELECT json_agg(json_build_object('id', id, 'name', name,"
+                  "   'created_at', created_at) ORDER BY created_at) FROM folders WHERE owner_id=$1), '[]'),"
+                  " 'documents', COALESCE((SELECT json_agg(json_build_object('id', id,"
+                  "   'name', name, 'mime', mime, 'size_bytes', size_bytes, 'sha256', sha256,"
+                  "   'kind', kind, 'folder_id', folder_id, 'page_count', page_count,"
+                  "   'tags', tags, 'is_favorite', is_favorite, 'temporary', temporary,"
+                  "   'version_group_id', version_group_id, 'version_number', version_number,"
+                  "   'version_name', version_name, 'version_note', version_note,"
+                  "   'created_at', created_at, 'updated_at', updated_at, 'trashed_at', trashed_at)"
+                  "   ORDER BY created_at) FROM documents WHERE owner_id=$1), '[]'),"
+                  " 'workflows', COALESCE((SELECT json_agg(json_build_object('id', id, 'name', name,"
+                  "   'description', description, 'steps', steps, 'created_at', created_at,"
+                  "   'updated_at', updated_at) ORDER BY created_at) FROM workflows WHERE owner_id=$1), '[]'),"
+                  " 'editor_drafts', COALESCE((SELECT json_agg(json_build_object('id', id,"
+                  "   'document_id', document_id, 'name', name, 'page_count', page_count,"
+                  "   'created_at', created_at, 'updated_at', updated_at) ORDER BY created_at)"
+                  "   FROM editor_drafts WHERE owner_id=$1), '[]'),"
+                  " 'jobs', COALESCE((SELECT json_agg(j ORDER BY j.created_at) FROM ("
+                  "   SELECT id, kind, status, error_code, input_ids, output_ids, created_at,"
+                  "   finished_at FROM jobs WHERE owner_id=$1 AND NOT internal"
+                  "   ORDER BY created_at DESC LIMIT 1000) j), '[]'),"
+                  " 'share_links', COALESCE((SELECT json_agg(json_build_object('id', id,"
+                  "   'document_id', document_id, 'password_protected', password_hash IS NOT NULL,"
+                  "   'max_downloads', max_downloads, 'download_count', download_count,"
+                  "   'expires_at', expires_at, 'revoked_at', revoked_at, 'created_at', created_at)"
+                  "   ORDER BY created_at) FROM share_links WHERE user_id=$1), '[]'),"
+                  " 'api_tokens', COALESCE((SELECT json_agg(json_build_object('id', id, 'name', name,"
+                  "   'prefix', prefix, 'scopes', scopes, 'created_at', created_at,"
+                  "   'last_used_at', last_used_at, 'expires_at', expires_at,"
+                  "   'revoked_at', revoked_at) ORDER BY created_at) FROM api_tokens"
+                  "   WHERE user_id=$1), '[]'),"
+                  " 'sessions', COALESCE((SELECT json_agg(json_build_object('ip', host(ip),"
+                  "   'user_agent', user_agent, 'created_at', created_at,"
+                  "   'last_seen_at', last_seen_at, 'expires_at', expires_at,"
+                  "   'revoked_at', revoked_at) ORDER BY created_at) FROM sessions"
+                  "   WHERE user_id=$1), '[]'),"
+                  " 'security_events', COALESCE((SELECT json_agg(e ORDER BY e.created_at) FROM ("
+                  "   SELECT kind, host(ip) AS ip, user_agent, created_at FROM security_events"
+                  "   WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1000) e), '[]')"
+                  ")::text AS export",
+                  pqxx::params{ctx->user.id});
+              state.auth.log_event(ctx->user.id, "data_exported", client_ip(req),
+                                   request_user_agent(req));
+              audit(state, &*ctx, "account_exported", "user", ctx->user.id);
+              auto response = drogon::HttpResponse::newHttpResponse();
+              response->setContentTypeString("application/json; charset=utf-8");
+              response->setBody(row["export"]);
+              response->addHeader("Content-Disposition",
+                                  "attachment; filename=\"docforge-account-export.json\"");
+              response->addHeader("Cache-Control", "no-store, max-age=0");
+              return response;
+          });
+
     route(state, "/api/v1/auth/sessions", {drogon::Get},
           [&state](const HttpRequestPtr &req) {
               HttpResponsePtr error;

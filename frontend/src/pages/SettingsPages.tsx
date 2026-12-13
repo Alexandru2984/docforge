@@ -24,10 +24,12 @@ import {
   Input,
   Progress,
   Select,
+  Switch,
 } from '@/components/ui';
-import { formatBytes, formatDateTime, copyText, describeUserAgent } from '@/lib/utils';
+import { formatBytes, formatDateTime, copyText, describeUserAgent, downloadBlobUrl } from '@/lib/utils';
 import { TwoFactorCard } from '@/components/two-factor';
 import { ShareList } from '@/components/share-dialog';
+import { jobNotificationsEnabled, notificationsSupported, setJobNotifications } from '@/lib/job-watcher';
 
 interface ApiToken {
   id: string;
@@ -310,6 +312,9 @@ export function SettingsPage() {
             ))}
           </ul>
         </Card>
+
+        <NotificationsCard />
+        <DataExportCard />
       </div>
 
       <Card className="p-4">
@@ -557,6 +562,98 @@ function SharedLinksCard() {
       <div className="mt-3">
         {shares === null ? null : <ShareList shares={shares} onRevoked={load} showDocument />}
       </div>
+    </Card>
+  );
+}
+
+function NotificationsCard() {
+  const { t } = useI18n();
+  const supported = notificationsSupported();
+  const [enabled, setEnabled] = useState(() => jobNotificationsEnabled());
+  const [blocked, setBlocked] = useState(() => supported && Notification.permission === 'denied');
+
+  const toggle = async (value: boolean) => {
+    if (!value) {
+      setJobNotifications(false);
+      setEnabled(false);
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setBlocked(permission === 'denied');
+    const granted = permission === 'granted';
+    setJobNotifications(granted);
+    setEnabled(granted);
+  };
+
+  return (
+    <Card className="p-4">
+      <h2 className="font-serif text-lg font-semibold">{t('notify.title')}</h2>
+      <p className="mt-1 text-xs text-muted">{t('notify.body')}</p>
+      <div className="mt-3">
+        {supported ? (
+          <Switch checked={enabled} onChange={(value) => void toggle(value)} label={t('notify.toggle')} />
+        ) : (
+          <p className="text-sm text-muted">{t('notify.unsupported')}</p>
+        )}
+        {blocked && <p className="mt-2 text-xs text-warn">{t('notify.blocked')}</p>}
+      </div>
+    </Card>
+  );
+}
+
+function DataExportCard() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const exportData = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const data = await api<unknown>('/auth/export', { method: 'POST', json: { password } });
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      downloadBlobUrl(blob, `docforge-account-export-${new Date().toISOString().slice(0, 10)}.json`);
+      setPassword('');
+      toast.success(t('export.done'));
+    } catch (reason) {
+      setError(errorMessage(t, reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card className="p-4">
+      <h2 className="font-serif text-lg font-semibold">{t('export.title')}</h2>
+      <p className="mt-1 text-xs text-muted">{t('export.body')}</p>
+      <form
+        className="mt-3 flex flex-wrap items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void exportData();
+        }}
+      >
+        <div className="min-w-48 flex-1">
+          <Field label={t('settings.currentPassword')}>
+            <Input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </Field>
+        </div>
+        <Button type="submit" variant="outline" disabled={busy || !password} loading={busy}>
+          {t('export.button')}
+        </Button>
+      </form>
+      {error && (
+        <p role="alert" className="mt-2 text-xs text-danger">
+          {error}
+        </p>
+      )}
     </Card>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   NavLink,
   Navigate,
@@ -14,6 +14,8 @@ import {
   FileText,
   FolderOpen,
   Gauge,
+  HardDrive,
+  Keyboard,
   HelpCircle,
   FilePenLine,
   Trash2,
@@ -37,6 +39,8 @@ import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { useTheme, type Theme } from '@/lib/theme';
 import { cn, formatBytes, initials } from '@/lib/utils';
+import { useJobWatcher } from '@/lib/job-watcher';
+import { ShortcutsDialog, useWorkspaceShortcuts } from '@/components/shortcuts';
 import { Badge, Button, ButtonLink, Menu as PopMenu, MenuItem } from '@/components/ui';
 import { CommandPalette } from '@/components/command-palette';
 import { localizedPublicPath, publicRoute } from '@/lib/publicRoutes';
@@ -378,6 +382,15 @@ export function AppShell() {
   const navigate = useNavigate();
   const [drawer, setDrawer] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [quotaDismissed, setQuotaDismissed] = useState(
+    () => sessionStorage.getItem('docforge.quotaDismissed') === '1',
+  );
+  useJobWatcher();
+  useWorkspaceShortcuts({
+    onHelp: useCallback(() => setShortcutsOpen(true), []),
+    onSearch: useCallback(() => setCommandOpen(true), []),
+  });
 
   useEffect(() => {
     setDrawer(false);
@@ -512,6 +525,7 @@ export function AppShell() {
         </div>
       )}
       <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <div className="lg:pl-64">
         <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line/80 bg-canvas/90 px-4 backdrop-blur sm:px-6">
           <div className="flex items-center gap-2">
@@ -573,6 +587,15 @@ export function AppShell() {
                   <MenuItem icon={<Shield className="size-4" />} onClick={() => { close(); navigate('/app/security'); }}>
                     {t('nav.security')}
                   </MenuItem>
+                  <MenuItem
+                    icon={<Keyboard className="size-4" />}
+                    onClick={() => {
+                      close();
+                      setShortcutsOpen(true);
+                    }}
+                  >
+                    {t('shortcuts.title')}
+                  </MenuItem>
                   <MenuItem icon={<LogOut className="size-4" />} danger onClick={() => { close(); void logout(); }}>
                     {t('nav.logout')}
                   </MenuItem>
@@ -588,6 +611,34 @@ export function AppShell() {
             !hidesBottomNav(location.pathname) && 'pb-28 lg:pb-8',
           )}
         >
+          {usedPercent >= 90 && !quotaDismissed && (
+            <div
+              role="status"
+              className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-sm"
+            >
+              <HardDrive className="size-4 shrink-0 text-warn" />
+              <p className="min-w-0 flex-1">
+                <span className="font-semibold">{t('quota.title', { percent: Math.round(usedPercent) })}</span>{' '}
+                <span className="text-muted">{t('quota.body')}</span>
+              </p>
+              <div className="flex items-center gap-2">
+                <ButtonLink to="/app/trash" size="sm" variant="outline">
+                  {t('nav.trash')}
+                </ButtonLink>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('common.dismiss')}
+                  onClick={() => {
+                    sessionStorage.setItem('docforge.quotaDismissed', '1');
+                    setQuotaDismissed(true);
+                  }}
+                >
+                  <X className="size-4" />
+                </Button>
+              </div>
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

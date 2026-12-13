@@ -18,6 +18,7 @@ import type { Doc, DocumentListResponse, Job, JobListResponse, OverviewStats } f
 import { popularTools, toolByKind } from '@/lib/tools';
 import { Badge, ButtonLink, Card, Progress } from '@/components/ui';
 import { DocumentStatus, DocumentThumb } from '@/components/documents';
+import { OnboardingChecklist } from '@/components/onboarding';
 import { formatBytes, formatDate } from '@/lib/utils';
 
 export function DashboardPage() {
@@ -81,6 +82,15 @@ export function DashboardPage() {
           </ButtonLink>
         </div>
       </div>
+
+      {user && stats && (
+        <OnboardingChecklist
+          userId={user.id}
+          documents={effectiveDocuments}
+          jobs={jobs.length}
+          twoFactor={user.totp_enabled}
+        />
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Metric
