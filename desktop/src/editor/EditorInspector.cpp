@@ -191,6 +191,20 @@ void EditorInspector::buildUi()
     m_lineSpacing->setSingleStep(0.1);
     m_lineSpacing->setFixedWidth(78);
     textColorRow->addRow(tr("Line spacing"), m_lineSpacing);
+    m_paragraphSpacing = new QDoubleSpinBox(m_content);
+    m_paragraphSpacing->setObjectName(QStringLiteral("InspectorParagraphSpacing"));
+    m_paragraphSpacing->setRange(0, 200);
+    m_paragraphSpacing->setSingleStep(1);
+    m_paragraphSpacing->setSuffix(tr(" pt"));
+    m_paragraphSpacing->setFixedWidth(84);
+    textColorRow->addRow(tr("Paragraph spacing"), m_paragraphSpacing);
+    m_indent = new QDoubleSpinBox(m_content);
+    m_indent->setObjectName(QStringLiteral("InspectorIndent"));
+    m_indent->setRange(0, 500);
+    m_indent->setSingleStep(1);
+    m_indent->setSuffix(tr(" pt"));
+    m_indent->setFixedWidth(84);
+    textColorRow->addRow(tr("First-line indent"), m_indent);
     content->addLayout(textColorRow);
 
     m_wrap = new QCheckBox(tr("Wrap text inside the object"), m_content);
@@ -212,6 +226,12 @@ void EditorInspector::buildUi()
     m_overflow->setStyleSheet(QStringLiteral("color: #c06a00;"));
     m_overflow->hide();
     content->addWidget(m_overflow);
+    m_collision = new QLabel(m_content);
+    m_collision->setObjectName(QStringLiteral("InspectorCollision"));
+    m_collision->setWordWrap(true);
+    m_collision->setStyleSheet(QStringLiteral("color: #c06a00;"));
+    m_collision->hide();
+    content->addWidget(m_collision);
     content->addWidget(separator(m_content));
 
     content->addWidget(sectionLabel(tr("Geometry"), m_content));
@@ -339,6 +359,20 @@ void EditorInspector::buildUi()
             return;
         const qreal spacing = m_lineSpacing->value();
         mutate([spacing](EditorObject &object) { object.lineSpacing = spacing; });
+    });
+    connect(m_paragraphSpacing, &QDoubleSpinBox::editingFinished, this, [this] {
+        if (m_updating || !m_document)
+            return;
+        const qreal spacing = m_paragraphSpacing->value();
+        mutate([spacing](EditorObject &object) {
+            object.paragraphSpacing = spacing;
+        });
+    });
+    connect(m_indent, &QDoubleSpinBox::editingFinished, this, [this] {
+        if (m_updating || !m_document)
+            return;
+        const qreal indent = m_indent->value();
+        mutate([indent](EditorObject &object) { object.indent = indent; });
     });
     connect(m_bold, &QToolButton::toggled, this, [this](bool checked) {
         if (!m_updating && m_document)
@@ -536,6 +570,10 @@ void EditorInspector::updateFromSelection()
     m_size->setEnabled(object->isTextual());
     m_lineSpacing->setValue(object->lineSpacing);
     m_lineSpacing->setEnabled(object->isTextual());
+    m_paragraphSpacing->setValue(object->paragraphSpacing);
+    m_paragraphSpacing->setEnabled(object->isTextual());
+    m_indent->setValue(object->indent);
+    m_indent->setEnabled(object->isTextual());
     m_bold->setChecked(object->bold);
     m_italic->setChecked(object->italic);
     m_underline->setChecked(object->underline);
@@ -564,6 +602,23 @@ void EditorInspector::updateFromSelection()
         }
     } else {
         m_overflow->hide();
+    }
+    const EditorCollisions collisions = m_document->collisionsFor(*object);
+    if (collisions.any()) {
+        QStringList parts;
+        if (collisions.pageBounds)
+            parts.append(tr("extends beyond the page edge"));
+        if (collisions.overlayObjects > 0)
+            parts.append(tr("overlaps %1 overlay object(s)")
+                             .arg(collisions.overlayObjects));
+        if (collisions.existingTextRegions > 0)
+            parts.append(tr("overlaps %1 existing text region(s)")
+                             .arg(collisions.existingTextRegions));
+        m_collision->setText(tr("Possible collision: %1.").arg(parts.join(
+            QStringLiteral(", "))));
+        m_collision->show();
+    } else {
+        m_collision->hide();
     }
     m_x->setValue(qRound(object->rect.x()));
     m_y->setValue(qRound(object->rect.y()));

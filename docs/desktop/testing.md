@@ -12,9 +12,9 @@ Mandatory full-capability run:
 DOCFORGE_REQUIRE_HELPERS=1 ctest --test-dir build/dev --output-on-failure
 ```
 
-20 CTest executables · **157 executed test cases** · **157 passed** · **0 failed**
-· **0 skipped** in the mandatory helper-enabled run. Desktop CI run
-49040043445 passed 20/20 suites with no `SKIP!` lines.
+20 CTest executables · **169 executed test cases** · **169 passed** · **0 failed**
+· **0 skipped** in the mandatory helper-enabled run. Final Desktop CI for 0.4
+is recorded in the implementation report after the milestone push.
 
 | Suite | Level | Covers |
 | --- | --- | --- |
@@ -29,15 +29,15 @@ DOCFORGE_REQUIRE_HELPERS=1 ctest --test-dir build/dev --output-on-failure
 | `tst_pdftab` | widget | Open, async search, thumbnails, metadata |
 | `tst_mainwindow` | widget | Home/library tabs, document tabs, search, zoom, language, theme |
 | `tst_editor` | model | Object JSON, hit testing, groups, z-order, align, undo, drafts |
-| `tst_editorexport` | integration/output | Overlay geometry, Unicode, native replacement, organizer engine, annotations |
+| `tst_editorexport` | integration/output | Overlay geometry, Unicode, native simple/multi-run/rotated/composite replacement, organizer engine, annotations |
 | `tst_editorui` | widget | Overlay creation/move, undo, inline text, editor mode, draft autosave, library rows, organizer draft load |
-| `tst_editorworkflow` | end-to-end | Full editor: shapes/text/image, handles, grouping, alignment, layers, lock/visibility, formatting, overflow, undo, export via MainWindow, reopen, draft recovery |
+| `tst_editorworkflow` | end-to-end | Full editor: shapes/text/image, handles, grouping, alignment, layers, lock/visibility, formatting, overflow, collisions, paragraph layout, undo, export via MainWindow, reopen, draft recovery |
 | `tst_nativeworkflow` | end-to-end | Detect, inline edit, undo/redo, autosave, recover in a new window, export, extract, unsupported Unicode/font |
 | `tst_geometryworkflow` | end-to-end | Zorder/resize invariance across zoom/viewport; UI placement exported on rotated, cropped and mixed pages |
 | `tst_organizerworkflow` | end-to-end | Multi-source add, select, rotate, duplicate, remove, crop, blank, move, undo/redo, draft save/load, export and independent page verification |
 | `tst_libraryworkflow` | end-to-end | Reference, managed import, tags, collection, favorite, search, filter, open via app, remove, missing, persistence, source-change detection |
-| `tst_annotationworkflow` | end-to-end/output | Annotation dialog submission; qpdf annotation and AcroForm preservation |
-| `tst_newdocument` | end-to-end/output | Romanian text, image, table, A5 landscape geometry, pagination, reopen |
+| `tst_annotationworkflow` | end-to-end/output | Annotation creation, existing annotation edit/delete through the manager, qpdf annotation and AcroForm/widget preservation |
+| `tst_newdocument` | end-to-end/output | Romanian text, image, table, page setup, pagination, headers/footers/page numbers, explicit page breaks, first-page suppression, flow drafts, reopen |
 
 See `coverage-matrix.md` for the mapping from each manual checklist item to
 automated assertions.

@@ -27,6 +27,7 @@
 #include "editor/EditorDocument.h"
 #include "editor/EditorInspector.h"
 #include "editor/EditorOverlay.h"
+#include "editor/EditorText.h"
 #include "pdf/PdfTab.h"
 #include "processing/HelperRuntime.h"
 #include "ui/MainWindow.h"
@@ -112,6 +113,7 @@ private slots:
     void cleanupTestCase();
     void completeEditorWorkflow();
     void editorDraftRecoversObjects();
+    void collisionAndParagraphLayout();
 
 private:
     std::unique_ptr<QTemporaryDir> m_home;
@@ -444,6 +446,59 @@ void TestEditorWorkflow::editorDraftRecoversObjects()
     QCOMPARE(restored->fill.alpha(), 255);
     QCOMPARE(restored->group, group);
     recoveredWindow.close();
+}
+
+void TestEditorWorkflow::collisionAndParagraphLayout()
+{
+    clearDrafts(m_application->database());
+    MainWindow window(*m_application);
+    window.resize(1100, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    PdfTab *tab = openEditor(window, fixturePath(QStringLiteral("simple.pdf")));
+    QVERIFY(tab);
+    EditorDocument *document = tab->editor();
+    const QString id = document->addText(
+        0, QRectF(60, 82, 190, 50),
+        QStringLiteral("Collision text\nSecond paragraph"));
+    document->select(id);
+    auto *collision =
+        window.findChild<QLabel *>(QStringLiteral("InspectorCollision"));
+    QVERIFY(collision);
+    QTRY_VERIFY(collision->isVisible());
+    QVERIFY(collision->text().contains(QStringLiteral("text")));
+
+    auto *paragraphSpacing = window.findChild<QDoubleSpinBox *>(
+        QStringLiteral("InspectorParagraphSpacing"));
+    auto *indent =
+        window.findChild<QDoubleSpinBox *>(QStringLiteral("InspectorIndent"));
+    QVERIFY(paragraphSpacing && indent);
+    paragraphSpacing->setValue(12);
+    QMetaObject::invokeMethod(paragraphSpacing, "editingFinished");
+    indent->setValue(14);
+    QMetaObject::invokeMethod(indent, "editingFinished");
+    const EditorObject *object = document->object(id);
+    QCOMPARE(object->paragraphSpacing, 12.0);
+    QCOMPARE(object->indent, 14.0);
+    const QList<EditorTextLine> lines = layoutEditorText(*object);
+    QCOMPARE(lines.size(), 2);
+    QVERIFY(lines.first().x >= 14.0);
+    const qreal baselineGap = lines.at(1).baseline - lines.at(0).baseline;
+    QVERIFY(baselineGap > object->pointSize * object->lineSpacing);
+
+    // Move beyond the page edge and add an overlapping object; both warnings
+    // remain advisory and never modify the page.
+    document->mutateSelected([](EditorObject &object) {
+        object.rect.moveLeft(700);
+    });
+    QTRY_VERIFY(collision->isVisible());
+    QVERIFY(collision->text().contains(QStringLiteral("page edge")));
+    document->addShape(0, EditorObjectType::Rectangle,
+                       QRectF(620, 100, 120, 80));
+    document->select(id);
+    QTRY_VERIFY(collision->isVisible());
+    QVERIFY(collision->text().contains(QStringLiteral("overlay")));
+    window.close();
 }
 
 QTEST_MAIN(TestEditorWorkflow)

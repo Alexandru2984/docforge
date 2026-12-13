@@ -22,6 +22,11 @@ QJsonObject TextReplacement::toJson() const
     QJsonObject object;
     object.insert(QStringLiteral("page"), page);
     object.insert(QStringLiteral("instruction"), instruction);
+    QJsonArray instructionArray;
+    for (int value : instructions)
+        instructionArray.append(value);
+    if (!instructionArray.isEmpty())
+        object.insert(QStringLiteral("instructions"), instructionArray);
     object.insert(QStringLiteral("old"), oldText);
     object.insert(QStringLiteral("new"), newText);
     if (rect.isValid()) {
@@ -670,6 +675,43 @@ void EditorDocument::clearTextReplacements()
     endChange();
 }
 
+void EditorDocument::setPageTextBounds(int page, const QList<QRectF> &bounds)
+{
+    m_pageTextBounds.insert(page, bounds);
+}
+
+QList<QRectF> EditorDocument::pageTextBounds(int page) const
+{
+    return m_pageTextBounds.value(page);
+}
+
+EditorCollisions EditorDocument::collisionsFor(const EditorObject &object) const
+{
+    EditorCollisions collisions;
+    if (object.page < 0 || object.page >= pageCount())
+        return collisions;
+    const QRectF pageRect(QPointF(0, 0), m_pageSizes.at(object.page));
+    const QRectF bounds = object.bounds();
+    const QRectF outside = bounds.adjusted(-1, -1, 1, 1);
+    if (!pageRect.adjusted(-0.5, -0.5, 0.5, 0.5).contains(outside))
+        collisions.pageBounds = true;
+    for (const EditorObject &other : m_objects) {
+        if (other.id == object.id || other.page != object.page || !other.visible)
+            continue;
+        if (other.group > 0 && other.group == object.group)
+            continue;
+        if (other.bounds().intersects(bounds))
+            ++collisions.overlayObjects;
+    }
+    if (object.isTextual()) {
+        for (const QRectF &text : m_pageTextBounds.value(object.page)) {
+            if (text.intersects(bounds))
+                ++collisions.existingTextRegions;
+        }
+    }
+    return collisions;
+}
+
 QRectF EditorDocument::selectionBounds() const
 {
     QRectF bounds;
@@ -709,6 +751,11 @@ void EditorDocument::restoreSnapshot(const QJsonObject &state)
         TextReplacement replacement;
         replacement.page = object.value(QStringLiteral("page")).toInt();
         replacement.instruction = object.value(QStringLiteral("instruction")).toInt(-1);
+        for (const QJsonValue &value :
+             object.value(QStringLiteral("instructions")).toArray())
+            replacement.instructions.append(value.toInt());
+        if (replacement.instructions.isEmpty() && replacement.instruction >= 0)
+            replacement.instructions.append(replacement.instruction);
         replacement.oldText = object.value(QStringLiteral("old")).toString();
         replacement.newText = object.value(QStringLiteral("new")).toString();
         const QJsonArray rect = object.value(QStringLiteral("rect")).toArray();
@@ -801,6 +848,11 @@ bool EditorDocument::fromJson(const QJsonObject &object, QString *error)
         TextReplacement replacement;
         replacement.page = entry.value(QStringLiteral("page")).toInt();
         replacement.instruction = entry.value(QStringLiteral("instruction")).toInt(-1);
+        for (const QJsonValue &value :
+             entry.value(QStringLiteral("instructions")).toArray())
+            replacement.instructions.append(value.toInt());
+        if (replacement.instructions.isEmpty() && replacement.instruction >= 0)
+            replacement.instructions.append(replacement.instruction);
         replacement.oldText = entry.value(QStringLiteral("old")).toString();
         replacement.newText = entry.value(QStringLiteral("new")).toString();
         const QJsonArray rect = entry.value(QStringLiteral("rect")).toArray();

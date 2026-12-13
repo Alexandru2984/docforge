@@ -10,6 +10,7 @@
 #include <QJsonObject>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
+#include <QTableWidget>
 #include <QSpinBox>
 #include <QTemporaryDir>
 
@@ -22,7 +23,9 @@
 #include "processing/Capabilities.h"
 #include "processing/HelperRuntime.h"
 #include "processing/JobManager.h"
+#include "editor/AnnotationService.h"
 #include "ui/AnnotationDialog.h"
+#include "ui/AnnotationManagerDialog.h"
 
 using namespace df;
 
@@ -151,6 +154,95 @@ void TestAnnotationWorkflow::addsAndPreservesAnnotations()
                  acroForm.getArrayItem(0).getKey("/FT").getName()),
              QStringLiteral("/Tx"));
     QCOMPARE(hashFile(source), sourceHash);
+
+    // Manage the existing square annotation through the application dialog.
+    QList<AnnotationInfo> listed;
+    QVERIFY2(AnnotationService::listAnnotations(exported, &listed, &error),
+             qPrintable(error));
+    QCOMPARE(listed.size(), 2);
+    int squareRow = -1;
+    for (int row = 0; row < listed.size(); ++row) {
+        if (listed.at(row).subtype == QLatin1String("/Square"))
+            squareRow = row;
+        if (listed.at(row).subtype == QLatin1String("/Widget"))
+            QVERIFY(!listed.at(row).editable);
+    }
+    QVERIFY(squareRow >= 0);
+    AnnotationManagerDialog manager(&jobs, exported, 1, output.path());
+    QCOMPARE(manager.annotationCount(), 2);
+    QVERIFY(manager.loadAnnotations(&error));
+    auto *table = manager.findChild<QTableWidget *>(
+        QStringLiteral("AnnotationTable"));
+    QVERIFY(table);
+    table->setCurrentCell(squareRow, 0);
+    auto *managerX = manager.findChild<QDoubleSpinBox *>(
+        QStringLiteral("AnnotationManagerX"));
+    auto *managerY = manager.findChild<QDoubleSpinBox *>(
+        QStringLiteral("AnnotationManagerY"));
+    auto *managerWidth = manager.findChild<QDoubleSpinBox *>(
+        QStringLiteral("AnnotationManagerWidth"));
+    auto *managerHeight = manager.findChild<QDoubleSpinBox *>(
+        QStringLiteral("AnnotationManagerHeight"));
+    auto *managerContents = manager.findChild<QPlainTextEdit *>(
+        QStringLiteral("AnnotationManagerContents"));
+    auto *managerOpacity = manager.findChild<QSlider *>(
+        QStringLiteral("AnnotationManagerOpacity"));
+    QVERIFY(managerX && managerY && managerWidth && managerHeight &&
+            managerContents && managerOpacity);
+    managerX->setValue(100);
+    managerY->setValue(120);
+    managerWidth->setValue(210);
+    managerHeight->setValue(75);
+    managerContents->setPlainText(QStringLiteral("Edited square annotation"));
+    managerOpacity->setValue(60);
+    QSignalSpy managerOutput(&manager, &AnnotationManagerDialog::openOutputRequested);
+    const QString editTarget =
+        output.filePath(QStringLiteral("form-edited.pdf"));
+    const quint64 editJob = manager.submitTo(editTarget, false, &error);
+    QVERIFY2(editJob != 0, qPrintable(error));
+    QVERIFY(test::waitForJob(&jobs, editJob, &info));
+    QCOMPARE(info.state, JobState::Succeeded);
+    QCOMPARE(info.outputs.size(), 1);
+    QTRY_COMPARE(managerOutput.count(), 1);
+    const QString edited = info.outputs.front();
+    QPDF editedPdf;
+    editedPdf.processFile(QFile::encodeName(edited).constData());
+    QPDFPageDocumentHelper editedPages(editedPdf);
+    auto pages = editedPages.getAllPages();
+    const QPDFObjectHandle editedAnnots =
+        pages.at(0).getObjectHandle().getKey("/Annots");
+    QCOMPARE(editedAnnots.getArrayNItems(), 2);
+    QPDFObjectHandle editedSquare;
+    for (int index = 0; index < editedAnnots.getArrayNItems(); ++index) {
+        const QPDFObjectHandle annot = editedAnnots.getArrayItem(index);
+        if (annot.getKey("/Subtype").getName() == "/Square")
+            editedSquare = annot;
+    }
+    QVERIFY(editedSquare.isDictionary());
+    QCOMPARE(QString::fromStdString(
+                 editedSquare.getKey("/Contents").getStringValue()),
+             QStringLiteral("Edited square annotation"));
+    const QPDFObjectHandle acro = editedPdf.getRoot().getKey("/AcroForm").getKey("/Fields");
+    QCOMPARE(acro.getArrayNItems(), 1);
+
+    // Delete only the square; the widget remains.
+    AnnotationManagerDialog remover(&jobs, edited, 1, output.path());
+    QVERIFY(remover.loadAnnotations(&error));
+    auto *removeTable = remover.findChild<QTableWidget *>(
+        QStringLiteral("AnnotationTable"));
+    QVERIFY(removeTable);
+    QVERIFY(removeTable->rowCount() == 2);
+    removeTable->setCurrentCell(squareRow, 0);
+    const QString deleteTarget =
+        output.filePath(QStringLiteral("form-annotation-removed.pdf"));
+    const quint64 deleteJob = remover.submitTo(deleteTarget, true, &error);
+    QVERIFY2(deleteJob != 0, qPrintable(error));
+    QVERIFY(test::waitForJob(&jobs, deleteJob, &info));
+    QCOMPARE(info.state, JobState::Succeeded);
+    QCOMPARE(info.outputs.size(), 1);
+    QStringList remaining;
+    QCOMPARE(annotationCount(info.outputs.front(), 0, &remaining), 1);
+    QCOMPARE(remaining.first(), QStringLiteral("/Widget"));
 }
 
 QTEST_MAIN(TestAnnotationWorkflow)

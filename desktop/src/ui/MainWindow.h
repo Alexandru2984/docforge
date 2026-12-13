@@ -101,6 +101,7 @@ private:
     void openPageOrganizer();
     void openNewDocument();
     void openAnnotationDialog();
+    void manageAnnotations();
     void reconstructFlowingDocument();
     void resetWorkspace();
     void openDraftsDialog();
@@ -216,6 +217,7 @@ private:
     QAction *m_draftsAction{nullptr};
     QAction *m_newDocumentAction{nullptr};
     QAction *m_annotateAction{nullptr};
+    QAction *m_manageAnnotationsAction{nullptr};
     QAction *m_reconstructAction{nullptr};
     QAction *m_resetWorkspaceAction{nullptr};
     QAction *m_nativeTextAction{nullptr};

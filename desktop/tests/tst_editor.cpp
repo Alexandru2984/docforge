@@ -1,5 +1,7 @@
 #include <QtTest>
 
+#include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
@@ -22,6 +24,7 @@ private slots:
     void undoRedo();
     void savesAndLoadsDraft();
     void buildsExportPlan();
+    void loadsLegacyDraftWithoutNewFields();
 };
 
 void TestEditor::objectJsonRoundTrip()
@@ -169,6 +172,63 @@ void TestEditor::savesAndLoadsDraft()
     QCOMPARE(loaded.objects().first().text, QStringLiteral("Draft text"));
     QCOMPARE(loaded.sourcePath(), QStringLiteral("/tmp/source.pdf"));
     QVERIFY(!loaded.isModified());
+}
+
+void TestEditor::loadsLegacyDraftWithoutNewFields()
+{
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QJsonObject legacy{
+        {QStringLiteral("version"), 1},
+        {QStringLiteral("source"), QStringLiteral("/tmp/legacy.pdf")},
+        {QStringLiteral("sourceModified"), 0},
+        {QStringLiteral("sourceSize"), 0},
+        {QStringLiteral("activePage"), 0},
+        {QStringLiteral("nextGroup"), 1},
+        {QStringLiteral("pageSizes"), QJsonArray{QJsonArray{595, 842}}},
+        {QStringLiteral("objects"),
+         QJsonArray{QJsonObject{
+             {QStringLiteral("id"), QStringLiteral("legacy-object")},
+             {QStringLiteral("page"), 0},
+             {QStringLiteral("type"), QStringLiteral("text")},
+             {QStringLiteral("rect"), QJsonArray{10, 10, 100, 30}},
+             {QStringLiteral("text"), QStringLiteral("Legacy draft text")}}}},
+        {QStringLiteral("replacements"),
+         QJsonArray{QJsonObject{
+             {QStringLiteral("page"), 0},
+             {QStringLiteral("instruction"), 3},
+             {QStringLiteral("old"), QStringLiteral("Old")},
+             {QStringLiteral("new"), QStringLiteral("New")}}}},
+    };
+    const QString path = directory.filePath(QStringLiteral("legacy.json"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    file.write(QJsonDocument(legacy).toJson(QJsonDocument::Compact));
+    file.close();
+
+    EditorDocument document;
+    QString error;
+    QVERIFY2(document.loadFromFile(path, &error), qPrintable(error));
+    QCOMPARE(document.objects().size(), 1);
+    const EditorObject &object = document.objects().first();
+    QCOMPARE(object.text, QStringLiteral("Legacy draft text"));
+    QCOMPARE(object.paragraphSpacing, 0.0);
+    QCOMPARE(object.indent, 0.0);
+    QVERIFY(!object.autoHeight);
+    QCOMPARE(document.replacements().size(), 1);
+    QCOMPARE(document.replacements().first().instruction, 3);
+    QCOMPARE(document.replacements().first().instructions, QList<int>{3});
+
+    QJsonObject future = legacy;
+    future.insert(QStringLiteral("version"), 99);
+    const QString futurePath = directory.filePath(QStringLiteral("future.json"));
+    QFile futureFile(futurePath);
+    QVERIFY(futureFile.open(QIODevice::WriteOnly));
+    futureFile.write(QJsonDocument(future).toJson(QJsonDocument::Compact));
+    futureFile.close();
+    EditorDocument rejected;
+    QVERIFY(!rejected.loadFromFile(futurePath, &error));
+    QVERIFY(!error.isEmpty());
 }
 
 void TestEditor::buildsExportPlan()

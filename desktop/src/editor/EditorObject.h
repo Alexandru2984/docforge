@@ -55,6 +55,8 @@ struct EditorObject
     EditorTextAlign align{EditorTextAlign::Left};
     bool wrap{true};
     qreal lineSpacing{1.2};
+    qreal paragraphSpacing{0.0};
+    qreal indent{0.0};
     QColor color{QColor(0x1f, 0x23, 0x29)};
 
     QColor fill{Qt::transparent};

@@ -10,11 +10,14 @@ struct NativeTextRun
 {
     int page{0};
     int instruction{-1};
+    QList<int> instructions;
     QString text;
     QRectF rect;  // oriented page coordinates
+    qreal rotation{0};
     QString font;
     QString encoding;
     qreal size{0};
+    int runCount{1};
     bool editable{false};
     QString reason;
 };

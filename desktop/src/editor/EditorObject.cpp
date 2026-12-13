@@ -208,6 +208,8 @@ QJsonObject EditorObject::toJson() const
         object.insert(QStringLiteral("align"), editorAlignName(align));
         object.insert(QStringLiteral("wrap"), wrap);
         object.insert(QStringLiteral("lineSpacing"), lineSpacing);
+        object.insert(QStringLiteral("paragraphSpacing"), paragraphSpacing);
+        object.insert(QStringLiteral("indent"), indent);
         object.insert(QStringLiteral("color"), colorName(color));
     }
     if (type == EditorObjectType::Image)
@@ -256,6 +258,9 @@ EditorObject EditorObject::fromJson(const QJsonObject &object)
     result.wrap = object.value(QStringLiteral("wrap")).toBool(true);
     result.lineSpacing =
         object.value(QStringLiteral("lineSpacing")).toDouble(1.2);
+    result.paragraphSpacing =
+        object.value(QStringLiteral("paragraphSpacing")).toDouble(0.0);
+    result.indent = object.value(QStringLiteral("indent")).toDouble(0.0);
     result.color = colorFromName(object.value(QStringLiteral("color")),
                                  QColor(0x1f, 0x23, 0x29));
     result.fill = colorFromName(object.value(QStringLiteral("fill")),

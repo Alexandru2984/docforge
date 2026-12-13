@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QPdfDocument>
+#include <QSet>
 #include <QWidget>
 
 class QPdfBookmarkModel;
@@ -71,6 +72,7 @@ signals:
 
 private:
     QString loadErrorText(QPdfDocument::Error error) const;
+    void loadPageTextBounds(int page);
 
     QPdfDocument *m_document{nullptr};
     QPdfSearchModel *m_searchModel{nullptr};
@@ -82,6 +84,7 @@ private:
     EditorDocument *m_editor{nullptr};
     EditorOverlay *m_editorOverlay{nullptr};
     bool m_editorActive{false};
+    QSet<int> m_collisionPages;
     QString m_path;
     bool m_thumbnailsVisible{false};
 };

@@ -128,6 +128,10 @@ private slots:
     void replacesNativeText();
     void rejectsUnsupportedUnicodeReplacement();
     void detectsNativeTextRuns();
+    void replacesRotatedNativeText();
+    void replacesMultiRunNativeText();
+    void replacesCompositeUnicodeText();
+    void replacesType0CompositeText();
     void addsNativeAnnotations();
     void organizesMultipleSources();
     void cropsAndRotatesOrganizerPages();
@@ -412,11 +416,232 @@ void TestEditorExport::detectsNativeTextRuns()
     for (const NativeTextRun &run : rotated) {
         if (run.text == QStringLiteral("Rotated ninety")) {
             rotatedFound = true;
-            QVERIFY(!run.editable);
-            QVERIFY(!run.reason.isEmpty());
+            QVERIFY(run.editable);
+            QVERIFY(qAbs(run.rotation) > 45.0);
         }
     }
     QVERIFY(rotatedFound);
+}
+
+void TestEditorExport::replacesRotatedNativeText()
+{
+    const QString source = fixturePath(QStringLiteral("rotated.pdf"));
+    QList<NativeTextRun> runs;
+    QString error;
+    QVERIFY2(NativeTextService::listRuns(source, &runs, &error), qPrintable(error));
+    NativeTextRun heading;
+    for (const NativeTextRun &run : runs) {
+        if (run.text == QStringLiteral("Rotated ninety"))
+            heading = run;
+    }
+    QVERIFY(heading.editable);
+    QVERIFY(qAbs(heading.rotation) > 45.0);
+    EditorDocument document;
+    document.setSource(source, {QSizeF(842, 595), QSizeF(595, 842),
+                                QSizeF(842, 595)});
+    TextReplacement replacement;
+    replacement.page = heading.page;
+    replacement.instruction = heading.instruction;
+    replacement.instructions = heading.instructions;
+    replacement.oldText = heading.text;
+    replacement.newText = QStringLiteral("Rotated replacement");
+    replacement.rect = heading.rect;
+    document.setTextReplacement(replacement);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(document)).toJson(QJsonDocument::Compact));
+    operation.options = options;
+    const OperationResult result =
+        run(operation, {source}, outputDir(QStringLiteral("native-rotated")),
+            QStringLiteral("rotated"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    const QString text = extractedText(result.outputs.front(), 0);
+    QVERIFY(text.contains(QStringLiteral("Rotated replacement")));
+    QVERIFY(!text.contains(QStringLiteral("Rotated ninety")));
+    QCOMPARE(pageSize(result.outputs.front(), 0), QSizeF(842, 595));
+    QVERIFY(qpdfCheck(result.outputs.front()));
+}
+
+void TestEditorExport::replacesMultiRunNativeText()
+{
+    const QString source = fixturePath(QStringLiteral("multirun.pdf"));
+    QList<NativeTextRun> runs;
+    QString error;
+    QVERIFY2(NativeTextService::listRuns(source, &runs, &error), qPrintable(error));
+    NativeTextRun editable;
+    NativeTextRun mixed;
+    for (const NativeTextRun &run : runs) {
+        if (run.text == QStringLiteral("Multi run heading"))
+            editable = run;
+        if (run.text == QStringLiteral("Mixed font sizes"))
+            mixed = run;
+    }
+    QVERIFY(editable.editable);
+    QCOMPARE(editable.instructions.size(), 2);
+    QCOMPARE(editable.runCount, 2);
+    QVERIFY(!mixed.editable);
+    QVERIFY(!mixed.reason.isEmpty());
+
+    EditorDocument document;
+    document.setSource(source, {QSizeF(595, 842)});
+    TextReplacement replacement;
+    replacement.page = 0;
+    replacement.instruction = editable.instruction;
+    replacement.instructions = editable.instructions;
+    replacement.oldText = editable.text;
+    replacement.newText = QStringLiteral("Multi run changed text");
+    replacement.rect = editable.rect;
+    document.setTextReplacement(replacement);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(document)).toJson(QJsonDocument::Compact));
+    operation.options = options;
+    const OperationResult result =
+        run(operation, {source}, outputDir(QStringLiteral("native-multirun")),
+            QStringLiteral("multirun"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    const QString text = extractedText(result.outputs.front(), 0);
+    QVERIFY(text.contains(QStringLiteral("Multi run changed text")));
+    QVERIFY(!text.contains(QStringLiteral("Multi run heading")));
+    QVERIFY(text.contains(QStringLiteral("Mixed font sizes")));
+    QVERIFY(qpdfCheck(result.outputs.front()));
+}
+
+void TestEditorExport::replacesCompositeUnicodeText()
+{
+    const QString source = m_temp->filePath(QStringLiteral("composite.pdf"));
+    const QString script = QStringLiteral(DOCFORGE_SOURCE_DIR) +
+                           QStringLiteral("/tests/fixtures/generate_composite.py");
+    QProcess generator;
+    generator.start(HelperRuntime::instance().pythonPath(), {script, source});
+    QVERIFY(generator.waitForFinished(30000));
+    QCOMPARE(generator.exitCode(), 0);
+    QVERIFY(QFileInfo::exists(source));
+
+    QList<NativeTextRun> runs;
+    QString error;
+    QVERIFY2(NativeTextService::listRuns(source, &runs, &error), qPrintable(error));
+    NativeTextRun composite;
+    for (const NativeTextRun &run : runs) {
+        if (run.text.contains(QStringLiteral("Unicode composite")))
+            composite = run;
+    }
+    QVERIFY(composite.editable);
+    QVERIFY(composite.text.contains(QStringLiteral("ăâîșț")));
+    EditorDocument document;
+    document.setSource(source, {QSizeF(595, 842)});
+    TextReplacement replacement;
+    replacement.page = 0;
+    replacement.instruction = composite.instruction;
+    replacement.instructions = composite.instructions;
+    replacement.oldText = composite.text;
+    replacement.newText = QStringLiteral("Unicode composition ăâîșț probă");
+    replacement.rect = composite.rect;
+    document.setTextReplacement(replacement);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(document)).toJson(QJsonDocument::Compact));
+    operation.options = options;
+    const OperationResult result =
+        run(operation, {source}, outputDir(QStringLiteral("native-composite")),
+            QStringLiteral("composite"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    const QString text = extractedText(result.outputs.front(), 0);
+    QVERIFY2(text.contains(QStringLiteral("Unicode composition ăâîșț probă")),
+             qPrintable(text));
+    QVERIFY(!text.contains(QStringLiteral("Unicode composite ăâîșț exemplu")));
+    QVERIFY(text.contains(QStringLiteral("Second composite line")));
+
+    TextReplacement unsupported = replacement;
+    unsupported.newText = QStringLiteral("Unicode ж");
+    EditorDocument rejected;
+    rejected.setSource(source, {QSizeF(595, 842)});
+    rejected.setTextReplacement(unsupported);
+    HelperPlanOptions badOptions;
+    badOptions.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(rejected)).toJson(QJsonDocument::Compact));
+    Operation badOperation;
+    badOperation.kind = OperationKind::EditorExport;
+    badOperation.options = badOptions;
+    const OperationResult bad =
+        run(badOperation, {source}, outputDir(QStringLiteral("native-composite-bad")),
+            QStringLiteral("composite-bad"));
+    QVERIFY(!bad.ok);
+    QVERIFY2(bad.errorMessage.contains(QStringLiteral("cannot represent")),
+             qPrintable(bad.errorMessage));
+}
+
+void TestEditorExport::replacesType0CompositeText()
+{
+    const QString source = m_temp->filePath(QStringLiteral("type0.pdf"));
+    const QString script = QStringLiteral(DOCFORGE_SOURCE_DIR) +
+                           QStringLiteral("/tests/fixtures/generate_type0.py");
+    QProcess generator;
+    generator.start(HelperRuntime::instance().pythonPath(), {script, source});
+    QVERIFY(generator.waitForFinished(30000));
+    QCOMPARE(generator.exitCode(), 0);
+
+    QList<NativeTextRun> runs;
+    QString error;
+    QVERIFY2(NativeTextService::listRuns(source, &runs, &error), qPrintable(error));
+    NativeTextRun composite;
+    for (const NativeTextRun &run : runs) {
+        if (run.text.contains(QStringLiteral("Unicode composite")))
+            composite = run;
+    }
+    QVERIFY(composite.editable);
+    QCOMPARE(composite.encoding, QStringLiteral("Identity-H"));
+    QVERIFY(composite.text.contains(QStringLiteral("ăâîșț")));
+
+    EditorDocument document;
+    document.setSource(source, {QSizeF(595, 842)});
+    TextReplacement replacement;
+    replacement.page = 0;
+    replacement.instruction = composite.instruction;
+    replacement.instructions = composite.instructions;
+    replacement.oldText = composite.text;
+    replacement.newText = QStringLiteral("Unicode composition ăâîșț");
+    replacement.rect = composite.rect;
+    document.setTextReplacement(replacement);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(document)).toJson(QJsonDocument::Compact));
+    operation.options = options;
+    const OperationResult result =
+        run(operation, {source}, outputDir(QStringLiteral("native-type0")),
+            QStringLiteral("type0"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    const QString text = extractedText(result.outputs.front(), 0);
+    QVERIFY2(text.contains(QStringLiteral("Unicode composition ăâîșț")),
+             qPrintable(text));
+    QVERIFY(!text.contains(QStringLiteral("Unicode composite")));
+    QVERIFY(qpdfCheck(result.outputs.front()));
+
+    TextReplacement missing = replacement;
+    missing.newText = QStringLiteral("Unicode ж");
+    EditorDocument rejected;
+    rejected.setSource(source, {QSizeF(595, 842)});
+    rejected.setTextReplacement(missing);
+    HelperPlanOptions badOptions;
+    badOptions.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(rejected)).toJson(QJsonDocument::Compact));
+    Operation badOperation;
+    badOperation.kind = OperationKind::EditorExport;
+    badOperation.options = badOptions;
+    const OperationResult bad =
+        run(badOperation, {source}, outputDir(QStringLiteral("native-type0-bad")),
+            QStringLiteral("type0-bad"));
+    QVERIFY(!bad.ok);
+    QVERIFY2(bad.errorMessage.contains(QStringLiteral("cannot represent")),
+             qPrintable(bad.errorMessage));
 }
 
 void TestEditorExport::addsNativeAnnotations()

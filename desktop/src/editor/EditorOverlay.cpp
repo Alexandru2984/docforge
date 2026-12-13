@@ -1030,6 +1030,7 @@ void EditorOverlay::finishInlineText(bool commit)
                 TextReplacement replacement;
                 replacement.page = run->page;
                 replacement.instruction = run->instruction;
+                replacement.instructions = run->instructions;
                 replacement.oldText = run->text;
                 replacement.newText = text;
                 replacement.rect = run->rect;

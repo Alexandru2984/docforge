@@ -51,6 +51,8 @@ PdfTab::PdfTab(QWidget *parent)
             m_editor->setActivePage(page);
         if (m_editorOverlay)
             m_editorOverlay->setActivePage(page);
+        if (m_editorActive)
+            loadPageTextBounds(page);
         emit pageChanged(page);
     });
     connect(m_view, &PdfView::zoomChanged, this, &PdfTab::zoomChanged);
@@ -144,6 +146,7 @@ bool PdfTab::openFile(const QString &path, QString *error, QWidget *dialogParent
     QList<QSizeF> sizes;
     for (int page = 0; page < m_document->pageCount(); ++page)
         sizes.append(m_document->pagePointSize(page));
+    m_collisionPages.clear();
     m_editor->reset();
     m_editor->setSource(m_path, sizes);
     m_editorOverlay->setActivePage(0);
@@ -161,6 +164,7 @@ void PdfTab::closeDocument()
     m_linkModel->setDocument(nullptr);
     m_document->close();
     m_thumbnails->setDocument(nullptr);
+    m_collisionPages.clear();
     m_editor->reset();
     setEditorActive(false);
     m_path.clear();
@@ -177,6 +181,7 @@ void PdfTab::setEditorActive(bool active)
         m_editorOverlay->raise();
         m_editorOverlay->setFocus(Qt::ShortcutFocusReason);
         m_editorOverlay->setActivePage(m_view->currentPage());
+        loadPageTextBounds(m_view->currentPage());
     }
     emit editorActiveChanged(m_editorActive);
 }
@@ -184,6 +189,23 @@ void PdfTab::setEditorActive(bool active)
 bool PdfTab::isEditorModified() const
 {
     return m_editor && m_editor->isModified();
+}
+
+void PdfTab::loadPageTextBounds(int page)
+{
+    if (!hasDocument() || page < 0 || page >= m_document->pageCount())
+        return;
+    if (m_collisionPages.contains(page))
+        return;
+    m_collisionPages.insert(page);
+    const QPdfSelection text = m_document->getAllText(page);
+    QList<QRectF> bounds;
+    for (const QPolygonF &polygon : text.bounds()) {
+        const QRectF rect = polygon.boundingRect();
+        if (rect.isValid() && rect.width() > 0.5 && rect.height() > 0.5)
+            bounds.append(rect);
+    }
+    m_editor->setPageTextBounds(page, bounds);
 }
 
 bool PdfTab::loadNativeText(QString *error)

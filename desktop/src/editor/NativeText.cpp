@@ -72,12 +72,19 @@ bool NativeTextService::listRuns(const QString &path, QList<NativeTextRun> *runs
             entry.page = pageIndex;
             entry.instruction =
                 run.value(QStringLiteral("instruction")).toInt(-1);
+            for (const QJsonValue &value :
+                 run.value(QStringLiteral("instructions")).toArray())
+                entry.instructions.append(value.toInt());
+            if (entry.instructions.isEmpty() && entry.instruction >= 0)
+                entry.instructions.append(entry.instruction);
             entry.text = run.value(QStringLiteral("text")).toString();
             const QJsonArray rect = run.value(QStringLiteral("rect")).toArray();
             if (rect.size() == 4) {
                 entry.rect = QRectF(rect.at(0).toDouble(), rect.at(1).toDouble(),
                                     rect.at(2).toDouble(), rect.at(3).toDouble());
             }
+            entry.rotation = run.value(QStringLiteral("rotation")).toDouble();
+            entry.runCount = run.value(QStringLiteral("runs")).toInt(1);
             entry.font = run.value(QStringLiteral("font")).toString();
             entry.encoding = run.value(QStringLiteral("encoding")).toString();
             entry.size = run.value(QStringLiteral("size")).toDouble();

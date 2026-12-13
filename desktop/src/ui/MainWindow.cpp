@@ -56,6 +56,7 @@
 #include "processing/JobManager.h"
 #include "ui/DependenciesDialog.h"
 #include "ui/AnnotationDialog.h"
+#include "ui/AnnotationManagerDialog.h"
 #include "ui/DocumentPropertiesDialog.h"
 #include "ui/DraftsDialog.h"
 #include "ui/HomeWidget.h"
@@ -464,6 +465,10 @@ void MainWindow::createActions()
     connect(m_annotateAction, &QAction::triggered, this,
             &MainWindow::openAnnotationDialog);
 
+    m_manageAnnotationsAction = new QAction(this);
+    connect(m_manageAnnotationsAction, &QAction::triggered, this,
+            &MainWindow::manageAnnotations);
+
     m_reconstructAction = new QAction(this);
     connect(m_reconstructAction, &QAction::triggered, this,
             &MainWindow::reconstructFlowingDocument);
@@ -610,6 +615,7 @@ void MainWindow::createActions()
         {m_exportEditedAction, "ExportEditedAction"},
         {m_newDocumentAction, "NewDocumentAction"},
         {m_annotateAction, "AnnotateAction"},
+        {m_manageAnnotationsAction, "ManageAnnotationsAction"},
         {m_reconstructAction, "ReconstructAction"},
         {m_resetWorkspaceAction, "ResetWorkspaceAction"},
         {m_selectToolAction, "SelectToolAction"},
@@ -926,6 +932,7 @@ void MainWindow::createToolBars()
     convertMenu->addAction(m_imagesToPdfAction);
     QMenu *reviewMenu = addCommandMenu(tr("Review"));
     reviewMenu->addAction(m_annotateAction);
+    reviewMenu->addAction(m_manageAnnotationsAction);
     reviewMenu->addAction(m_nativeTextAction);
     reviewMenu->addAction(m_reconstructAction);
     reviewMenu->addAction(m_highlightToolAction);
@@ -1964,6 +1971,18 @@ void MainWindow::recoverDraft(qint64 id)
     const DraftRecord record = database->draftById(id);
     if (record.id == 0)
         return;
+    if (record.kind == QLatin1String("flow")) {
+        NewDocumentDialog dialog(this, database);
+        QString error;
+        if (!dialog.loadDraftFromFile(record.draftPath, &error)) {
+            QMessageBox::warning(this, tr("Cannot recover draft"), error);
+            return;
+        }
+        connect(&dialog, &NewDocumentDialog::documentExported, this,
+                [this](const QString &path) { openPaths({path}); });
+        dialog.exec();
+        return;
+    }
     if (record.kind == QLatin1String("organizer")) {
         auto *dialog = new PageOrganizerDialog(
             m_jobs, database, {}, Settings::lastDirectory(), this);
@@ -2088,7 +2107,7 @@ void MainWindow::reconstructFlowingDocument()
                                  tr("No extractable text was found."));
         return;
     }
-    NewDocumentDialog dialog(this);
+    NewDocumentDialog dialog(this, m_application.database());
     dialog.setHtml(html);
     connect(&dialog, &NewDocumentDialog::documentExported, this,
             [this](const QString &path) { openPaths({path}); });
@@ -2131,9 +2150,22 @@ void MainWindow::openAnnotationDialog()
     dialog.exec();
 }
 
+void MainWindow::manageAnnotations()
+{
+    PdfTab *tab = requirePdfTab();
+    if (!tab)
+        return;
+    AnnotationManagerDialog dialog(m_jobs, tab->filePath(), tab->pageCount(),
+                                   QFileInfo(tab->filePath()).absolutePath(),
+                                   this);
+    connect(&dialog, &AnnotationManagerDialog::openOutputRequested, this,
+            [this](const QString &path) { openPaths({path}); });
+    dialog.exec();
+}
+
 void MainWindow::openNewDocument()
 {
-    NewDocumentDialog dialog(this);
+    NewDocumentDialog dialog(this, m_application.database());
     connect(&dialog, &NewDocumentDialog::documentExported, this,
             [this](const QString &path) { openPaths({path}); });
     dialog.exec();
@@ -2274,6 +2306,7 @@ void MainWindow::applyIcons()
     set(m_draftsAction, QStringLiteral("draft"));
     set(m_newDocumentAction, QStringLiteral("new-doc"));
     set(m_annotateAction, QStringLiteral("annotation"));
+    set(m_manageAnnotationsAction, QStringLiteral("annotation"));
     if (m_undoAction)
         m_undoAction->setObjectName(QStringLiteral("UndoAction"));
     if (m_redoAction)
@@ -2367,6 +2400,9 @@ void MainWindow::retranslateUi()
     m_resetWorkspaceAction->setText(tr("Reset &workspace layout"));
     m_resetWorkspaceAction->setToolTip(
         tr("Reset only DocForge panel and window layout preferences"));
+    m_manageAnnotationsAction->setText(tr("Manage existing &annotations…"));
+    m_manageAnnotationsAction->setToolTip(
+        tr("Inspect, edit or delete supported existing annotations"));
     m_annotateAction->setText(tr("Add &annotation…"));
     m_annotateAction->setToolTip(tr("Add a native square, note, highlight or underline"));
     m_newDocumentAction->setText(tr("&New document…"));

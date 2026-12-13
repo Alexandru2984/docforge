@@ -2,6 +2,7 @@
 
 #include <QJsonArray>
 
+
 #include "editor/EditorText.h"
 
 namespace df {

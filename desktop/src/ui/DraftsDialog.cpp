@@ -95,6 +95,8 @@ void DraftsDialog::reload()
             kind = tr("Editor");
         else if (draft.kind == QLatin1String("organizer"))
             kind = tr("Organizer");
+        else if (draft.kind == QLatin1String("flow"))
+            kind = tr("Flowing document");
         m_table->setItem(row, 1, new QTableWidgetItem(kind));
         auto *source = new QTableWidgetItem(draft.sourcePath);
         if (!draft.sourcePath.isEmpty() &&

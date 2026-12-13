@@ -83,6 +83,7 @@ private slots:
     void completeNativeTextWorkflow();
     void rejectsUnsupportedUnicode();
     void unsupportedFontStaysReadOnly();
+    void editsMultiRunLineThroughUi();
 
 private:
     std::unique_ptr<QTemporaryDir> m_home;
@@ -239,6 +240,50 @@ void TestNativeTextWorkflow::rejectsUnsupportedUnicode()
     QVERIFY(!QFileInfo::exists(target));
     // The original source remains unchanged.
     QVERIFY(extracted(source, 0).contains(QStringLiteral("Page one heading")));
+    window.close();
+}
+
+void TestNativeTextWorkflow::editsMultiRunLineThroughUi()
+{
+    clearDrafts(m_application->database());
+    MainWindow window(*m_application);
+    window.resize(1100, 800);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    window.openPaths({fixturePath(QStringLiteral("multirun.pdf"))});
+    PdfTab *tab = currentPdf(window);
+    QVERIFY(tab);
+    tab->setEditorActive(true);
+    QVERIFY(enableNativeText(window, tab));
+    NativeTextRun run;
+    for (const NativeTextRun &candidate : tab->editorOverlay()->nativeRuns()) {
+        if (candidate.text == QStringLiteral("Multi run heading"))
+            run = candidate;
+    }
+    QVERIFY(run.editable);
+    QCOMPARE(run.instructions.size(), 2);
+    const QPointF center = tab->view()->pageToViewport(0, run.rect.center());
+    QTest::mouseDClick(tab->editorOverlay(), Qt::LeftButton, Qt::NoModifier,
+                       center.toPoint());
+    auto *editor = tab->editorOverlay()->findChild<QLineEdit *>(
+        QStringLiteral("InlineTextEditor"));
+    QVERIFY(editor);
+    editor->setText(QStringLiteral("UI multi run replacement"));
+    QTest::keyClick(editor, Qt::Key_Return);
+    QTRY_COMPARE(tab->editor()->replacements().size(), 1);
+    QCOMPARE(tab->editor()->replacements().first().instructions.size(), 2);
+
+    const QString target = m_home->filePath(QStringLiteral("multirun-ui.pdf"));
+    QString error;
+    const quint64 jobId = window.exportEditedPdfTo(target, &error);
+    QVERIFY2(jobId != 0, qPrintable(error));
+    JobInfo info;
+    QVERIFY(test::waitForJob(window.jobManager(), jobId, &info));
+    QCOMPARE(info.state, JobState::Succeeded);
+    const QString text = extracted(info.outputs.value(0), 0);
+    QVERIFY(text.contains(QStringLiteral("UI multi run replacement")));
+    QVERIFY(!text.contains(QStringLiteral("Multi run heading")));
+    QVERIFY(text.contains(QStringLiteral("Mixed font sizes")));
     window.close();
 }
 

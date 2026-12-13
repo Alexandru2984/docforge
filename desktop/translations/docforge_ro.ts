@@ -1,5 +1,17 @@
-<?xml version='1.0' encoding='utf-8'?>
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE TS>
 <TS version="2.1" language="ro_RO">
+<context>
+    <name>AnnotationService</name>
+    <message>
+        <source>The document helper runtime is not available.</source>
+        <translation>Mediul instrumentelor ajutătoare nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Annotation inspection failed.</source>
+        <translation>Inspectarea adnotărilor a eșuat.</translation>
+    </message>
+</context>
 <context>
     <name>Capabilities</name>
     <message>
@@ -151,7 +163,7 @@
     </message>
     <message>
         <source>The document helper runtime is not available.</source>
-        <translation>Mediul instrumentelor ajutătoare pentru documente nu este disponibil.</translation>
+        <translation>Mediul instrumentelor ajutătoare nu este disponibil.</translation>
     </message>
 </context>
 <context>
@@ -457,7 +469,7 @@
         <translation>DocForge Desktop</translation>
     </message>
     <message>
-        <source>Use page numbers and ranges, for example 1-3,7,9-z. "1-z" selects every page.</source>
+        <source>Use page numbers and ranges, for example 1-3,7,9-z. &quot;1-z&quot; selects every page.</source>
         <translation>Folosiți numere de pagină și intervale, de exemplu 1-3,7,9-z. „1-z” selectează toate paginile.</translation>
     </message>
     <message>
@@ -503,6 +515,14 @@
     <message>
         <source>Object</source>
         <translation>Obiect</translation>
+    </message>
+    <message>
+        <source>Invalid page size.</source>
+        <translation>Dimensiune de pagină invalidă.</translation>
+    </message>
+    <message>
+        <source>The PDF painter could not be started.</source>
+        <translation>Constructorul PDF nu a putut fi pornit.</translation>
     </message>
 </context>
 <context>
@@ -630,6 +650,129 @@
     <message>
         <source>Wait for the current jobs to finish.</source>
         <translation>Așteptați finalizarea sarcinilor curente.</translation>
+    </message>
+</context>
+<context>
+    <name>df::AnnotationManagerDialog</name>
+    <message>
+        <source>Existing annotations</source>
+        <translation>Adnotări existente</translation>
+    </message>
+    <message>
+        <source>Annotation edit failed</source>
+        <translation>Editarea adnotării a eșuat</translation>
+    </message>
+    <message>
+        <source>Loading annotations…</source>
+        <translation>Se încarcă adnotările…</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>Tip</translation>
+    </message>
+    <message>
+        <source>Contents</source>
+        <translation>Conținut</translation>
+    </message>
+    <message>
+        <source>Page</source>
+        <translation>Pagină</translation>
+    </message>
+    <message>
+        <source> pt</source>
+        <translation> pt</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>W</source>
+        <translation>L</translation>
+    </message>
+    <message>
+        <source>H</source>
+        <translation>Î</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Poziție</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Culoare</translation>
+    </message>
+    <message>
+        <source>Opacity</source>
+        <translation>Opacitate</translation>
+    </message>
+    <message>
+        <source>Border</source>
+        <translation>Chenar</translation>
+    </message>
+    <message>
+        <source>Appearance</source>
+        <translation>Aspect</translation>
+    </message>
+    <message>
+        <source>Apply changes…</source>
+        <translation>Aplică modificările…</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Șterge…</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Închide</translation>
+    </message>
+    <message>
+        <source>%1 annotation(s); %2 editable</source>
+        <translation>%1 adnotări; %2 editabile</translation>
+    </message>
+    <message>
+        <source>No annotation selected</source>
+        <translation>Nicio adnotare selectată</translation>
+    </message>
+    <message>
+        <source>Annotation color</source>
+        <translation>Culoarea adnotării</translation>
+    </message>
+    <message>
+        <source>The job manager is unavailable.</source>
+        <translation>Managerul de sarcini nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>The document helper runtime is not available.</source>
+        <translation>Mediul instrumentelor ajutătoare nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Choose an output file.</source>
+        <translation>Alegeți un fișier de ieșire.</translation>
+    </message>
+    <message>
+        <source>DocForge does not overwrite documents. Choose a new name.</source>
+        <translation>DocForge nu suprascrie documentele. Alegeți un nume nou.</translation>
+    </message>
+    <message>
+        <source>Select an editable annotation.</source>
+        <translation>Selectați o adnotare editabilă.</translation>
+    </message>
+    <message>
+        <source>Wait for the current jobs to finish.</source>
+        <translation>Așteptați finalizarea sarcinilor curente.</translation>
+    </message>
+    <message>
+        <source>Save edited annotations</source>
+        <translation>Salvează adnotările editate</translation>
+    </message>
+    <message>
+        <source>PDF documents (*.pdf)</source>
+        <translation>Documente PDF (*.pdf)</translation>
     </message>
 </context>
 <context>
@@ -930,6 +1073,10 @@
         <translation>Organizator</translation>
     </message>
     <message>
+        <source>Flowing document</source>
+        <translation>Document curgător</translation>
+    </message>
+    <message>
         <source>%1 (missing)</source>
         <translation>%1 (lipsește)</translation>
     </message>
@@ -954,7 +1101,7 @@
         <translation>Șterge schița</translation>
     </message>
     <message>
-        <source>Delete the draft "%1"? The source document is not affected.</source>
+        <source>Delete the draft &quot;%1&quot;? The source document is not affected.</source>
         <translation>Ștergeți schița „%1”? Documentul sursă nu este afectat.</translation>
     </message>
 </context>
@@ -1052,6 +1199,14 @@
         <translation>Spațiere între rânduri</translation>
     </message>
     <message>
+        <source>Paragraph spacing</source>
+        <translation>Spațiere paragrafe</translation>
+    </message>
+    <message>
+        <source>First-line indent</source>
+        <translation>Indentare primul rând</translation>
+    </message>
+    <message>
         <source>Wrap text inside the object</source>
         <translation>Încadrează textul în obiect</translation>
     </message>
@@ -1134,6 +1289,22 @@
     <message>
         <source>The text overflows the fixed box height (%1 pt needed).</source>
         <translation>Textul depășește înălțimea fixă a casetei (este nevoie de %1 pt).</translation>
+    </message>
+    <message>
+        <source>extends beyond the page edge</source>
+        <translation>depășește marginea paginii</translation>
+    </message>
+    <message>
+        <source>overlaps %1 overlay object(s)</source>
+        <translation>se suprapune cu %1 obiect(e) suprapuse</translation>
+    </message>
+    <message>
+        <source>overlaps %1 existing text region(s)</source>
+        <translation>se suprapune cu %1 regiune(i) de text existent</translation>
+    </message>
+    <message>
+        <source>Possible collision: %1.</source>
+        <translation>Posibilă suprapunere: %1.</translation>
     </message>
     <message>
         <source>Choose color</source>
@@ -2187,6 +2358,14 @@ Continuați?</translation>
         <translation>Resetează doar preferințele DocForge pentru panouri și fereastră</translation>
     </message>
     <message>
+        <source>Manage existing &amp;annotations…</source>
+        <translation>Gestionează &amp;adnotările existente…</translation>
+    </message>
+    <message>
+        <source>Inspect, edit or delete supported existing annotations</source>
+        <translation>Inspectează, editează sau șterge adnotările existente acceptate</translation>
+    </message>
+    <message>
         <source>Add &amp;annotation…</source>
         <translation>Adaugă o &amp;adnotare…</translation>
     </message>
@@ -2582,6 +2761,42 @@ Continuați?</translation>
         <translation>Tabel</translation>
     </message>
     <message>
+        <source>Page break</source>
+        <translation>Salt de pagină</translation>
+    </message>
+    <message>
+        <source>• List</source>
+        <translation>• Listă</translation>
+    </message>
+    <message>
+        <source>1. List</source>
+        <translation>1. Listă</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Stânga</translation>
+    </message>
+    <message>
+        <source>Center</source>
+        <translation>Centru</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Dreapta</translation>
+    </message>
+    <message>
+        <source>Justify</source>
+        <translation>Aliniere justificată</translation>
+    </message>
+    <message>
+        <source>Indent +</source>
+        <translation>Indentare +</translation>
+    </message>
+    <message>
+        <source>Indent −</source>
+        <translation>Indentare −</translation>
+    </message>
+    <message>
         <source>Write a document. Text flows across pages when exported.</source>
         <translation>Scrieți un document. Textul curge pe mai multe pagini la export.</translation>
     </message>
@@ -2614,6 +2829,46 @@ Continuați?</translation>
         <translation>Margine</translation>
     </message>
     <message>
+        <source>Header</source>
+        <translation>Antet</translation>
+    </message>
+    <message>
+        <source>Footer</source>
+        <translation>Subsol</translation>
+    </message>
+    <message>
+        <source>Center · {page} of {pages}</source>
+        <translation>Centru · {page} din {pages}</translation>
+    </message>
+    <message>
+        <source>Start page</source>
+        <translation>Pagina de început</translation>
+    </message>
+    <message>
+        <source>No header/footer on first page</source>
+        <translation>Fără antet/subsol pe prima pagină</translation>
+    </message>
+    <message>
+        <source>Header spacing</source>
+        <translation>Spațiere antet</translation>
+    </message>
+    <message>
+        <source>Footer spacing</source>
+        <translation>Spațiere subsol</translation>
+    </message>
+    <message>
+        <source>Use {page} and {pages} in headers or footers.</source>
+        <translation>Folosiți {page} și {pages} în antet sau subsol.</translation>
+    </message>
+    <message>
+        <source>Page preview</source>
+        <translation>Previzualizare pagini</translation>
+    </message>
+    <message>
+        <source>Save draft…</source>
+        <translation>Salvează schița…</translation>
+    </message>
+    <message>
         <source>Export PDF…</source>
         <translation>Exportă PDF…</translation>
     </message>
@@ -2638,12 +2893,60 @@ Continuați?</translation>
         <translation>Exportul a eșuat</translation>
     </message>
     <message>
+        <source>Drafts</source>
+        <translation>Schițe</translation>
+    </message>
+    <message>
+        <source>Local history is unavailable.</source>
+        <translation>Istoricul local nu este disponibil.</translation>
+    </message>
+    <message>
+        <source>Save flowing-document draft</source>
+        <translation>Salvează schița documentului curgător</translation>
+    </message>
+    <message>
+        <source>Draft name:</source>
+        <translation>Numele schiței:</translation>
+    </message>
+    <message>
+        <source>Document %1</source>
+        <translation>Document %1</translation>
+    </message>
+    <message>
+        <source>Cannot save draft</source>
+        <translation>Nu se poate salva schița</translation>
+    </message>
+    <message>
+        <source>Draft saved</source>
+        <translation>Schiță salvată</translation>
+    </message>
+    <message>
+        <source>The flowing document draft was saved locally.</source>
+        <translation>Schița documentului curgător a fost salvată local.</translation>
+    </message>
+    <message>
+        <source>Page %1</source>
+        <translation>Pagina %1</translation>
+    </message>
+    <message>
+        <source>Unsupported flowing-document draft version.</source>
+        <translation>Versiune de schiță a documentului curgător neacceptată.</translation>
+    </message>
+    <message>
+        <source>The flowing-document draft is damaged.</source>
+        <translation>Schița documentului curgător este deteriorată.</translation>
+    </message>
+    <message>
+        <source>The drafts folder is unavailable.</source>
+        <translation>Folderul schițelor nu este disponibil.</translation>
+    </message>
+    <message>
         <source>The document is empty.</source>
         <translation>Documentul este gol.</translation>
     </message>
     <message>
         <source>DocForge document</source>
-        <translation>Document DocForge</translation>
+        <translation type="vanished">Document DocForge</translation>
     </message>
     <message>
         <source>The PDF file could not be written.</source>

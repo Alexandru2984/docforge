@@ -50,6 +50,8 @@ private:
     QFontComboBox *m_font{nullptr};
     QDoubleSpinBox *m_size{nullptr};
     QDoubleSpinBox *m_lineSpacing{nullptr};
+    QDoubleSpinBox *m_paragraphSpacing{nullptr};
+    QDoubleSpinBox *m_indent{nullptr};
     QToolButton *m_bold{nullptr};
     QToolButton *m_italic{nullptr};
     QToolButton *m_underline{nullptr};
@@ -61,6 +63,7 @@ private:
     QCheckBox *m_wrap{nullptr};
     QCheckBox *m_autoHeight{nullptr};
     QLabel *m_overflow{nullptr};
+    QLabel *m_collision{nullptr};
     QPushButton *m_fitText{nullptr};
     QSpinBox *m_x{nullptr};
     QSpinBox *m_y{nullptr};

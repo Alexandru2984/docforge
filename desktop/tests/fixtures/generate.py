@@ -44,12 +44,15 @@ def build_pdf(path, pages, title="DocForge desktop fixture",
         # Place text relative to a sensible visible origin.
         tx = float(spec.get("text_x", 60))
         ty = float(spec.get("text_y", max(60.0, height - 100.0)))
-        stream = ("BT /F1 %g Tf %g %g Td %s Tj ET\n"
-                  % (size, tx, ty, pdf_string(text)))
-        # Add a second line so mulit-line selection has something to cover.
-        stream += ("BT /F1 %g Tf %g %g Td %s Tj ET\n"
-                   % (size * 0.6, tx, ty - size * 1.6,
-                      pdf_string("Second line of synthetic text")))
+        if "stream" in spec:
+            stream = spec["stream"]
+        else:
+            stream = ("BT /F1 %g Tf %g %g Td %s Tj ET\n"
+                      % (size, tx, ty, pdf_string(text)))
+            # Add a second line so mulit-line selection has something to cover.
+            stream += ("BT /F1 %g Tf %g %g Td %s Tj ET\n"
+                       % (size * 0.6, tx, ty - size * 1.6,
+                          pdf_string("Second line of synthetic text")))
         content = add("<< /Length %d >>\nstream\n%sendstream"
                       % (len(stream.encode("latin-1")), stream))
         extra = ""
@@ -132,6 +135,13 @@ def main(outdir):
     build_pdf(os.path.join(outdir, "simple-unsupported.pdf"), [
         {"text": "Unsupported font heading", "width": 595, "height": 842},
     ], title="Unsupported font fixture", font_base="Times-Roman")
+
+    build_pdf(os.path.join(outdir, "multirun.pdf"), [
+        {"width": 595, "height": 842,
+         "stream": ("BT /F1 20 Tf 60 700 Td (Multi ) Tj (run heading) Tj ET\n"
+                    "BT /F1 20 Tf 60 640 Td (Mixed ) Tj /F1 12 Tf "
+                    "(font sizes) Tj ET\n")},
+    ], title="Multi-run text fixture")
 
     build_pdf(os.path.join(outdir, "form.pdf"), [
         {"text": "Form fixture page", "width": 595, "height": 842},

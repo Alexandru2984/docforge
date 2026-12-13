@@ -60,7 +60,11 @@ QList<EditorTextLine> layoutEditorText(const EditorObject &object)
     const qreal spaceWidth = metrics.horizontalAdvance(QLatin1Char(' '));
 
     qreal baseline = ascent;
+    bool firstParagraph = true;
     for (const QString &paragraph : splitParagraphs(object.text)) {
+        if (!firstParagraph)
+            baseline += std::max(0.0, object.paragraphSpacing);
+        firstParagraph = false;
         QList<QString> lines;
         if (!object.wrap) {
             lines.append(paragraph);
@@ -82,6 +86,7 @@ QList<EditorTextLine> layoutEditorText(const EditorObject &object)
                 lines.append(current);
         }
 
+        bool firstLine = true;
         for (const QString &lineText : lines) {
             EditorTextLine line;
             line.text = lineText;
@@ -94,6 +99,10 @@ QList<EditorTextLine> layoutEditorText(const EditorObject &object)
                 line.x = free;
             else
                 line.x = 0.0;
+            if (firstLine && object.indent > 0) {
+                line.x += object.indent;
+            }
+            firstLine = false;
 
             if (object.align == EditorTextAlign::Justify && !lineText.isEmpty() &&
                 lineText != lines.last()) {

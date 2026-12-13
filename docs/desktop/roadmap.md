@@ -15,7 +15,7 @@
   linearize.
 - Staged validation and non-overwriting publication.
 
-## Milestone C — professional workspace and acceptance coverage (0.3.x) — current
+## Milestone C — professional workspace and acceptance coverage (0.3.x) — complete
 
 Implemented (including the automated acceptance expansion):
 
@@ -56,6 +56,32 @@ Remaining:
 
 - Named workspaces; a reset action exists and persistence uses window state.
 - Windows and macOS build verification.
+
+## Milestone 0.4.0 — advanced native editing and document flow — current
+
+Implemented:
+
+- ToUnicode-aware simple and Type0 `/Identity-H` text detection, multi-run
+  uniform lines, rotated text, character/word spacing, horizontal scaling, text
+  rise and accurate oriented geometry.
+- Genuine multi-run replacement, existing-subset Unicode replacement, explicit
+  rejection of missing glyphs/encodings.
+- Paragraph spacing/indent, collision warnings, flow pagination, headers,
+  footers, page numbers, explicit page breaks, page preview and flow drafts.
+- Editing/deletion of supported existing annotations with widget/signature
+  preservation.
+
+Remaining:
+
+- Embedded new-glyph font generation for characters outside the original subset.
+- Vertical and non-Identity composite CMaps.
+- Character-level PDF layout editing beyond line replacement and collision
+  heuristics.
+- Existing PDF image object selection/replacement, rulers/guides/snapping and
+  configurable units.
+- Fully paginated WYSIWYG flow editing; current flow editing is continuous with
+  a paginated preview.
+- Richer reconstruction (columns, images, tables, heading detection).
 
 ## Later milestones
 

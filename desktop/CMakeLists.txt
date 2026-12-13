@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.3.0
+    VERSION 0.4.0
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 
@@ -32,6 +32,7 @@ add_library(docforge_desktop_lib STATIC
     src/core/PageSelection.cpp
     src/core/RecentFilesModel.cpp
     src/core/Settings.cpp
+    src/editor/AnnotationService.cpp
     src/editor/EditorDocument.cpp
     src/editor/EditorExport.cpp
     src/editor/EditorInspector.cpp
@@ -40,6 +41,7 @@ add_library(docforge_desktop_lib STATIC
     src/editor/EditorOverlay.cpp
     src/editor/EditorText.cpp
     src/editor/NativeText.cpp
+    src/flow/FlowDocument.cpp
     src/pdf/PdfTab.cpp
     src/pdf/PdfView.cpp
     src/pdf/ThumbnailList.cpp
@@ -51,6 +53,7 @@ add_library(docforge_desktop_lib STATIC
     src/processing/ProcessRunner.cpp
     src/processing/Processor.cpp
     src/ui/AnnotationDialog.cpp
+    src/ui/AnnotationManagerDialog.cpp
     src/ui/DependenciesDialog.cpp
     src/ui/DocumentPropertiesDialog.cpp
     src/ui/DraftsDialog.cpp

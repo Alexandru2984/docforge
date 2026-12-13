@@ -51,25 +51,53 @@ screen pixels.
 - `EditorOverlay` is a transparent child of the viewer viewport. It paints
   overlays and selection handles, handles move/resize/rotate, multi-selection,
   marquee selection, shape/text/ink creation and native-text run interaction.
-- `EditorInspector` edits typography, geometry, appearance and overflow state.
+- `EditorInspector` edits typography, paragraph spacing/indent, geometry,
+  appearance, overflow and collision state.
 - `EditorLayers` lists objects on the active page with visibility, lock, group,
   ordering and delete actions.
+- Existing annotations can be inspected, edited and deleted for supported
+  subtypes through `AnnotationManagerDialog`; widgets, signatures and
+  unsupported subtypes remain untouched. Appearance streams are removed for
+  edited annotations so conforming readers regenerate them.
 
 Overlay text is a visual object, not a replacement of original PDF text.
+Collision warnings cover page edges, other overlay objects and existing text
+regions; they are advisory and never modify page content.
 
 ## Native text editing
 
-`NativeTextService` asks the Python helper for supported text runs. The helper
-parses page content streams and reports runs with font, encoding, size, oriented
-rectangle and editability. The supported subset is deliberately narrow: simple
-non-Type0 fonts, known single-byte encodings, one text-showing operator per
-BT/ET block and horizontal runs after page rotation.
+`NativeTextService` asks the Python helper for supported text lines. The helper
+parses content streams, text/line matrices, CTM stack, font resources,
+ToUnicode maps, widths, character/word spacing, horizontal scaling, text rise
+and page rotation. It groups uniform text-showing operators on one baseline
+inside a BT/ET block, so multi-run `Tj`/`TJ` lines are handled as one editable
+line. Rotated runs are supported when their font can be safely edited.
 
-Editing a run creates a `TextReplacement`. Export replaces the string operand of
-the text-showing operator and rebuilds the content stream, leaving unrelated
-operators and pages untouched. Unsupported runs are marked read-only with a
-reason. Characters the original encoding cannot represent are rejected with a
-clear error; Unicode overlays use an embedded font instead.
+Supported fonts are simple fonts with widths plus ToUnicode or a known WinAnsi/
+MacRoman/Standard encoding, and Type0 `/Identity-H` fonts with an existing
+ToUnicode map and widths. Type0 editing is limited to characters already
+present in the embedded subset; no new glyphs are injected. Mixed fonts/sizes
+on one line, vertical writing, other CMaps and custom encodings without
+ToUnicode stay read-only with a reason.
+
+Editing creates a `TextReplacement` carrying the whole line's instruction
+indices. Export writes the new encoded text to the first text-showing operator
+and clears the remaining operators in the edited line, leaving unrelated
+operators, pages and graphics untouched. Unsupported characters are rejected
+with an explicit error. Unicode overlay text remains a separate capability.
+
+`EditorDocument` also records existing page text bounds for advisory collision
+checks and stores paragraph spacing, first-line indentation, auto-height and
+overflow state.
+
+## Flowing documents
+
+`FlowDocument` paginates a `QTextDocument` against explicit page size, margins,
+header/footer bands and optional explicit page breaks. Export and preview use
+the same pagination routine; viewport zoom never affects geometry. Headers and
+footers support left/center/right text with `{page}` and `{pages}`, first-page
+suppression and a configurable starting page number. Flowing drafts serialize
+the HTML and page/header/footer configuration.
 
 ## Export pipeline
 

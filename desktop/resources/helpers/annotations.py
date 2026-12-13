@@ -6,6 +6,8 @@ annotations, form widgets and unsupported subtype are left untouched.
 
 import argparse
 import datetime
+import math
+import sys
 
 import pikepdf
 
@@ -109,22 +111,144 @@ def add_annotation(pdf, page, spec):
         annotations.append(pdf.make_indirect(annot))
 
 
+def annotation_editable(annot):
+    subtype = str(annot.get("/Subtype", ""))
+    if subtype == "/Widget":
+        return False, "Form widgets are not editable here"
+    if subtype in ("/Link", "/Popup", "/Sig", "/Movie", "/Sound", "/FileAttachment"):
+        return False, "Unsupported annotation type"
+    if subtype not in ("/Square", "/Text", "/Highlight", "/Underline", "/Line"):
+        return False, "Unsupported annotation type"
+    if "/FT" in annot:
+        return False, "Form fields are preserved as read-only"
+    return True, ""
+
+
+def annotation_color(annot):
+    values = annot.get("/C")
+    if values is None or len(values) < 3:
+        return "#2f6bd8"
+    try:
+        return "#%02x%02x%02x" % (
+            int(max(0.0, min(1.0, float(values[0]))) * 255),
+            int(max(0.0, min(1.0, float(values[1]))) * 255),
+            int(max(0.0, min(1.0, float(values[2]))) * 255),
+        )
+    except Exception:  # noqa: BLE001
+        return "#2f6bd8"
+
+
+def list_annotations(pdf):
+    pages = []
+    for page_index, page in enumerate(pdf.pages):
+        annotations = page.obj.get("/Annots")
+        entries = []
+        if annotations is not None:
+            for index in range(len(annotations)):
+                annot = annotations[index]
+                subtype = str(annot.get("/Subtype", ""))
+                user_rect = annot.get("/Rect")
+                oriented = [0, 0, 0, 0]
+                if user_rect is not None and len(user_rect) == 4:
+                    values = [float(v) for v in user_rect]
+                    mapped = pdf_common.rect_to_oriented(
+                        page, values[0], values[1], values[2], values[3]
+                    )
+                    oriented = [mapped[0], mapped[1], mapped[2] - mapped[0],
+                                mapped[3] - mapped[1]]
+                editable, reason = annotation_editable(annot)
+                try:
+                    contents = str(annot.get("/Contents", ""))
+                except Exception:  # noqa: BLE001
+                    contents = ""
+                entries.append(
+                    {
+                        "index": index,
+                        "subtype": subtype,
+                        "rect": oriented,
+                        "contents": contents,
+                        "color": annotation_color(annot),
+                        "opacity": float(annot.get("/CA", 1.0) or 1.0),
+                        "editable": editable,
+                        "reason": reason,
+                    }
+                )
+        pages.append({"index": page_index, "annotations": entries})
+    return pages
+
+
+def edit_annotation(pdf, page, spec):
+    annotations = page.obj.get("/Annots")
+    if annotations is None:
+        raise pdf_common.HelperError("The page has no annotations")
+    index = int(spec.get("index", -1))
+    if index < 0 or index >= len(annotations):
+        raise pdf_common.HelperError("The annotation no longer exists")
+    annot = annotations[index]
+    editable, reason = annotation_editable(annot)
+    if not editable:
+        raise pdf_common.HelperError(reason)
+    if spec.get("delete"):
+        del annotations[index]
+        return
+    if "rect" in spec:
+        x0, y0, x1, y1 = oriented_rect_to_user(page, spec["rect"])
+        annot["/Rect"] = pikepdf.Array([x0, y0, x1, y1])
+        subtype = str(annot.get("/Subtype", ""))
+        if subtype in ("/Highlight", "/Underline"):
+            annot["/QuadPoints"] = pikepdf.Array(quad_points(page, spec["rect"]))
+    if "contents" in spec:
+        annot["/Contents"] = text_string(spec["contents"])
+    if "color" in spec:
+        annot["/C"] = pikepdf.Array(color_array(spec["color"]))
+    if "opacity" in spec:
+        annot["/CA"] = max(0.0, min(1.0, float(spec["opacity"])))
+    if "borderWidth" in spec:
+        width = max(0.0, float(spec["borderWidth"]))
+        annot["/Border"] = pikepdf.Array([0, 0, width])
+    # Existing appearance streams may still show the old geometry/content.
+    # Removing them lets conforming readers regenerate a simple appearance.
+    if "/AP" in annot:
+        del annot["/AP"]
+
+
 def main():
+    # Keep the original plan-file invocation working for the desktop job
+    # processor, while also exposing explicit list/apply commands.
+    if len(sys.argv) >= 2 and sys.argv[1] not in ("list", "apply"):
+        sys.argv.insert(1, "apply")
     parser = argparse.ArgumentParser()
-    parser.add_argument("plan")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+    list_parser = subparsers.add_parser("list")
+    list_parser.add_argument("source")
+    list_parser.add_argument("--page", type=int, default=-1)
+    plan_parser = subparsers.add_parser("apply")
+    plan_parser.add_argument("plan")
     args = parser.parse_args()
     try:
-        plan = pdf_common.load_plan(args.plan)
-        source = plan["source"]
-        output = plan["output"]
-        pdf = pikepdf.Pdf.open(source)
-        for spec in plan.get("adds") or []:
-            index = int(spec.get("page", 0))
-            if index < 0 or index >= len(pdf.pages):
-                raise pdf_common.HelperError("Invalid annotation page index")
-            add_annotation(pdf, pdf.pages[index], spec)
-        pdf.save(output)
-        pdf_common.emit({"ok": True, "output": output})
+        if args.command == "list":
+            pdf = pikepdf.Pdf.open(args.source)
+            pages = list_annotations(pdf)
+            if args.page >= 0:
+                pages = [page for page in pages if page["index"] == args.page]
+            pdf_common.emit({"ok": True, "pages": pages})
+        else:
+            plan = pdf_common.load_plan(args.plan)
+            source = plan["source"]
+            output = plan["output"]
+            pdf = pikepdf.Pdf.open(source)
+            for spec in plan.get("adds") or []:
+                index = int(spec.get("page", 0))
+                if index < 0 or index >= len(pdf.pages):
+                    raise pdf_common.HelperError("Invalid annotation page index")
+                add_annotation(pdf, pdf.pages[index], spec)
+            for spec in plan.get("edits") or []:
+                index = int(spec.get("page", 0))
+                if index < 0 or index >= len(pdf.pages):
+                    raise pdf_common.HelperError("Invalid annotation page index")
+                edit_annotation(pdf, pdf.pages[index], spec)
+            pdf.save(output)
+            pdf_common.emit({"ok": True, "output": output})
     except pdf_common.HelperError as exc:
         pdf_common.fail(exc.message, exc.code)
     except Exception as exc:  # noqa: BLE001

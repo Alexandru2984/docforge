@@ -2,7 +2,7 @@
 
 Updated: 2026-12-13
 
-Version: 0.3.0 (Milestone C)
+Version: 0.4.0 (advanced native editing and document flow)
 
 ## Environment
 
@@ -106,9 +106,9 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
 ## Verification
 
 - Local build: success.
-- `ctest --test-dir build/dev --output-on-failure`: 14/14 suites pass before
-  the acceptance expansion. The mandatory helper-enabled acceptance run now
-  executes 157 cases in 20 suites with 0 failed and 0 skipped.
+- `ctest --test-dir build/dev --output-on-failure` mandatory helper-enabled
+  0.4 run: 20/20 suites and 169/169 cases passed, 0 failed, 0 skipped. The 0.3
+  acceptance baseline was 157 cases.
 - Helper-backed tests validate exported PDFs with qpdf C++ readers,
   `qpdf --check`, `pdftotext`, `QPdfDocument::getAllText` and 72-DPI
   `QPdfDocument::render`; source hashes are unchanged.
@@ -124,6 +124,59 @@ Executable: `/home/micu/Projects/docforge-desktop/desktop/build/dev/docforge-des
   `5a14537` CI include fix, `3202523` organizer drafts/workspace refinements,
   `59b8570` deterministic rendered-image test, `c462519` organizer draft load
   test.
+
+## 0.4.0 native editing and document flow
+
+### Native text
+
+- Content-stream analysis now tracks CTM stack, text/line matrices, ToUnicode
+  maps, simple and Type0/Identity-H fonts, widths, `Tc`, `Tw`, `Tz`, `Ts`, text
+  rise, baselines and page rotation.
+- Uniform multi-run lines (`Tj`/`TJ` inside one BT/ET block) are grouped into a
+  single editable line; mixed fonts/sizes remain read-only.
+- Rotated text is detected and replaced in place.
+- Type0 composite fonts are editable when `/Identity-H` and an existing
+  ToUnicode mapping are present; replacement is limited to characters already
+  represented by the embedded subset. New glyphs are never invented.
+- Replacement writes the new encoded string to the first operator and empties
+  the remaining operators in the grouped line. The output is verified for new
+  text, absence of old text, unaffected content and page geometry.
+- Unsupported vertical CMaps, custom encodings without ToUnicode, missing widths
+  and unavailable characters are explicitly read-only/rejected.
+
+### Typography, flow and safety
+
+- Paragraph spacing and first-line indentation are editable, serialized and
+  included in preview/export line positions.
+- Advisory collision detection covers page edges, overlay objects and existing
+  page text; it never changes document content.
+- `FlowDocument` implements explicit pagination by content rectangle, headers and
+  footers with left/center/right alignment, `{page}`/`{pages}`, first-page
+  suppression, starting page numbers, configurable spacing, images/tables,
+  lists, indentation and explicit page breaks. Page preview uses the same
+  renderer as export.
+- Flowing drafts serialize HTML, page setup and header/footer settings and are
+  recoverable through the drafts catalog.
+- Editor draft format remains version 1 and tolerates missing new fields; legacy
+  drafts without paragraph spacing, auto-height or instruction lists load with
+  defaults. Unknown future versions are rejected rather than discarded.
+- Existing annotation editing/deletion is supported for Square, Text note,
+  Highlight, Underline and Line annotations. Widgets, signatures and unsupported
+  subtypes are preserved. Edited annotations lose stale `/AP` streams so a
+  conforming reader regenerates the appearance.
+
+### Verification in this milestone
+
+- New cases cover rotated replacement, multi-run replacement, Type0/Unicode
+  existing-subset replacement and rejection of a missing glyph.
+- Collision/paragraph layout, flow headers/footers/page numbers, explicit page
+  breaks, first-page suppression, content-driven page-count changes and flowing
+  draft round-trip are automated.
+- Annotation manager editing/deletion and widget/AcroForm preservation are
+  verified with qpdf.
+- Current mandatory helper-enabled run: **20 suites, 169 executed cases, 169
+  passed, 0 failed, 0 skipped** locally. Final CI result is recorded after the
+  milestone push.
 
 ## Acceptance coverage expansion
 

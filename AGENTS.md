@@ -48,9 +48,11 @@ tested there.
 
 - Overlay objects, native PDF text replacement and flowing-document editing are
   separate capabilities. Never present one as another in the UI or the docs.
-- Native text editing is limited to the verified supported subset: simple
-  non-Type0 fonts, single-byte encodings, one text run per BT/ET block and
-  horizontal runs after page rotation. Unsupported runs stay read-only.
+- Native text editing is limited to the verified supported subset: simple fonts
+  with widths and ToUnicode/known encodings, Type0 Identity-H fonts with an
+  existing ToUnicode map, uniform multi-run lines, and rotated text. Mixed
+  fonts/sizes, vertical/other CMaps, custom encodings without ToUnicode and
+  characters outside the embedded subset stay read-only or are rejected.
 - Genuine replacement must alter the PDF text operators; an opaque rectangle plus
   new text is only an overlay. Verify replacement with an independent reader.
 - Do not rasterize a whole document to implement ordinary text editing.
