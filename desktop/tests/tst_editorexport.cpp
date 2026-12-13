@@ -130,6 +130,7 @@ private slots:
     void detectsNativeTextRuns();
     void replacesRotatedNativeText();
     void replacesMultiRunNativeText();
+    void preservesFollowingTextPosition();
     void replacesCompositeUnicodeText();
     void replacesType0CompositeText();
     void addsNativeAnnotations();
@@ -509,6 +510,51 @@ void TestEditorExport::replacesMultiRunNativeText()
     QVERIFY(!text.contains(QStringLiteral("Multi run heading")));
     QVERIFY(text.contains(QStringLiteral("Mixed font sizes")));
     QVERIFY(qpdfCheck(result.outputs.front()));
+}
+
+void TestEditorExport::preservesFollowingTextPosition()
+{
+    const QString source = fixturePath(QStringLiteral("positioned-text.pdf"));
+    const QByteArray before = hashFile(source);
+    QList<NativeTextRun> runs;
+    QString error;
+    QVERIFY2(NativeTextService::listRuns(source, &runs, &error), qPrintable(error));
+    QCOMPARE(runs.size(), 2);
+    QVERIFY(runs.front().editable);
+    QCOMPARE(runs.front().text, QStringLiteral("Old"));
+
+    EditorDocument document;
+    document.setSource(source, {QSizeF(595, 842)});
+    TextReplacement replacement;
+    replacement.page = 0;
+    replacement.instruction = runs.front().instruction;
+    replacement.instructions = runs.front().instructions;
+    replacement.oldText = runs.front().text;
+    replacement.newText = QStringLiteral("Longer replacement");
+    document.setTextReplacement(replacement);
+    Operation operation;
+    operation.kind = OperationKind::EditorExport;
+    HelperPlanOptions options;
+    options.planJson = QString::fromUtf8(
+        QJsonDocument(buildEditorPlan(document)).toJson(QJsonDocument::Compact));
+    operation.options = options;
+    const OperationResult result =
+        run(operation, {source}, outputDir(QStringLiteral("positioned-text")),
+            QStringLiteral("positioned"));
+    QVERIFY2(result.ok, qPrintable(result.errorMessage));
+    const QString output = result.outputs.front();
+    QVERIFY(qpdfCheck(output));
+    const QString text = extractedText(output, 0);
+    QVERIFY(text.contains(QStringLiteral("Longer replacement")));
+    QVERIFY(text.contains(QStringLiteral("Position marker")));
+    QVERIFY(!text.contains(QStringLiteral("Old")));
+
+    const QImage original = renderPage(source, 0);
+    const QImage rendered = renderPage(output, 0);
+    QCOMPARE(rendered.size(), original.size());
+    const QRect marker(0, 140, original.width(), 60);
+    QCOMPARE(rendered.copy(marker), original.copy(marker));
+    QCOMPARE(hashFile(source), before);
 }
 
 void TestEditorExport::replacesCompositeUnicodeText()

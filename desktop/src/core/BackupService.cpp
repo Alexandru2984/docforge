@@ -38,7 +38,11 @@ BackupResult runHelper(const QJsonObject &plan, const QString &action)
                                                    "Cannot write the backup plan.");
         return result;
     }
-    file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
+    const QByteArray json = QJsonDocument(plan).toJson(QJsonDocument::Compact);
+    if (file.write(json) != json.size() || !file.flush()) {
+        result.error = file.errorString();
+        return result;
+    }
     file.close();
     const ProcessResult process = HelperRuntime::instance().run(
         QStringLiteral("backup.py"), {planPath}, work.path(), 1200000);
@@ -57,7 +61,7 @@ BackupResult runHelper(const QJsonObject &plan, const QString &action)
         return result;
     }
     const QJsonObject object = document.object();
-    if (!object.value(QStringLiteral("ok")).toBool()) {
+    if (process.exitCode != 0 || !object.value(QStringLiteral("ok")).toBool()) {
         result.error = object.value(QStringLiteral("detail")).toString(
             QCoreApplication::translate("BackupService", "The backup operation failed."));
         return result;
@@ -113,8 +117,9 @@ BackupResult BackupService::create(const QString &destination,
     plan.insert(QStringLiteral("action"), QStringLiteral("create"));
     plan.insert(QStringLiteral("data_dir"), AppPaths::dataDir());
     plan.insert(QStringLiteral("database_path"),
-                databasePath.isEmpty() ? AppPaths::databasePath() : databasePath);
-    plan.insert(QStringLiteral("output"), destination);
+                QFileInfo(databasePath.isEmpty() ? AppPaths::databasePath()
+                                                 : databasePath).absoluteFilePath());
+    plan.insert(QStringLiteral("output"), QFileInfo(destination).absoluteFilePath());
     plan.insert(QStringLiteral("preferences"), preferences());
     plan.insert(QStringLiteral("app_version"), QCoreApplication::applicationVersion());
     plan.insert(QStringLiteral("notes"), notes);
@@ -132,7 +137,7 @@ BackupResult BackupService::verify(const QString &archive)
     }
     QJsonObject plan;
     plan.insert(QStringLiteral("action"), QStringLiteral("verify"));
-    plan.insert(QStringLiteral("archive"), archive);
+    plan.insert(QStringLiteral("archive"), QFileInfo(archive).absoluteFilePath());
     return runHelper(plan, QStringLiteral("verify"));
 }
 
@@ -153,8 +158,8 @@ BackupResult BackupService::restore(const QString &archive,
     }
     QJsonObject plan;
     plan.insert(QStringLiteral("action"), QStringLiteral("restore"));
-    plan.insert(QStringLiteral("archive"), archive);
-    plan.insert(QStringLiteral("destination"), destination);
+    plan.insert(QStringLiteral("archive"), QFileInfo(archive).absoluteFilePath());
+    plan.insert(QStringLiteral("destination"), QDir(destination).absolutePath());
     return runHelper(plan, QStringLiteral("restore"));
 }
 

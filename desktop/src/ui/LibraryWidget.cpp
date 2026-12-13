@@ -31,6 +31,7 @@
 #include "app/Icons.h"
 #include "core/AppPaths.h"
 #include "core/Database.h"
+#include "core/DocumentLifecycle.h"
 #include "core/Settings.h"
 
 namespace df {
@@ -600,15 +601,17 @@ bool LibraryWidget::removeItem(qint64 id, bool deleteManagedCopy,
             *error = tr("The library item no longer exists.");
         return false;
     }
+    if (deleteManagedCopy && !item.managedPath.isEmpty()) {
+        DocumentLifecycle lifecycle(m_database);
+        const bool ok = lifecycle.trashDocument(id, error) &&
+                        lifecycle.deleteDocumentPermanently(id, error);
+        reload();
+        return ok;
+    }
     if (!m_database->removeLibraryItem(id)) {
         if (error)
             *error = m_database->lastError();
         return false;
-    }
-    if (deleteManagedCopy && !item.managedPath.isEmpty() &&
-        QFileInfo(item.managedPath).absolutePath() ==
-            QFileInfo(AppPaths::libraryDir()).absoluteFilePath()) {
-        QFile::remove(item.managedPath);
     }
     reload();
     return true;

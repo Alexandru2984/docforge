@@ -2225,8 +2225,7 @@ void MainWindow::saveEditorDraft(PdfTab *tab)
     if (!database)
         return;
     EditorDocument *editor = tab->editor();
-    if (!editor || editor->objects().isEmpty() &&
-                        editor->replacements().isEmpty())
+    if (!editor || (editor->objects().isEmpty() && editor->replacements().isEmpty()))
         return;
     const QString directory = AppPaths::draftsDir();
     if (!QDir().mkpath(directory))
@@ -2244,9 +2243,12 @@ void MainWindow::saveEditorDraft(PdfTab *tab)
         return;
     }
     const QFileInfo source(tab->filePath());
-    database->saveDraft(QStringLiteral("editor"), tab->filePath(),
-                        tab->displayName(), path,
-                        source.lastModified().toMSecsSinceEpoch(), source.size());
+    if (database->saveDraft(QStringLiteral("editor"), tab->filePath(),
+                            tab->displayName(), path,
+                            source.lastModified().toMSecsSinceEpoch(), source.size()) <= 0) {
+        statusBar()->showMessage(tr("Cannot save draft: %1").arg(database->lastError()), 15000);
+        return;
+    }
     statusBar()->showMessage(tr("Draft saved locally."), 4000);
 }
 

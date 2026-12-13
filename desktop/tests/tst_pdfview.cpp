@@ -35,6 +35,7 @@ private slots:
     void dragsTextSelection();
     void navigatesPages();
     void changesZoom();
+    void paintsCappedRenderAtHighZoom();
     void rotatesView();
 
 private:
@@ -58,7 +59,7 @@ void TestPdfView::init()
     m_view->setZoomFactor(1.0);
     m_view->show();
     QVERIFY(QTest::qWaitForWindowExposed(m_view));
-    QTest::qWait(200);
+    QTRY_VERIFY_WITH_TIMEOUT(m_view->hasPageImage(0), 15000);
 
     const QSizeF pageSize = m_document->pagePointSize(0);
     const QPointF topLeft((m_view->viewport()->width() - pageSize.width()) / 2.0,
@@ -99,6 +100,29 @@ void TestPdfView::rendersPage()
     }
     QVERIFY2(light + dark > 100, "The rendered page image is empty");
     QVERIFY2(dark > 2, "No rendered text pixels were found");
+}
+
+void TestPdfView::paintsCappedRenderAtHighZoom()
+{
+    const QPdfSelection text = m_document->getAllText(0);
+    QVERIFY(text.isValid());
+    const QRectF firstLine = text.bounds().first().boundingRect();
+    const QPointF focus = firstLine.center();
+    m_view->setZoomFactor(10);
+    m_view->goToLocation(0, focus);
+    QTRY_VERIFY_WITH_TIMEOUT(m_view->pageImage(0).height() >= 4000, 15000);
+    QVERIFY(m_view->pageImage(0).height() <= 4096);
+
+    const QImage viewport = m_view->viewport()->grab().toImage();
+    const QPoint point = m_view->pageToViewport(0, focus).toPoint();
+    const QRect sample = QRect(point - QPoint(48, 48), QSize(96, 96))
+                             .intersected(viewport.rect());
+    QVERIFY(sample.isValid());
+    int dark = 0;
+    for (int y = sample.top(); y <= sample.bottom(); ++y)
+        for (int x = sample.left(); x <= sample.right(); ++x)
+            dark += qGray(viewport.pixel(x, y)) < 100;
+    QVERIFY2(dark > 10, "The viewport did not use the bounded page image");
 }
 
 void TestPdfView::dragsTextSelection()

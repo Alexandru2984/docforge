@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(DocForgeDesktop
-    VERSION 0.6.0
+    VERSION 0.6.1
     DESCRIPTION "DocForge Desktop - native local-first document processing"
     LANGUAGES CXX)
 
@@ -20,7 +20,6 @@ find_package(Qt6 6.6 REQUIRED COMPONENTS
     Core Gui Widgets Network Sql Pdf PdfWidgets Svg Concurrent PrintSupport
     LinguistTools)
 find_package(qpdf REQUIRED)
-find_package(PkgConfig REQUIRED)
 
 add_library(docforge_desktop_lib STATIC
     src/app/Application.cpp
@@ -97,8 +96,12 @@ target_link_libraries(docforge_desktop_lib PUBLIC
     qpdf::libqpdf)
 target_compile_definitions(docforge_desktop_lib PUBLIC
     DOCFORGE_DESKTOP_VERSION="${PROJECT_VERSION}")
-target_compile_options(docforge_desktop_lib PRIVATE
-    -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+if(MSVC)
+    target_compile_options(docforge_desktop_lib PRIVATE /W4 /wd4100)
+else()
+    target_compile_options(docforge_desktop_lib PRIVATE
+        -Wall -Wextra -Wpedantic -Wno-unused-parameter)
+endif()
 
 qt_add_lrelease(docforge_desktop_lib
     TS_FILES translations/docforge_ro.ts

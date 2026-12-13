@@ -2,10 +2,14 @@
 
 #include <QPdfDocument>
 #include <QPdfDocumentRenderOptions>
+#include <QPdfPageRenderer>
+#include <QResizeEvent>
+#include <QShowEvent>
 #include <QScrollBar>
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 
 namespace df {
 
@@ -14,14 +18,41 @@ ThumbnailModel::ThumbnailModel(QObject *parent)
 {
 }
 
+ThumbnailModel::~ThumbnailModel()
+{
+    if (m_renderer)
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::SingleThreaded);
+}
+
 void ThumbnailModel::setDocument(QPdfDocument *document)
 {
     beginResetModel();
+    if (m_renderer) {
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::SingleThreaded);
+        delete m_renderer;
+    }
+    m_renderer = nullptr;
+    m_pending = 0;
     m_document = document;
     m_cache.clear();
     m_pageCount = 0;
-    if (m_document && m_document->status() == QPdfDocument::Status::Ready)
+    if (m_document && m_document->status() == QPdfDocument::Status::Ready) {
         m_pageCount = m_document->pageCount();
+        m_renderer = new QPdfPageRenderer(this);
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::MultiThreaded);
+        m_renderer->setDocument(document);
+        connect(m_renderer, &QPdfPageRenderer::pageRendered, this,
+                [this](int page, QSize, const QImage &image, QPdfDocumentRenderOptions,
+                       quint64 request) {
+                    if (request != m_pending)
+                        return;
+                    m_pending = 0;
+                    m_cache.insert(page, new QPixmap(QPixmap::fromImage(image)));
+                    const QModelIndex row = index(page);
+                    emit dataChanged(row, row, {Qt::DecorationRole});
+                    emit renderFinished();
+                });
+    }
     endResetModel();
 }
 
@@ -39,9 +70,8 @@ QVariant ThumbnailModel::data(const QModelIndex &index, int role) const
         return m_document ? m_document->pageLabel(index.row())
                           : QString::number(index.row() + 1);
     case Qt::DecorationRole: {
-        const auto it = m_cache.constFind(index.row());
-        if (it != m_cache.constEnd())
-            return it.value();
+        if (const auto *pixmap = m_cache.object(index.row()))
+            return *pixmap;
         return QPixmap();
     }
     case Qt::SizeHintRole:
@@ -55,59 +85,27 @@ QVariant ThumbnailModel::data(const QModelIndex &index, int role) const
     }
 }
 
-bool ThumbnailModel::ensureRendered(int first, int last)
+void ThumbnailModel::ensureRendered(int first, int last)
 {
-    if (!m_document || m_document->status() != QPdfDocument::Status::Ready)
-        return false;
+    if (!m_renderer || m_pending != 0)
+        return;
     first = std::max(0, first);
     last = std::min(m_pageCount - 1, last);
     for (int page = first; page <= last; ++page) {
-        if (!m_cache.contains(page)) {
-            renderPage(page);
-            return true;
-        }
-    }
-    return false;
-}
+        if (m_cache.object(page))
+            continue;
 
-void ThumbnailModel::renderPage(int page)
-{
-    if (!m_document || page < 0 || page >= m_pageCount)
+        QSizeF size = m_document->pagePointSize(page);
+        if (!size.isValid() || size.isEmpty() ||
+            !std::isfinite(size.width()) || !std::isfinite(size.height()))
+            continue;
+        size.scale(QSizeF(118, 168), Qt::KeepAspectRatio);
+        QPdfDocumentRenderOptions options;
+        options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
+        m_pending = m_renderer->requestPage(
+            page, size.toSize().expandedTo(QSize(1, 1)), options);
         return;
-    QSizeF size = m_document->pagePointSize(page);
-    if (size.width() <= 1 || size.height() <= 1)
-        return;
-    const int width = 118;
-    int height = int(std::lround(width * size.height() / size.width()));
-    height = std::clamp(height, 40, 168);
-    QPdfDocumentRenderOptions options;
-    options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
-    QImage image = m_document->render(page, QSize(width, height), options);
-    if (image.isNull())
-        return;
-    const QPixmap pixmap =
-        QPixmap::fromImage(image.scaled(width, height, Qt::KeepAspectRatio,
-                                        Qt::SmoothTransformation));
-    m_cache.insert(page, pixmap);
-    // Bound the thumbnail cache; visible rows are rendered again on demand.
-    if (m_cache.size() > 240) {
-        QList<int> keys = m_cache.keys();
-        std::sort(keys.begin(), keys.end());
-        for (int index = 0; index < keys.size() - 200; ++index) {
-            if (!m_cache.contains(keys.at(index)))
-                continue;
-            m_cache.remove(keys.at(index));
-        }
     }
-    const QModelIndex modelIndex = index(page);
-    emit dataChanged(modelIndex, modelIndex, {Qt::DecorationRole});
-}
-
-void ThumbnailModel::invalidate()
-{
-    m_cache.clear();
-    if (m_pageCount > 0)
-        emit dataChanged(index(0), index(m_pageCount - 1), {Qt::DecorationRole});
 }
 
 ThumbnailList::ThumbnailList(QWidget *parent)
@@ -130,19 +128,16 @@ ThumbnailList::ThumbnailList(QWidget *parent)
     m_loadTimer->setSingleShot(true);
     m_loadTimer->setInterval(0);
     connect(m_loadTimer, &QTimer::timeout, this, [this] {
-        if (!m_model || !model())
+        if (!isVisible())
             return;
-        int first = 0;
-        int last = m_model->rowCount() - 1;
-        const QModelIndex top = indexAt(viewport()->rect().topLeft());
-        const QModelIndex bottom = indexAt(viewport()->rect().bottomLeft());
-        if (top.isValid())
-            first = std::max(0, top.row() - 2);
-        if (bottom.isValid())
-            last = std::min(m_model->rowCount() - 1, bottom.row() + 2);
-        if (m_model->ensureRendered(first, last))
-            scheduleVisible();
+        const int center = viewport()->rect().center().x();
+        const QModelIndex top = indexAt(QPoint(center, 0));
+        const int first = top.isValid() ? top.row() : 0;
+        const int rowHeight = std::max(1, sizeHintForRow(first));
+        const int last = first + std::min(80, viewport()->height() / rowHeight + 3);
+        m_model->ensureRendered(first - 2, last);
     });
+    connect(m_model, &ThumbnailModel::renderFinished, this, &ThumbnailList::scheduleVisible);
 
     connect(this, &QListView::clicked, this, [this](const QModelIndex &index) {
         if (index.isValid())
@@ -175,6 +170,18 @@ void ThumbnailList::setCurrentPage(int page)
 
 void ThumbnailList::refreshVisible()
 {
+    scheduleVisible();
+}
+
+void ThumbnailList::resizeEvent(QResizeEvent *event)
+{
+    QListView::resizeEvent(event);
+    scheduleVisible();
+}
+
+void ThumbnailList::showEvent(QShowEvent *event)
+{
+    QListView::showEvent(event);
     scheduleVisible();
 }
 

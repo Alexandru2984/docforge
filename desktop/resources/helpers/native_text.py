@@ -19,6 +19,7 @@ the original font subset. These stay read-only with an explicit reason.
 """
 
 import argparse
+from decimal import Decimal
 import math
 import re
 
@@ -347,23 +348,35 @@ def _show_parts(instruction, info):
     return [(codes, text)], 0.0
 
 
-def _set_show(instruction, data):
+def _replacement_show(instruction, data, state):
+    info, font_size, char_spacing, word_spacing, hscale, old_advance = state
+    codes, _ = decode_codes(data, info)
+    new_advance = _advance(codes, info, font_size, char_spacing, word_spacing, hscale)
+    difference = new_advance - old_advance
+    operators = []
     operator = str(instruction.operator)
-    operands = list(instruction.operands)
-    if operator == "TJ":
-        operands[0] = pikepdf.Array([pikepdf.String(data)])
-    elif operator == '"' and len(operands) >= 3:
-        operands[2] = pikepdf.String(data)
+    if operator == '"':
+        operators.extend([
+            ([instruction.operands[0]], pikepdf.Operator("Tw")),
+            ([instruction.operands[1]], pikepdf.Operator("Tc")),
+        ])
+    if operator in ("'", '"'):
+        operators.append(([], pikepdf.Operator("T*")))
+    if abs(difference) < 1e-8:
+        operators.append(([pikepdf.String(data)], pikepdf.Operator("Tj")))
     else:
-        if not operands:
-            operands = [pikepdf.String(data)]
-        else:
-            operands[0] = pikepdf.String(data)
-    return (operands, instruction.operator)
+        scale = hscale * font_size
+        if not math.isfinite(difference) or not math.isfinite(scale) or abs(scale) < 1e-8:
+            raise pdf_common.HelperError("Cannot preserve text positioning for this run")
+        adjustment = Decimal(str(round(difference * 1000 / scale, 8)))
+        operators.append(([pikepdf.Array([pikepdf.String(data), adjustment])],
+                          pikepdf.Operator("TJ")))
+    return operators
 
 
-def scan_page(page, page_index):
-    instructions = list(pikepdf.parse_content_stream(page))
+def scan_page(page, page_index, states=None, instructions=None):
+    if instructions is None:
+        instructions = list(pikepdf.parse_content_stream(page))
     ctm_stack = []
     ctm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
     tm = (1.0, 0.0, 0.0, 1.0, 0.0, 0.0)
@@ -390,10 +403,12 @@ def scan_page(page, page_index):
         operator = str(instruction.operator)
         operands = instruction.operands
         if operator == "q":
-            ctm_stack.append(ctm)
+            ctm_stack.append((ctm, leading, char_spacing, word_spacing, hscale, rise,
+                              font_name, font_size, info))
         elif operator == "Q":
             if ctm_stack:
-                ctm = ctm_stack.pop()
+                (ctm, leading, char_spacing, word_spacing, hscale, rise,
+                 font_name, font_size, info) = ctm_stack.pop()
         elif operator == "cm" and len(operands) == 6:
             matrix = tuple(float(value) for value in operands)
             ctm = multiply(matrix, ctm)
@@ -432,6 +447,8 @@ def scan_page(page, page_index):
             tlm = multiply(translation(0.0, -leading), tlm)
             tm = tlm
         elif operator in ("Tj", "TJ", "'", '"'):
+            if operator == '"':
+                word_spacing, char_spacing = float(operands[0]), float(operands[1])
             if operator in ("'", '"'):
                 tlm = multiply(translation(0.0, -leading), tlm)
                 tm = tlm
@@ -443,6 +460,8 @@ def scan_page(page, page_index):
             codes = [code for part in parts for code in part[0]]
             advance = _advance(codes, info, font_size, char_spacing, word_spacing,
                                hscale, kern) if info else 0.0
+            if states is not None:
+                states[index] = (info, font_size, char_spacing, word_spacing, hscale, advance)
             matrix = multiply(tm, ctm)
             start = map_point(matrix, 0.0, rise)
             end = map_point(matrix, advance, rise)
@@ -549,12 +568,6 @@ def scan_page(page, page_index):
     return runs
 
 
-def _font_at_page(page, instructions, target, font_name):
-    if not font_name:
-        raise pdf_common.HelperError("The text run has no font")
-    return font_info(page, pikepdf.Name(font_name))
-
-
 def apply_replacements(pdf, replacements):
     by_page = {}
     for replacement in replacements:
@@ -564,11 +577,13 @@ def apply_replacements(pdf, replacements):
             raise pdf_common.HelperError("Invalid page index in text replacement")
         page = pdf.pages[page_index]
         instructions = list(pikepdf.parse_content_stream(page))
-        runs = scan_page(page, page_index)
+        states = {}
+        runs = scan_page(page, page_index, states, instructions)
         replacements_by_index = {}
         for replacement in page_replacements:
             instruction_list = replacement.get("instructions")
-            if instruction_list is None:
+            legacy = instruction_list is None
+            if legacy:
                 instruction_list = [int(replacement["instruction"])]
             instruction_list = [int(value) for value in instruction_list]
             run = None
@@ -576,8 +591,8 @@ def apply_replacements(pdf, replacements):
                 if candidate["instructions"] == instruction_list:
                     run = candidate
                     break
-            if run is None:
-                # Fall back to the first instruction for legacy plans.
+            if run is None and legacy:
+                # Older drafts identified the complete line by its first instruction.
                 for candidate in runs:
                     if candidate["instruction"] == instruction_list[0]:
                         run = candidate
@@ -590,23 +605,17 @@ def apply_replacements(pdf, replacements):
                 )
             if not run["editable"]:
                 raise pdf_common.HelperError(run["reason"] or "The run is not editable")
-            font_name = None
-            for instruction in instructions[: instruction_list[0] + 1]:
-                if str(instruction.operator) == "Tf" and len(instruction.operands) == 2:
-                    font_name = str(instruction.operands[0])
-            info = _font_at_page(page, instructions, instruction_list[0], font_name)
-            if info is None or not info.get("supported"):
-                raise pdf_common.HelperError("The font is not editable")
-            data = encode_string(replacement["new"], info)
-            replacements_by_index[instruction_list[0]] = _set_show(
-                instructions[instruction_list[0]], data
-            )
-            for index in instruction_list[1:]:
-                replacements_by_index[index] = _set_show(instructions[index], b"")
+            first, *rest = run["instructions"]
+            data = encode_string(replacement["new"], states[first][0])
+            for index in (first, *rest):
+                if index in replacements_by_index:
+                    raise pdf_common.HelperError("A text run was selected more than once")
+                replacements_by_index[index] = _replacement_show(
+                    instructions[index], data if index == first else b"", states[index])
         rebuilt = []
         for index, instruction in enumerate(instructions):
             if index in replacements_by_index:
-                rebuilt.append(replacements_by_index[index])
+                rebuilt.extend(replacements_by_index[index])
             else:
                 rebuilt.append((list(instruction.operands), instruction.operator))
         new_stream = pikepdf.unparse_content_stream(rebuilt)

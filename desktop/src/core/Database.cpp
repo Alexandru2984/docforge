@@ -83,13 +83,21 @@ bool Database::open(const QString &path, QString *error)
     }
 
     QSqlQuery pragma(m_db);
-    pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"));
+    if (!pragma.exec(QStringLiteral("PRAGMA foreign_keys = ON"))) {
+        setError(pragma.lastError().text());
+        if (error)
+            *error = m_lastError;
+        m_db.close();
+        return false;
+    }
     pragma.exec(QStringLiteral("PRAGMA journal_mode = WAL"));
     pragma.exec(QStringLiteral("PRAGMA synchronous = NORMAL"));
     pragma.exec(QStringLiteral("PRAGMA busy_timeout = 5000"));
 
-    if (!migrate(error))
+    if (!migrate(error)) {
+        m_db.close();
         return false;
+    }
     return true;
 }
 
@@ -593,7 +601,11 @@ bool Database::deleteLibraryItemRecord(qint64 id)
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM library_items WHERE id = ?"));
     query.addBindValue(id);
-    return query.exec();
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.numRowsAffected() == 1;
 }
 
 qint64 Database::libraryItemByPath(const QString &path) const
@@ -770,10 +782,16 @@ qint64 Database::saveDraft(const QString &kind, const QString &sourcePath,
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     QSqlQuery existing(m_db);
     existing.prepare(QStringLiteral(
-        "SELECT id FROM drafts WHERE kind = ? AND source_path = ?"));
+        "SELECT id FROM drafts WHERE kind = ? AND source_path = ? "
+        "AND draft_path = ? ORDER BY id LIMIT 1"));
     existing.addBindValue(kind);
     existing.addBindValue(sourcePath.isNull() ? QStringLiteral("") : sourcePath);
-    if (existing.exec() && existing.next()) {
+    existing.addBindValue(draftPath);
+    if (!existing.exec()) {
+        setError(existing.lastError().text());
+        return 0;
+    }
+    if (existing.next()) {
         const qint64 id = existing.value(0).toLongLong();
         QSqlQuery update(m_db);
         update.prepare(QStringLiteral(
@@ -785,7 +803,11 @@ qint64 Database::saveDraft(const QString &kind, const QString &sourcePath,
         update.addBindValue(sourceSize);
         update.addBindValue(now);
         update.addBindValue(id);
-        return update.exec() ? id : 0;
+        if (!update.exec()) {
+            setError(update.lastError().text());
+            return 0;
+        }
+        return id;
     }
     QSqlQuery insert(m_db);
     insert.prepare(QStringLiteral(
@@ -1218,7 +1240,36 @@ bool Database::deleteDocumentVersionRecord(qint64 id)
     QSqlQuery query(m_db);
     query.prepare(QStringLiteral("DELETE FROM document_versions WHERE id = ?"));
     query.addBindValue(id);
-    return query.exec();
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    return query.numRowsAffected() == 1;
+}
+
+bool Database::hasOtherFileReferences(const QString &path, qint64 deletedDocument,
+                                      qint64 deletedVersion) const
+{
+    const QString target = QFileInfo(path).canonicalFilePath();
+    if (target.isEmpty() || !isOpen())
+        return true;
+    QSqlQuery query(m_db);
+    query.prepare(QStringLiteral(
+        "SELECT path FROM library_items WHERE id <> ?"
+        " UNION SELECT managed_path FROM library_items WHERE id <> ? AND managed_path <> ''"
+        " UNION SELECT path FROM document_versions WHERE document_id <> ? AND id <> ?"
+        " UNION SELECT source_path FROM drafts WHERE source_path <> ''"));
+    query.addBindValue(deletedDocument);
+    query.addBindValue(deletedDocument);
+    query.addBindValue(deletedDocument);
+    query.addBindValue(deletedVersion);
+    if (!query.exec())
+        return true;
+    while (query.next()) {
+        if (QFileInfo(query.value(0).toString()).canonicalFilePath() == target)
+            return true;
+    }
+    return query.lastError().isValid();
 }
 
 qint64 Database::storageUsageBytesForDocument(qint64 documentId) const

@@ -143,6 +143,11 @@ def main(outdir):
                     "(font sizes) Tj ET\n")},
     ], title="Multi-run text fixture")
 
+    build_pdf(os.path.join(outdir, "positioned-text.pdf"), [
+        {"stream": ("BT /F1 14 Tf 0.8 Tc 85 Tz 60 610 Td (Old) Tj "
+                    "60 Ts (Position marker) Tj ET\n")},
+    ], title="Independent text positions")
+
     build_pdf(os.path.join(outdir, "table.pdf"), [
         {"width": 595, "height": 842,
          "stream": ("BT /F1 12 Tf 60 720 Td (Name    Amount    Note) Tj ET\n"

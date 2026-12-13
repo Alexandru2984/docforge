@@ -10,6 +10,9 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QtConcurrent>
+
+#include <barrier>
 
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFObjectHandle.hh>
@@ -139,6 +142,7 @@ private slots:
     void editsAndStripsMetadata();
     void repairsAndLinearizes();
     void avoidsOverwritingOnNameCollision();
+    void publishesConcurrentOutputsWithDistinctNames();
     void rejectsEncryptedDocuments();
     void honorsCancellation();
     void rejectsInvalidPageSpecification();
@@ -499,6 +503,33 @@ void TestProcessing::avoidsOverwritingOnNameCollision()
     QVERIFY(QFileInfo::exists(first.outputs.front()));
     QVERIFY(QFileInfo::exists(second.outputs.front()));
     QVERIFY(second.outputs.front().contains(QStringLiteral("collision (2).pdf")));
+}
+
+void TestProcessing::publishesConcurrentOutputsWithDistinctNames()
+{
+    const QString destination = outputDir(QStringLiteral("concurrent-publication"));
+    const QString first = fixturePath(QStringLiteral("simple.pdf"));
+    const QString second = fixturePath(QStringLiteral("mixed.pdf"));
+    const QString stagedA = m_temp->filePath(QStringLiteral("publish-a.pdf"));
+    const QString stagedB = m_temp->filePath(QStringLiteral("publish-b.pdf"));
+    QVERIFY(QFile::copy(first, stagedA));
+    QVERIFY(QFile::copy(second, stagedB));
+    std::barrier start(2);
+    QThreadPool pool;
+    pool.setMaxThreadCount(2);
+    const auto publish = [&](const QString &file) {
+        start.arrive_and_wait();
+        return Processor::publishStagedOutput(file, destination, QStringLiteral("same.pdf"));
+    };
+    auto a = QtConcurrent::run(&pool, publish, stagedA);
+    auto b = QtConcurrent::run(&pool, publish, stagedB);
+    const QString resultA = a.result();
+    const QString resultB = b.result();
+    QVERIFY(qpdfCheck(resultA));
+    QVERIFY(qpdfCheck(resultB));
+    QVERIFY(resultA != resultB);
+    QCOMPARE(hashFile(resultA), hashFile(first));
+    QCOMPARE(hashFile(resultB), hashFile(second));
 }
 
 void TestProcessing::rejectsEncryptedDocuments()

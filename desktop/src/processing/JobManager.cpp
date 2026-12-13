@@ -460,7 +460,7 @@ void JobManager::handleFinished(quint64 id, const OperationResult &result)
             info.state = JobState::Canceled;
             info.message = result.errorMessage.isEmpty() ? tr("Canceled")
                                                          : result.errorMessage;
-        } else if (result.ok && partial) {
+        } else if (partial && !result.outputs.isEmpty()) {
             info.state = JobState::PartiallySucceeded;
             info.message = result.errorMessage.isEmpty()
                                ? tr("Partially completed: %1 file(s)")

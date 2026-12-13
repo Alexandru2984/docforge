@@ -844,6 +844,18 @@
         <source>%1 min</source>
         <translation>%1 min</translation>
     </message>
+    <message>
+        <source>The PDF could not be finalized.</source>
+        <translation>Fișierul PDF nu a putut fi finalizat.</translation>
+    </message>
+    <message>
+        <source>The PDF page could not be created.</source>
+        <translation>Pagina PDF nu a putut fi creată.</translation>
+    </message>
+    <message>
+        <source>The generated PDF failed validation.</source>
+        <translation>Fișierul PDF generat nu a trecut validarea.</translation>
+    </message>
 </context>
 <context>
     <name>ReconstructionService</name>
@@ -6905,6 +6917,14 @@ Continuați?</translation>
         <source>The print-ready PDF was not created.</source>
         <translation>PDF-ul pregătit pentru tipărire nu a fost creat.</translation>
     </message>
+    <message>
+        <source>The page could not be rendered for printing.</source>
+        <translation>Pagina nu a putut fi redată pentru imprimare.</translation>
+    </message>
+    <message>
+        <source>The printer could not finish the document.</source>
+        <translation>Imprimanta nu a putut finaliza documentul.</translation>
+    </message>
 </context>
 <context>
     <name>df::RecentFilesModel</name>
@@ -8406,6 +8426,53 @@ Acest fișier nu mai este disponibil.</translation>
         <location filename="../src/ui/WorkflowStudioDialog.cpp" line="529"/>
         <source>Workflow running in the background…</source>
         <translation>Fluxul de lucru rulează în fundal…</translation>
+    </message>
+</context>
+<context>
+    <name>DocumentLifecycle</name>
+    <message>
+        <source>Before restore</source>
+        <translation>Înainte de restaurare</translation>
+    </message>
+    <message>
+        <source>Created automatically before restoring version %1</source>
+        <translation>Creată automat înainte de restaurarea versiunii %1</translation>
+    </message>
+    <message>
+        <source>Explicit restore of an earlier managed version.</source>
+        <translation>Restaurarea explicită a unei versiuni gestionate anterioare.</translation>
+    </message>
+    <message>
+        <source>Restore could not be rolled back. The previous version is stored at %1. %2</source>
+        <translation>Restaurarea nu a putut fi anulată. Versiunea anterioară este stocată în %1. %2</translation>
+    </message>
+    <message>
+        <source>Restored from version %1</source>
+        <translation>Restaurată din versiunea %1</translation>
+    </message>
+    <message>
+        <source>The document has reached the maximum version number.</source>
+        <translation>Documentul a atins numărul maxim de versiune.</translation>
+    </message>
+    <message>
+        <source>The managed document path is outside DocForge storage.</source>
+        <translation>Calea documentului gestionat se află în afara spațiului de stocare DocForge.</translation>
+    </message>
+    <message>
+        <source>The managed document was not found in the trash.</source>
+        <translation>Documentul gestionat nu a fost găsit în coșul de gunoi.</translation>
+    </message>
+    <message>
+        <source>The record was removed, but the managed file could not be deleted: %1</source>
+        <translation>Înregistrarea a fost eliminată, dar fișierul gestionat nu a putut fi șters: %1</translation>
+    </message>
+    <message>
+        <source>The version file is missing or failed its integrity check.</source>
+        <translation>Fișierul versiunii lipsește sau nu a trecut verificarea integrității.</translation>
+    </message>
+    <message>
+        <source>The version was not found in the trash.</source>
+        <translation>Versiunea nu a fost găsită în coșul de gunoi.</translation>
     </message>
 </context>
 </TS>

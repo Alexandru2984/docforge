@@ -7,7 +7,6 @@
 #include <QPdfSelection>
 #include <QPointF>
 #include <QSet>
-#include <QTimer>
 
 #include <optional>
 
@@ -133,8 +132,6 @@ private:
     void handleClick(const QPointF &position);
     void drawPage(QPainter &painter, const ViewPageLayout &page,
                   const QRectF &target);
-    void scheduleRendererReset();
-    void resetRendererNow();
     void navigateToSearchResult(int index);
 
     QPdfDocument *m_document{nullptr};
@@ -155,7 +152,6 @@ private:
     qint64 m_cacheBytes{0};
     QSet<QString> m_pending;
     QHash<quint64, QString> m_requestKeys;
-    QTimer m_rendererResetTimer;
 
     bool m_dragging{false};
     bool m_dragMoved{false};

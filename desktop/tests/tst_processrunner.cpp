@@ -104,7 +104,8 @@ void TestProcessRunner::stopsHelperChildren()
     ProcessSpec spec;
     spec.program = shell;
     spec.arguments = {QStringLiteral("-c"),
-                      QStringLiteral("sleep 30 & echo $! > \"$1\"; wait"),
+                      QStringLiteral("sh -c 'trap \"\" TERM; echo $$ > \"$1\"; exec sleep 5' "
+                                     "sh \"$1\" & wait"),
                       QStringLiteral("sh"), pidFile};
     spec.timeoutMs = 10000;
     const ProcessResult result = runProcess(spec, [&pidFile] {
@@ -117,15 +118,18 @@ void TestProcessRunner::stopsHelperChildren()
     QVERIFY(file.open(QIODevice::ReadOnly));
     const qint64 child = QString::fromLatin1(file.readAll()).trimmed().toLongLong();
     QVERIFY(child > 1);
-    bool gone = false;
-    for (int attempt = 0; attempt < 80; ++attempt) {
-        if (::kill(pid_t(child), 0) != 0) {
-            gone = true;
-            break;
-        }
-        QTest::qWait(25);
-    }
-    QVERIFY2(gone, "The helper child process survived cancellation");
+    const auto stopped = [child] {
+        if (::kill(pid_t(child), 0) != 0)
+            return true;
+#ifdef Q_OS_LINUX
+        // An orphaned child may wait for its new parent to reap it.
+        QFile status(QStringLiteral("/proc/%1/status").arg(child));
+        return status.open(QIODevice::ReadOnly) && status.readAll().contains("State:\tZ");
+#else
+        return false;
+#endif
+    };
+    QVERIFY2(QTest::qWaitFor(stopped, 2000), "The helper child process survived cancellation");
 #endif
 }
 

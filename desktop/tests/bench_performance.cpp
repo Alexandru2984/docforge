@@ -10,6 +10,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTextDocument>
+#include <QTimer>
 #include <QtTest>
 
 #include <cstdio>
@@ -19,6 +20,8 @@
 #include "core/Database.h"
 #include "flow/FlowDocument.h"
 #include "pdf/PdfTab.h"
+#include "pdf/PdfView.h"
+#include "pdf/ThumbnailList.h"
 #include "processing/Capabilities.h"
 #include "processing/JobManager.h"
 #include "ui/MainWindow.h"
@@ -40,13 +43,13 @@ void metric(const QString &name, double value, const QString &unit)
     std::fflush(stdout);
 }
 
-qint64 processRssKb()
+qint64 processMemoryKb(const QByteArray &field)
 {
     QFile file(QStringLiteral("/proc/self/status"));
     if (!file.open(QIODevice::ReadOnly))
         return -1;
     for (const QByteArray &line : file.readAll().split('\n'))
-        if (line.startsWith("VmRSS:")) {
+        if (line.startsWith(field)) {
             const QList<QByteArray> parts = line.simplified().split(' ');
             if (parts.size() >= 2)
                 return parts.at(1).toLongLong();
@@ -57,7 +60,7 @@ qint64 processRssKb()
 qint64 directoryBytes(const QString &path)
 {
     qint64 total = 0;
-    QDirIterator iterator(path, QDir::Files | QDir::NoDotAndDotDot,
+    QDirIterator iterator(path, QDir::Files | QDir::NoDotAndDotDot | QDir::Hidden,
                           QDirIterator::Subdirectories);
     while (iterator.hasNext()) {
         iterator.next();
@@ -109,11 +112,11 @@ int main(int argc, char **argv)
     if (!home.isValid() || !output.isValid())
         return 2;
     qputenv("DOCFORGE_DESKTOP_HOME", home.path().toUtf8());
+    qputenv("XDG_CONFIG_HOME", home.filePath(QStringLiteral("config")).toUtf8());
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("DocForge"));
     QCoreApplication::setOrganizationDomain(QStringLiteral("docforge.local"));
     QCoreApplication::setApplicationName(QStringLiteral("DocForge Desktop Benchmark"));
-    QSettings().clear();
 
     QElapsedTimer timer;
     timer.start();
@@ -128,7 +131,7 @@ int main(int argc, char **argv)
     window.resize(1280, 900);
     window.show();
     QCoreApplication::processEvents();
-    metric(QStringLiteral("startup_proxy"), timer.elapsed(), QStringLiteral("ms"));
+    metric(QStringLiteral("initialize_and_show_window"), timer.elapsed(), QStringLiteral("ms"));
 
     const QString small = fixture(QStringLiteral("simple.pdf"));
     const QString large = home.filePath(QStringLiteral("large.pdf"));
@@ -138,11 +141,14 @@ int main(int argc, char **argv)
     generator.start(python, {QStringLiteral(DOCFORGE_SOURCE_DIR) +
                                  QStringLiteral("/tests/fixtures/generate_large.py"),
                              large, QStringLiteral("200")});
-    generator.waitForFinished(120000);
+    if (!generator.waitForFinished(120000) || generator.exitCode() != 0 ||
+        QFileInfo(large).size() == 0)
+        return 1;
+    metric(QStringLiteral("small_fixture_bytes"), QFileInfo(small).size(), QStringLiteral("bytes"));
     metric(QStringLiteral("large_fixture_bytes"), QFileInfo(large).size(),
            QStringLiteral("bytes"));
 
-    qint64 rssBefore = processRssKb();
+    const qint64 rssBefore = processMemoryKb("VmRSS:");
     PdfTab tab;
     tab.resize(1000, 900);
     tab.show();
@@ -151,29 +157,34 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "open small failed: %s\n", qPrintable(error));
         return 1;
     }
-    waitForDocument(&tab);
+    if (!waitForDocument(&tab))
+        return 1;
     metric(QStringLiteral("open_small"), timer.elapsed(), QStringLiteral("ms"));
+    if (!QTest::qWaitFor([&] { return tab.view()->hasPageImage(0); }, 10000))
+        return 1;
+    metric(QStringLiteral("open_and_render_first_small_page"), timer.elapsed(), QStringLiteral("ms"));
 
     timer.restart();
     tab.setThumbnailsVisible(true);
-    QCoreApplication::processEvents();
-    QTest::qWait(200);
+    auto *thumbnails = tab.findChild<ThumbnailList *>();
+    if (!thumbnails || !QTest::qWaitFor([&] {
+            const auto *model = thumbnails->model();
+            return !model->data(model->index(0, 0), Qt::DecorationRole).value<QPixmap>().isNull();
+        }, 10000))
+        return 1;
     metric(QStringLiteral("thumbnails_small"), timer.elapsed(), QStringLiteral("ms"));
 
     timer.restart();
     tab.search(QStringLiteral("synthetic"));
-    for (int attempt = 0; attempt < 500 && tab.searchCount() == 0; ++attempt) {
-        QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
-        QTest::qWait(5);
-    }
+    if (!QTest::qWaitFor([&] { return tab.searchCount() > 0; }, 10000))
+        return 1;
     metric(QStringLiteral("search_small"), timer.elapsed(), QStringLiteral("ms"));
 
-    ;
     timer.restart();
     tab.closeDocument();
     for (int iteration = 0; iteration < 10; ++iteration) {
-        tab.openFile(small);
-        waitForDocument(&tab);
+        if (!tab.openFile(small) || !waitForDocument(&tab))
+            return 1;
         tab.closeDocument();
     }
     metric(QStringLiteral("open_close_10_small"), timer.elapsed(), QStringLiteral("ms"));
@@ -183,13 +194,17 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "open large failed: %s\n", qPrintable(error));
         return 1;
     }
-    waitForDocument(&tab);
+    if (!waitForDocument(&tab))
+        return 1;
     metric(QStringLiteral("open_large_200_pages"), timer.elapsed(), QStringLiteral("ms"));
+    if (!QTest::qWaitFor([&] { return tab.view()->hasPageImage(0); }, 10000))
+        return 1;
+    metric(QStringLiteral("open_and_render_first_large_page"), timer.elapsed(), QStringLiteral("ms"));
     tab.closeDocument();
 
     timer.restart();
-    tab.openFile(small);
-    waitForDocument(&tab);
+    if (!tab.openFile(small) || !waitForDocument(&tab))
+        return 1;
     tab.setEditorActive(true);
     for (int index = 0; index < 100; ++index)
         tab.editor()->addText(0, QRectF(50 + (index % 10) * 30,
@@ -207,11 +222,28 @@ int main(int argc, char **argv)
     FlowSettings settings;
     const int flowPages = FlowDocument::pageCount(flow, settings);
     const QString flowPath = output.filePath(QStringLiteral("flow.pdf"));
-    FlowDocument::exportPdf(flow, settings, flowPath, &error);
+    if (!FlowDocument::exportPdf(flow, settings, flowPath, &error))
+        return 1;
     metric(QStringLiteral("flow_300_paragraphs"), timer.elapsed(), QStringLiteral("ms"));
     metric(QStringLiteral("flow_pages"), flowPages, QStringLiteral("pages"));
 
     JobManager jobs(application.database(), Capabilities::detect());
+    qint64 stagePeak = 0;
+    QTimer sampleStage;
+    QObject::connect(&sampleStage, &QTimer::timeout, &window, [&] {
+        qint64 bytes = 0;
+        const QStringList folders{QStringLiteral("jobs"), QStringLiteral("workflows"),
+                                  QStringLiteral("batch")};
+        for (const QString &folder : folders) {
+            const QDir directory(output.filePath(folder));
+            const QStringList staging = directory.entryList(
+                {QStringLiteral(".docforge-*")}, QDir::Dirs | QDir::Hidden);
+            for (const QString &path : staging)
+                bytes += directoryBytes(directory.filePath(path));
+        }
+        stagePeak = std::max(stagePeak, bytes);
+    });
+    sampleStage.start(10);
     timer.restart();
     const quint64 jobId = jobs.submit([]{ Operation operation;
         operation.kind = OperationKind::Compress;
@@ -220,8 +252,8 @@ int main(int argc, char **argv)
         return operation; }(), {small}, output.filePath(QStringLiteral("jobs")),
         QStringLiteral("compress"));
     JobInfo jobInfo;
-    if (jobId != 0)
-        waitForJob(&jobs, jobId, &jobInfo);
+    if (jobId == 0 || !waitForJob(&jobs, jobId, &jobInfo) || jobInfo.state != JobState::Succeeded)
+        return 1;
     metric(QStringLiteral("job_compress_small"),
            jobInfo.durationMs > 0 ? jobInfo.durationMs : timer.elapsed(),
            QStringLiteral("ms"));
@@ -238,8 +270,9 @@ int main(int argc, char **argv)
         workflow, {small, small, small}, output.filePath(QStringLiteral("workflows")),
         QStringLiteral("workflow"));
     JobInfo workflowInfo;
-    if (workflowId != 0)
-        waitForJob(&jobs, workflowId, &workflowInfo);
+    if (workflowId == 0 || !waitForJob(&jobs, workflowId, &workflowInfo) ||
+        workflowInfo.state != JobState::Succeeded || workflowInfo.outputs.size() != 3)
+        return 1;
     metric(QStringLiteral("workflow_3_documents"), timer.elapsed(), QStringLiteral("ms"));
 
     BatchRequest batch;
@@ -249,15 +282,19 @@ int main(int argc, char **argv)
     timer.restart();
     const quint64 batchId = jobs.submitBatch(batch);
     JobInfo batchInfo;
-    if (batchId != 0)
-        waitForJob(&jobs, batchId, &batchInfo);
+    if (batchId == 0 || !waitForJob(&jobs, batchId, &batchInfo) ||
+        batchInfo.state != JobState::Succeeded || batchInfo.outputs.size() != 5)
+        return 1;
     metric(QStringLiteral("batch_5_documents"), timer.elapsed(), QStringLiteral("ms"));
 
-    const qint64 rssAfter = processRssKb();
+    sampleStage.stop();
+    const qint64 rssAfter = processMemoryKb("VmRSS:");
     if (rssBefore > 0 && rssAfter > 0)
         metric(QStringLiteral("rss_growth"), rssAfter - rssBefore, QStringLiteral("KiB"));
-    metric(QStringLiteral("temp_disk_bytes"), directoryBytes(AppPaths::tempDir()),
-           QStringLiteral("bytes"));
+    const qint64 peakRss = processMemoryKb("VmHWM:");
+    if (peakRss > 0)
+        metric(QStringLiteral("peak_rss"), peakRss, QStringLiteral("KiB"));
+    metric(QStringLiteral("sampled_peak_staging_bytes"), stagePeak, QStringLiteral("bytes"));
     metric(QStringLiteral("output_bytes"), directoryBytes(output.path()),
            QStringLiteral("bytes"));
     std::printf("ENVIRONMENT\tQt %s\t%s\n", qVersion(),

@@ -11,8 +11,8 @@ Reads JSON from stdin:
 }
 Coordinates are normalized to the visible page, origin top-left.
 """
-import io
 import json
+import math
 import os
 import subprocess
 import sys
@@ -25,6 +25,7 @@ from reportlab.pdfgen import canvas
 from page_geometry import visible_box
 
 Image.MAX_IMAGE_PIXELS = 50_000_000
+MAX_RENDER_PIXELS = 32_000_000
 
 
 def render_page(source, page_number, dpi, prefix):
@@ -86,20 +87,28 @@ def main():
     dpi = int(payload.get("dpi", 200) or 200)
     dpi = max(72, min(400, dpi))
     terms = [str(t).strip() for t in payload.get("terms") or [] if str(t).strip()]
+    if not redactions:
+        raise ValueError("select at least one valid region to redact")
 
     workdir = tempfile.mkdtemp(prefix="docforge-redact-", dir=os.path.dirname(output))
     generated = {}
     try:
         with pikepdf.open(source) as pdf:
             total = len(pdf.pages)
+            regions = {}
             for entry in redactions:
-                try:
-                    index = int(entry.get("page")) - 1
-                except Exception:
-                    continue
+                index = int(entry.get("page")) - 1
                 rects = entry.get("rects") or []
                 if index < 0 or index >= total or not rects:
-                    continue
+                    raise ValueError("invalid page or region in redaction plan")
+                for rect in rects:
+                    x, y, w, h = (float(rect[key]) for key in ("x", "y", "w", "h"))
+                    if (not all(math.isfinite(value) for value in (x, y, w, h))
+                            or not 0 <= x < 1 or not 0 <= y < 1 or w <= 0 or h <= 0):
+                        raise ValueError("invalid page or region in redaction plan")
+                    regions.setdefault(index, []).append((x, y, min(1 - x, w), min(1 - y, h)))
+
+            for index, rects in regions.items():
                 page = pdf.pages[index]
                 x0, y0, x1, y1 = visible_box(page)
                 unit = float(page.obj.get("/UserUnit", 1))
@@ -111,19 +120,18 @@ def main():
                     raise ValueError("unsupported page rotation")
                 if rotation in (90, 270):
                     width, height = height, width
+                if (not math.isfinite(width) or not math.isfinite(height)
+                        or width <= 0 or height <= 0
+                        or math.ceil(width * dpi / 72) * math.ceil(height * dpi / 72)
+                        > MAX_RENDER_PIXELS):
+                    raise ValueError("the redacted page exceeds the rendering limit")
                 prefix = os.path.join(workdir, f"page-{index + 1}")
                 png = render_page(source, index + 1, dpi, prefix)
                 with Image.open(png) as rendered:
                     image = rendered.convert("RGB")
                 draw = ImageDraw.Draw(image)
                 iw, ih = image.size
-                for rect in rects:
-                    x = max(0.0, min(1.0, float(rect.get("x", 0))))
-                    y = max(0.0, min(1.0, float(rect.get("y", 0))))
-                    w = max(0.0, min(1.0 - x, float(rect.get("w", 0))))
-                    h = max(0.0, min(1.0 - y, float(rect.get("h", 0))))
-                    if w <= 0 or h <= 0:
-                        continue
+                for x, y, w, h in rects:
                     box_px = (
                         int(x * iw),
                         int(y * ih),

@@ -81,6 +81,9 @@ void TestNewDocument::exportsFlowingDocument()
     QVERIFY(text.contains(QStringLiteral("diacritice românești")));
     QVERIFY(text.contains(QStringLiteral("ăâîșț")));
     QVERIFY(text.contains(QStringLiteral("A second paragraph")));
+    dialog.setHtml(QStringLiteral("<p>Replacement text</p>"));
+    QVERIFY(!dialog.exportToPdf(path, &error));
+    QCOMPARE(extracted(path, 0), text);
 }
 
 void TestNewDocument::paginatesLongDocument()

@@ -13,14 +13,6 @@ QString overrideRoot()
     return qEnvironmentVariable("DOCFORGE_DESKTOP_HOME").trimmed();
 }
 
-QString baseLocation(QStandardPaths::StandardLocation location)
-{
-    const QString root = overrideRoot();
-    if (!root.isEmpty())
-        return root;
-    return QStandardPaths::writableLocation(location);
-}
-
 }  // namespace
 
 QString AppPaths::dataDir()

@@ -17,7 +17,7 @@ namespace {
 
 QString tr(const char *text)
 {
-    return QCoreApplication::translate("WorkflowExecutor", text);
+    return QCoreApplication::translate("df::WorkflowExecutor", text);
 }
 
 QString safeBase(const QString &value)
@@ -80,6 +80,10 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
     if (!validateWorkflow(m_workflow, &validationError))
         return fail(QStringLiteral("invalid_workflow"), validationError);
 
+    if (!QDir().mkpath(m_outputDir))
+        return fail(QStringLiteral("workflow_staging"),
+                    tr("Cannot create a workflow staging folder."));
+
     QTemporaryDir work(
         QDir(m_outputDir).filePath(QStringLiteral(".docforge-workflow-XXXXXX")));
     if (!work.isValid())
@@ -102,6 +106,9 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
     QJsonArray stepSummaries;
     int unit = 0;
     const qint64 budgetMs = 45LL * 60LL * 1000LL;
+    const auto stopped = [&] {
+        return (callbacks.cancel && callbacks.cancel()) || timer.elapsed() >= budgetMs;
+    };
 
     for (int index = 0; index < m_workflow.steps.size(); ++index) {
         if (callbacks.cancel && callbacks.cancel())
@@ -119,8 +126,6 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
         auto runOne = [&](const QStringList &inputs, const QString &baseName,
                           const QString &itemDir, int unitIndex) {
             Operation operation = workflowOperation(step, inputs.value(0), baseName);
-            if (step.kind == QLatin1String("merge"))
-                operation = workflowOperation(step, inputs.value(0), baseName);
             RunCallbacks stepCallbacks;
             const int base = 2 + (unitIndex * 90) / totalUnits;
             const int span = std::max(1, 90 / totalUnits);
@@ -133,12 +138,14 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
                 }
                 callbacks.progress(base + (value * span) / 100);
             };
-            stepCallbacks.cancel = callbacks.cancel;
+            stepCallbacks.cancel = stopped;
             const OperationResult stepResult =
                 processor.run(operation, inputs, itemDir, baseName, stepCallbacks);
             if (!stepResult.ok) {
                 result.ok = false;
-                result.errorCode = stepResult.errorCode.isEmpty()
+                result.errorCode = timer.elapsed() >= budgetMs
+                                       ? QStringLiteral("workflow_timeout")
+                                       : stepResult.errorCode.isEmpty()
                                        ? QStringLiteral("workflow_step_failed")
                                        : stepResult.errorCode;
                 result.errorMessage =
@@ -174,24 +181,18 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
                                 tr("The workflow was canceled."));
                 const QString base =
                     current.size() == 1 ? m_baseName : safeBase(current.at(item));
-                const QString itemDir =
-                    last ? m_outputDir
-                         : QDir(work.path())
-                               .filePath(QStringLiteral("step-%1-%2")
-                                             .arg(index)
-                                             .arg(item));
-                if (!last && !QDir().mkpath(itemDir))
+                const QString itemDir = QDir(work.path()).filePath(
+                    QStringLiteral("step-%1-%2").arg(index).arg(item));
+                if (!QDir().mkpath(itemDir))
                     return fail(QStringLiteral("workflow_staging"),
                                 tr("Cannot create a workflow step folder."));
                 if (!runOne({current.at(item)}, base, itemDir, unit++))
                     return result;
             }
         } else {
-            const QString itemDir =
-                last ? m_outputDir
-                     : QDir(work.path())
-                           .filePath(QStringLiteral("step-%1").arg(index));
-            if (!last && !QDir().mkpath(itemDir))
+            const QString itemDir = QDir(work.path()).filePath(
+                QStringLiteral("step-%1").arg(index));
+            if (!QDir().mkpath(itemDir))
                 return fail(QStringLiteral("workflow_staging"),
                             tr("Cannot create a workflow step folder."));
             if (!runOne(current, m_baseName, itemDir, unit++))
@@ -208,8 +209,12 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
         stepSummaries.append(stepSummary(index, step, next));
     }
 
-    result.ok = true;
-    result.outputs = current;
+    if (stopped())
+        return timer.elapsed() >= budgetMs
+                   ? fail(QStringLiteral("workflow_timeout"),
+                          tr("The workflow exceeded its execution budget."))
+                   : fail(QStringLiteral("canceled"), tr("The workflow was canceled."));
+
     result.details.insert(QStringLiteral("workflow_id"),
                           QString::number(m_workflow.id));
     result.details.insert(QStringLiteral("workflow_name"), m_workflow.name);
@@ -217,7 +222,20 @@ OperationResult WorkflowExecutor::run(const RunCallbacks &callbacks) const
                           QString::fromUtf8(QJsonDocument(stepSummaries)
                                                 .toJson(QJsonDocument::Compact)));
     result.details.insert(QStringLiteral("step_count"), m_workflow.steps.size());
-    result.details.insert(QStringLiteral("partial"), false);
+    for (const QString &source : current) {
+        const QString path = Processor::publishStagedOutput(
+            source, m_outputDir, QFileInfo(source).fileName(), m_inputs);
+        if (path.isEmpty()) {
+            result.details.insert(QStringLiteral("partial"), !result.outputs.isEmpty());
+            result.durationMs = timer.elapsed();
+            return fail(QStringLiteral("publish_failed"),
+                        QCoreApplication::translate(
+                            "Processor", "Cannot publish the output file: %1")
+                            .arg(QFileInfo(source).fileName()));
+        }
+        result.outputs.append(path);
+    }
+    result.ok = true;
     if (callbacks.progress)
         callbacks.progress(100);
     result.durationMs = timer.elapsed();

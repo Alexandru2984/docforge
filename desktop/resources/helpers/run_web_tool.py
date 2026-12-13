@@ -10,6 +10,11 @@ import os
 import subprocess
 import sys
 
+TOOLS = {
+    "attachments.py", "compare_text.py", "impose.py", "pdf_to_docx.py",
+    "pdfa.py", "redact.py", "secure.py", "tables.py", "visualdiff.py",
+}
+
 
 def main():
     if len(sys.argv) < 3:
@@ -18,24 +23,18 @@ def main():
     plan_path = sys.argv[1]
     tool = sys.argv[2]
     extra = sys.argv[3:]
+    if tool not in TOOLS:
+        print(json.dumps({"ok": False, "error": "unsupported document tool"}))
+        return 2
     tool_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), tool)
     if not os.path.isfile(tool_path):
         print(json.dumps({"ok": False, "error": "missing tool: " + tool}))
         return 2
-    with open(plan_path, "r", encoding="utf-8") as handle:
-        payload = json.load(handle)
-    result = subprocess.run(
-        [sys.executable, tool_path, *extra],
-        input=json.dumps(payload).encode("utf-8"),
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        timeout=900,
-    )
-    sys.stdout.buffer.write(result.stdout)
-    sys.stdout.buffer.flush()
-    if result.stderr:
-        sys.stderr.buffer.write(result.stderr)
-        sys.stderr.buffer.flush()
+    with open(plan_path, "rb") as handle:
+        result = subprocess.run(
+            [sys.executable, "-B", "-s", tool_path, *extra],
+            stdin=handle, timeout=900,
+        )
     return result.returncode
 
 

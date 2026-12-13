@@ -18,7 +18,6 @@ public:
     QString pythonPath() const { return m_python; }
     QString pythonVersion() const { return m_version; }
     QString lastError() const { return m_error; }
-    QString scriptPath(const QString &name, QString *error = nullptr) const;
 
     ProcessResult run(const QString &script, const QStringList &arguments,
                       const QString &workingDirectory, int timeoutMs = 180000,
@@ -31,7 +30,6 @@ private:
 
     bool probe(const QString &python);
     static QStringList candidateInterpreters();
-    static QString helpersDirectory();
 
     bool m_available{false};
     QString m_python;

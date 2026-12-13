@@ -1,16 +1,23 @@
 #include "flow/FlowDocument.h"
 
+#include <QAbstractTextDocumentLayout>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <QFont>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPageLayout>
 #include <QPageSize>
+#include <QPdfDocument>
 #include <QPdfWriter>
-#include <QAbstractTextDocumentLayout>
+#include <QTemporaryDir>
 #include <QTextDocument>
 
 #include <algorithm>
 #include <cmath>
+
+#include "processing/Processor.h"
 
 namespace df {
 namespace {
@@ -122,50 +129,87 @@ bool FlowDocument::exportPdf(QTextDocument &document,
     }
     applyPageSize(document, settings);
     const int pages = pageCount(document, settings);
-    QPdfWriter writer(path);
-    writer.setPageSize(QPageSize(settings.pageSizePt, QPageSize::Point));
-    writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Point);
-    writer.setResolution(72);
-    writer.setTitle(QStringLiteral("DocForge document"));
-    writer.setCreator(QStringLiteral("DocForge Desktop"));
-
-    QPainter painter(&writer);
-    if (!painter.isActive()) {
+    const QFileInfo target(path);
+    if (target.exists() || target.isSymLink()) {
         if (error)
-            *error = QObject::tr("The PDF painter could not be started.");
+            *error = QCoreApplication::translate(
+                "df::PrintService", "DocForge does not overwrite an existing file.");
         return false;
     }
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setRenderHint(QPainter::TextAntialiasing, true);
-    const QRectF content = contentRect(settings);
-    for (int page = 0; page < pages; ++page) {
-        if (page > 0)
-            writer.newPage();
-        const int displayNumber = settings.startPageNumber + page;
-        if (!(settings.skipFirstPageHeaderFooter && page == 0)) {
-            drawBand(painter, settings,
-                     QRectF(settings.marginsPt.left(), settings.marginsPt.top(),
-                            content.width(), headerBand(settings)),
-                     settings.headerLeft, settings.headerCenter,
-                     settings.headerRight, displayNumber, pages, true);
-            drawBand(painter, settings,
-                     QRectF(settings.marginsPt.left(),
-                            settings.pageSizePt.height() -
-                                settings.marginsPt.bottom() - footerBand(settings),
-                            content.width(), footerBand(settings)),
-                     settings.footerLeft, settings.footerCenter,
-                     settings.footerRight, displayNumber, pages, false);
-        }
-        painter.save();
-        painter.setClipRect(content);
-        painter.translate(content.left(),
-                          content.top() - page * content.height());
-        document.drawContents(&painter,
-                              QRectF(0, page * content.height(),
-                                     content.width(), content.height()));
-        painter.restore();
+    QTemporaryDir stage(QDir(target.absolutePath()).filePath(QStringLiteral(".docforge-flow-XXXXXX")));
+    if (!stage.isValid()) {
+        if (error)
+            *error = stage.errorString();
+        return false;
     }
-    painter.end();
+    const QString staged = stage.filePath(QStringLiteral("flow.pdf"));
+    {
+        QPdfWriter writer(staged);
+        writer.setPageSize(QPageSize(settings.pageSizePt, QPageSize::Point));
+        writer.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout::Point);
+        writer.setResolution(72);
+        writer.setTitle(QStringLiteral("DocForge document"));
+        writer.setCreator(QStringLiteral("DocForge Desktop"));
+
+        QPainter painter(&writer);
+        if (!painter.isActive()) {
+            if (error)
+                *error = QObject::tr("The PDF painter could not be started.");
+            return false;
+        }
+        painter.setRenderHint(QPainter::Antialiasing, true);
+        painter.setRenderHint(QPainter::TextAntialiasing, true);
+        const QRectF content = contentRect(settings);
+        for (int page = 0; page < pages; ++page) {
+            if (page > 0 && !writer.newPage()) {
+                if (error)
+                    *error = QObject::tr("The PDF page could not be created.");
+                return false;
+            }
+            const int displayNumber = settings.startPageNumber + page;
+            if (!(settings.skipFirstPageHeaderFooter && page == 0)) {
+                drawBand(painter, settings,
+                         QRectF(settings.marginsPt.left(), settings.marginsPt.top(),
+                                content.width(), headerBand(settings)),
+                         settings.headerLeft, settings.headerCenter,
+                         settings.headerRight, displayNumber, pages, true);
+                drawBand(painter, settings,
+                         QRectF(settings.marginsPt.left(),
+                                settings.pageSizePt.height() -
+                                    settings.marginsPt.bottom() - footerBand(settings),
+                                content.width(), footerBand(settings)),
+                         settings.footerLeft, settings.footerCenter,
+                         settings.footerRight, displayNumber, pages, false);
+            }
+            painter.save();
+            painter.setClipRect(content);
+            painter.translate(content.left(),
+                              content.top() - page * content.height());
+            document.drawContents(&painter,
+                                  QRectF(0, page * content.height(),
+                                         content.width(), content.height()));
+            painter.restore();
+        }
+        if (!painter.end()) {
+            if (error)
+                *error = QObject::tr("The PDF could not be finalized.");
+            return false;
+        }
+    }
+    QPdfDocument validation;
+    if (validation.load(staged) != QPdfDocument::Error::None ||
+        validation.status() != QPdfDocument::Status::Ready || validation.pageCount() != pages) {
+        if (error)
+            *error = QObject::tr("The generated PDF failed validation.");
+        return false;
+    }
+    validation.close();
+    if (Processor::publishStagedOutput(staged, target.absolutePath(), target.fileName(), {}, false).isEmpty()) {
+        if (error)
+            *error = QCoreApplication::translate(
+                "Processor", "Cannot publish the output file: %1").arg(target.fileName());
+        return false;
+    }
     return true;
 }
 

@@ -7,7 +7,8 @@ bundled in the repository.
 
 | Component | License | Notes |
 | --- | --- | --- |
-| Qt 6 (Core, Gui, Widgets, Network, Sql, Pdf, Svg, Concurrent, PrintSupport) | LGPL-3.0 / commercial | Dynamically linked system libraries; redistribution terms to be reviewed |
+| Qt 6 (Core, Gui, Widgets, Network, Sql, Svg, Concurrent, PrintSupport) | Qt module terms | Dynamically linked system libraries. Review the selected Qt build and modules before redistribution. |
+| Qt PDF and PDF Widgets | LGPL-3.0, GPL-2.0 or commercial | Qt PDF includes PDFium and third-party notices. Review the [Qt PDF licensing inventory](https://doc.qt.io/qt-6/qtpdf-licensing.html) for the exact build. |
 | qpdf C++ library (`qpdf::libqpdf`) | Apache-2.0 | Dynamically linked system library |
 
 ## Executed tools
@@ -20,8 +21,8 @@ bundled in the repository.
 | LibreOffice | MPL-2.0 | Optional, separate process; isolated profile |
 | Tesseract | Apache-2.0 | Optional, separate process; OCR language data |
 | OCRmyPDF | MPL-2.0 | Project helper runtime; orchestrated by the OCR helper |
-| veraPDF | GPL-3.0 | Official installer downloaded into the git-ignored `desktop/.verapdf/1.30.4`; SHA-256 and GPG signature verified; not committed |
-| Java / veraPDF | GPL-3.0 / MPL-2.0 | Optional, separate process; project-scoped veraPDF 1.30.4 distribution; GPL redistribution review required |
+| veraPDF | GPL-3.0 or MPL-2.0 | Optional local process. The official 1.30.4 installer is downloaded into the git-ignored `desktop/.verapdf/1.30.4` after verification of the SHA-256 and GPG signature. |
+| Java | Runtime-specific | Optional veraPDF runtime, provided by the system. The Linux verification used Ubuntu OpenJDK 17. |
 
 ## Project-scoped Python runtime
 

@@ -15,15 +15,20 @@ on:
       - '.github/workflows/desktop-ci.yml'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: desktop
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Install build dependencies
         run: |
@@ -40,25 +45,19 @@ jobs:
       # current Qt with the PDF module. Linguist tools are part of the base
       # package.
       - name: Install Qt
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
           version: '6.8.3'
           modules: 'qtpdf'
           cache: true
 
       - name: Select helper Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           # OCRmyPDF dependencies publish wheels for stable Python releases;
           # the runner default may be newer than those wheels. This step runs
           # after Qt installation because the Qt action rewrites PATH.
           python-version: '3.12'
-
-      - name: Cache veraPDF
-        uses: actions/cache@v4
-        with:
-          path: desktop/.verapdf/1.30.4
-          key: verapdf-1.30.4-${{ runner.os }}
 
       - name: Install veraPDF
         run: ./scripts/install-verapdf.sh
@@ -81,11 +80,30 @@ jobs:
           DOCFORGE_REQUIRE_HELPERS: '1'
           DOCFORGE_REQUIRE_ADVANCED: '1'
           DOCFORGE_REQUIRE_VERAPDF: '1'
-        run: ctest --test-dir build/dev --output-on-failure
+        run: |
+          ctest --test-dir build/dev --output-on-failure --no-tests=error \
+            --test-output-size-passed 65536 --test-output-size-failed 65536 \
+            --output-junit "$PWD/build/dev/results.xml"
+          python3 - <<'PYTHON'
+          import re
+          import xml.etree.ElementTree as ET
+
+          totals = [0, 0, 0, 0]
+          for suite in ET.parse("build/dev/results.xml").iter("testcase"):
+              output = suite.findtext("system-out", "")
+              match = re.search(r"Totals: (\d+) passed, (\d+) failed, (\d+) skipped, (\d+) blacklisted", output)
+              if match is None:
+                  raise SystemExit(f"Qt Test totals missing for {suite.get('name')}")
+              totals = [total + int(count) for total, count in zip(totals, match.groups())]
+          print(f"Qt Test: {totals[0]} passed, {totals[1]} failed, "
+                f"{totals[2]} skipped, {totals[3]} blacklisted.")
+          if any(totals[1:]):
+              raise SystemExit("Full-capability verification requires every Qt Test case.")
+          PYTHON
 
       - name: Upload test logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: desktop-test-logs
           path: desktop/build/dev/Testing

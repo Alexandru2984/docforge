@@ -13,7 +13,7 @@ runtime or Python environment. The web backend and frontend are not modified.
 | Process execution rules | `backend/src/worker/exec.cc` | `desktop/src/processing/ProcessRunner.*` |
 | Output validation | backend validators | `qpdf --check` plus independent reader tests |
 | Overlay geometry lessons | web rotation/CropBox corrections | `desktop/resources/helpers/pdf_common.py`, `editor_export.py` |
-| Annotation preservation intent | web annotation helpers | `desktop/resources/helpers/annotations.py` (append-only, preserves unknown dicts) |
+| Annotation preservation intent | web annotation helpers | `desktop/resources/helpers/annotations.py` (supported edits and appearance streams, preserves unknown dicts) |
 | Fixture intent | web test fixtures | synthetic PDFs from `desktop/tests/fixtures/generate.py` |
 | OCR pipeline | web OCR/ocr helpers | `desktop/resources/helpers/ocr.py` (OCRmyPDF, bounded modes) |
 | Office conversion | web conversion helpers | `desktop/resources/helpers/office_to_pdf.py`, `pdf_to_docx.py` (isolated LibreOffice profile) |

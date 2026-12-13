@@ -190,11 +190,6 @@ int paramsInt(const QJsonObject &params, const QString &key, int fallback)
     return params.value(key).toInt(fallback);
 }
 
-bool paramsBool(const QJsonObject &params, const QString &key, bool fallback)
-{
-    return params.value(key).toBool(fallback);
-}
-
 DocumentToolOptions toolOptions(const QString &helper, const QJsonObject &plan,
                                 const QStringList &arguments,
                                 const QString &outputName)

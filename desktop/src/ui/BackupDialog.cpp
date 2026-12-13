@@ -22,11 +22,6 @@
 namespace df {
 namespace {
 
-BackupResult createBackup(const QString &path, const QString &notes)
-{
-    return BackupService::create(path, notes);
-}
-
 BackupResult verifyBackup(const QString &path, const QString &)
 {
     return BackupService::verify(path);

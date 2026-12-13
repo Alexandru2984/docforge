@@ -14,8 +14,9 @@
 - Tools run with argument arrays, never through a shell.
 - Working directories and environments are controlled; `HOME` points to the
   task directory.
-- Output is bounded, timeouts are explicit and cancellation terminates the
-  whole process group, including OCR, LibreOffice and Ghostscript children.
+- Output is bounded and timeouts are explicit. Unix cancellation signals the
+  helper process group. Ordinary operating-system permissions still apply to
+  the helper binaries. Windows process-tree termination is unverified.
 - Only known executables discovered by `QStandardPaths` or the helper runtime
   are launched.
 - The optional Python helper runs locally with `pikepdf`, `reportlab`,
@@ -36,7 +37,9 @@
 
 - Staging happens on the destination filesystem.
 - Output is validated before publication.
-- Publication never overwrites an existing file; a numeric suffix is used.
+- Staged operations publish complete files using an atomic no-replace
+  filesystem operation. Processor jobs select a numeric suffix on collision.
+  Flow and print export require the exact destination to be free.
 - Temporary directories are task-owned and removed after the job.
 - Original document bytes are not modified. Tests compare source hashes.
 
@@ -58,11 +61,13 @@
 
 ## Editing limits
 
-- Native text replacement only changes the string operand of a supported text
-  run; unsupported runs and structures remain untouched.
-- Existing annotations and form widgets are preserved; annotation creation is
-  append-only. Form filling/flattening and sanitization only change a new
-  output copy, never the source.
+- Native text replacement updates the text-showing operators for supported
+  runs and compensates their advance to preserve later text positions.
+  Unsupported text remains read-only.
+- Annotation creation, editing and deletion publish a new output and preserve
+  unrelated widgets and unsupported annotations. Supported additions and edits
+  receive an appearance stream. Form operations and sanitization also publish
+  a new output.
 - Redaction rasterizes affected pages and removes their original text and
   structure. It is intentionally destructive for those pages and is not
   presented as forensic secure erasure.
@@ -74,9 +79,11 @@
   deleted by version/trash actions.
 - Trash is logical and conservative. Permanent deletion requires an explicit
   confirmation and only removes paths inside DocForge-managed storage.
-- Backup creation uses a consistent SQLite snapshot and hashes every included
-  file. Restore verifies hashes and extracts into a new isolated folder; it does
-  not overwrite the live profile.
+- Backup inventories the SQLite snapshot and hashes each included file. A
+  detected profile mutation or missing managed file prevents publication.
+  Restore validates a database-derived archive inventory and writes a new
+  isolated recovery directory. See [independent-review.md](independent-review.md)
+  for consistency and crash-recovery limits.
 - Existing-image editing replaces only the selected occurrence. Shared image
   resources are redirected per occurrence, and unsupported/nested placements
   remain read-only.

@@ -79,6 +79,7 @@ private slots:
     void executesWorkflowThroughJobManager();
     void executesCombinedMergeWorkflow();
     void reportsFailingStep();
+    void failingFinalItemKeepsWorkflowOutputsPrivate();
     void batchReportsPartialSuccess();
     void batchAvoidsOutputCollisions();
     void batchEncryptsWithTransientPassword();
@@ -286,6 +287,34 @@ void TestWorkflow::reportsFailingStep()
     QCOMPARE(info.state, JobState::Failed);
     QVERIFY(info.message.contains(QStringLiteral("Step 1")));
     QCOMPARE(info.details.value(QStringLiteral("failed_step")).toInt(), 1);
+}
+
+void TestWorkflow::failingFinalItemKeepsWorkflowOutputsPrivate()
+{
+    JobManager jobs(m_database.get(), *m_capabilities);
+    WorkflowDefinition workflow;
+    workflow.name = QStringLiteral("Two inputs");
+    workflow.steps = {step(QStringLiteral("compress"), WorkflowStepMode::Each)};
+    QTemporaryDir output;
+    QVERIFY(output.isValid());
+    QTemporaryDir inputs;
+    QVERIFY(inputs.isValid());
+    const QString invalid = inputs.filePath(QStringLiteral("invalid.pdf"));
+    QFile file(invalid);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("Not a PDF"), 9);
+    file.close();
+
+    const quint64 id = jobs.submitWorkflow(
+        workflow, {fixturePath(QStringLiteral("simple.pdf")), invalid},
+        output.path(), QStringLiteral("failure"));
+    QVERIFY(id != 0);
+    JobInfo info;
+    QVERIFY(test::waitForJob(&jobs, id, &info));
+    QCOMPARE(info.state, JobState::Failed);
+    QCOMPARE(info.details.value(QStringLiteral("failed_step")).toInt(), 1);
+    QVERIFY(info.outputs.isEmpty());
+    QVERIFY(QDir(output.path()).isEmpty());
 }
 
 void TestWorkflow::batchReportsPartialSuccess()

@@ -1,67 +1,58 @@
 # Performance verification
 
-Updated: 2026-12-13
+## Environment and method
 
-## Scope
+DocForge Desktop 0.6.1 was built in Debug with GCC 15.2.0 and Qt 6.10.2 on
+Ubuntu 26.04.1 LTS, Linux x86-64. The benchmark used the existing project
+helper environment, an isolated profile, the offscreen Qt platform and
+synthetic PDFs. The small fixture was 1,519 bytes. The 200-page fixture was
+145,835 bytes.
 
-The measurements are representative local checks, not benchmarks against the
-web application or a performance guarantee. They were produced with the
-reproducible `docforge_performance` executable and synthetic fixtures only.
-
-## Environment
-
-| Item | Value |
-| --- | --- |
-| Platform | Ubuntu 26.04, x86-64, Wayland/GNOME development machine |
-| Qt | 6.10.2 |
-| Build | local `dev` preset, RelWithDebInfo with optimization |
-| Fixture | `generate.py` simple PDF plus `generate_large.py` 200-page PDF (145,835 bytes) |
-| Display | `QT_QPA_PLATFORM=offscreen` |
-| Helper runtime | `desktop/.venv` (pikepdf, reportlab, OCRmyPDF, Pillow) |
-| Validator | veraPDF 1.30.4, project-scoped |
-
-## Procedure
+From `desktop/`:
 
 ```sh
-cd desktop
-cmake --build --preset dev --target docforge_performance
-QT_QPA_PLATFORM=offscreen ./build/dev/tests/docforge_performance
+cmake --build build/audit --target docforge_performance
+QT_QPA_PLATFORM=offscreen /usr/bin/time -v ./build/audit/tests/docforge_performance
 ```
 
-The executable creates an isolated `DOCFORGE_DESKTOP_HOME`, generates the large
-fixture, and prints `METRIC` lines. It does not use the personal filesystem as a
-dataset, does not launch a browser, and does not contact the network.
+The measured open-and-render time ends when the first page image is available.
+The thumbnail measurement waits for the first thumbnail image, and search
+waits for a result. The compression, workflow and batch measurements require
+successful job completion. The process samples the logical size of staging
+files every 10 ms. The sampled maximum is a lower bound and may count shared
+inodes more than once. Linux `VmHWM` measures peak RSS for the application
+process and excludes child memory.
 
-## Measured results
+## Recorded run
 
-| Metric | Result |
+| Metric | Value |
 | --- | ---: |
-| Startup proxy (Application + MainWindow construction) | 104 ms |
-| Open small PDF | 8 ms |
-| Thumbnails, small PDF | 205 ms |
-| Search, small PDF | 113 ms |
-| Open/close 10 × small PDF | 11 ms |
-| Open 200-page synthetic PDF | 10 ms |
-| Add 100 overlay objects | 89 ms |
-| Flow 300 paragraphs / 12 pages | 23 ms |
-| Compress job, small PDF | 90 ms |
-| Workflow, 3 documents | 20 ms |
-| Batch, 5 documents | 478 ms |
-| RSS growth during measurement | 29,696 KiB |
-| Temporary disk owned by the task | 0 bytes |
-| Output sample | 33,221 bytes |
+| In-process application initialization and window construction | 112 ms |
+| Open small PDF | 12 ms |
+| Open small PDF and render first page | 28 ms |
+| First thumbnail | 17 ms |
+| Search to first result | 104 ms |
+| Open and close small PDF 10 times | 20 ms |
+| Open 200-page PDF | 14 ms |
+| Open 200-page PDF and render first page | 15 ms |
+| Open editor and add 100 overlays | 93 ms |
+| Flow 300 paragraphs, paginate and export 12 pages | 24 ms |
+| Compress one document | 92 ms |
+| Compress three documents through a workflow | 275 ms |
+| Compress five documents through a batch | 442 ms |
+| Application RSS growth between sample points | 32,864 KiB |
+| Application peak RSS | 102,236 KiB |
+| Sampled peak logical staging bytes | 9,559 bytes |
 
-Opening is lazy: the 200-page result measures document metadata/tab creation,
-not rendering every page. Thumbnail generation is asynchronous and bounded.
-The startup proxy excludes the operating-system process loader; cold process
-startup is therefore not separately claimed.
+Separate X11 probes measured elapsed time from launching the actual executable
+to observing its mapped window with the small PDF argument. The 0.6.0 baseline
+sample was 514 ms. The 0.6.1 samples were 248 ms (English/light), 258 ms (Romanian/dark), and
+264 ms (Romanian/dark, final executable). The isolated applications exited through their own window
+close protocol. See [independent-review.md](independent-review.md) for the
+process IDs and verification scope.
 
-## Interpretation
-
-- These numbers are from a single development machine and must not be treated
-  as release requirements.
-- The workflow and batch timings include the existing job staging,
-  validation and publication rules.
-- No measured regression was observed against the 0.5 baseline because the 0.5
-  milestone did not record comparable measurements.
-- Windows and macOS measurements remain future work.
+Filesystem caches were left in their normal state. These samples do not
+establish cold cache startup or a speedup. The previous benchmark's thumbnail
+metric included a fixed delay, its workflow timing accepted failed jobs, and
+its temporary-byte measurement did not sample output-side staging. Those
+historical values are not comparable to the current measurements.

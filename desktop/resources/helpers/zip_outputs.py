@@ -14,11 +14,11 @@ def main():
     if not files:
         raise ValueError("no files to archive")
     used = set()
-    with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED,
+    with zipfile.ZipFile(destination, "x", compression=zipfile.ZIP_DEFLATED,
                          compresslevel=6) as archive:
         for path in files:
             if not os.path.isfile(path):
-                continue
+                raise ValueError("a batch output is missing")
             name = os.path.basename(path)
             stem, ext = os.path.splitext(name)
             candidate = name
@@ -28,8 +28,9 @@ def main():
                 counter += 1
             used.add(candidate)
             archive.write(path, arcname=candidate)
-    if not os.path.exists(destination) or os.path.getsize(destination) < 22:
-        raise ValueError("the ZIP archive is empty")
+    with zipfile.ZipFile(destination) as archive:
+        if set(archive.namelist()) != used or archive.testzip() is not None:
+            raise ValueError("the ZIP archive failed validation")
     print(json.dumps({"ok": True, "output": destination,
                       "files": len(used)}))
     return 0

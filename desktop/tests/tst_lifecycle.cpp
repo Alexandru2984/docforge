@@ -51,7 +51,10 @@ private slots:
     void versionsAndRestore();
     void externalReferencesAreNeverTrashed();
     void trashAndPermanentDeletion();
+    void deletingVersionPreservesSharedFile();
     void backupVerifyAndRestore();
+    void backupRejectsUnexpectedArchiveMember();
+    void backupFailsBeforePublishingMissingManagedContent();
     void lifecycleDialogs();
     void schemaAndInterruptedHistory();
 
@@ -209,6 +212,32 @@ void TestLifecycle::trashAndPermanentDeletion()
     QVERIFY(m_database->trashedLibraryItems().isEmpty());
 }
 
+void TestLifecycle::deletingVersionPreservesSharedFile()
+{
+    const qint64 id = managedDocument(fixturePath(QStringLiteral("simple.pdf")),
+                                      QStringLiteral("shared-version.pdf"));
+    QVERIFY(id > 0);
+    QString error;
+    qint64 first = 0;
+    QVERIFY2(m_lifecycle->addVersion(id, QStringLiteral("First"), {}, {}, &first, &error),
+             qPrintable(error));
+    const DocumentVersion original = m_database->documentVersionById(first);
+    const QByteArray before = hashFile(original.path);
+    QVERIFY(!before.isEmpty());
+    DocumentVersion alias = original;
+    alias.id = 0;
+    alias.versionNumber = 2;
+    const qint64 second = m_database->addDocumentVersion(alias, &error);
+    QVERIFY2(second > 0, qPrintable(error));
+
+    QVERIFY(!m_lifecycle->deleteVersionPermanently(first, &error));
+    QCOMPARE(hashFile(original.path), before);
+    QVERIFY(m_lifecycle->trashVersion(first, &error));
+    QVERIFY2(m_lifecycle->deleteVersionPermanently(first, &error), qPrintable(error));
+    QCOMPARE(m_database->documentVersionById(first).id, 0);
+    QCOMPARE(hashFile(m_database->documentVersionById(second).path), before);
+}
+
 void TestLifecycle::backupVerifyAndRestore()
 {
     if (!HelperRuntime::instance().available()) {
@@ -286,6 +315,55 @@ void TestLifecycle::backupVerifyAndRestore()
     QCOMPARE(hashFile(QDir(AppPaths::libraryDir())
                           .filePath(QStringLiteral("backup.pdf"))),
              sourceHash);
+}
+
+void TestLifecycle::backupRejectsUnexpectedArchiveMember()
+{
+    const auto &helper = HelperRuntime::instance();
+    if (!helper.available()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
+            QFAIL("The helper runtime is required for backup tests");
+        QSKIP("The helper runtime is not available");
+    }
+    const QString archive = m_output->filePath(QStringLiteral("unexpected.zip"));
+    const BackupResult created = BackupService::create(archive, {}, m_database->path());
+    QVERIFY2(created.ok, qPrintable(created.error));
+
+    QProcess writer;
+    writer.start(helper.pythonPath(),
+                 {QStringLiteral("-I"), QStringLiteral("-c"),
+                  QStringLiteral("import sys, zipfile\n"
+                                 "with zipfile.ZipFile(sys.argv[1], 'a') as z:\n"
+                                 "    z.writestr('extra.txt', 'synthetic extra member')"),
+                  archive});
+    QVERIFY(writer.waitForFinished());
+    QCOMPARE(writer.exitCode(), 0);
+
+    QVERIFY(!BackupService::verify(archive).ok);
+    QTemporaryDir restoreRoot;
+    QVERIFY(restoreRoot.isValid());
+    QVERIFY(!BackupService::restore(archive, restoreRoot.path()).ok);
+    QVERIFY(QDir(restoreRoot.path()).isEmpty());
+}
+
+void TestLifecycle::backupFailsBeforePublishingMissingManagedContent()
+{
+    if (!HelperRuntime::instance().available()) {
+        if (qEnvironmentVariableIsSet("DOCFORGE_REQUIRE_HELPERS"))
+            QFAIL("The helper runtime is required for backup tests");
+        QSKIP("The helper runtime is not available");
+    }
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    Database database;
+    QString error;
+    QVERIFY2(database.open(directory.filePath(QStringLiteral("local #.db")), &error),
+             qPrintable(error));
+    const QString managed = QDir(AppPaths::libraryDir()).filePath(QStringLiteral("missing.pdf"));
+    QVERIFY(database.addLibraryItem(managed, managed, {}, 0) > 0);
+    const QString archive = directory.filePath(QStringLiteral("missing.zip"));
+    QVERIFY(!BackupService::create(archive, {}, database.path()).ok);
+    QVERIFY(!QFileInfo::exists(archive));
 }
 
 void TestLifecycle::lifecycleDialogs()

@@ -4,6 +4,10 @@ Updated: 2026-12-13
 
 ## Current milestone
 
+Milestone 0.6.1 — Independent Linux stabilization. The reference baseline,
+confirmed defects, regression evidence and outstanding acceptance checks are
+tracked in [independent-review.md](independent-review.md).
+
 Milestone 0.6.0 — Automation, local document lifecycle and professional
 reliability. The 0.5 document-processing workspace is preserved. Workflow
 Studio, batch processing, persisted job history, managed-document versions,
@@ -118,12 +122,10 @@ and improved reconstruction are implemented.
 - [x] Reproducible performance executable with recorded measurements.
 - [x] Additional attachment management (list/add/extract/remove) with untrusted
       name handling and signature/PDF/A warnings.
-- [x] English and Romanian catalogs complete (1597 messages, 0 unfinished).
-- [x] 25 CTest suites / 234 test cases pass locally in the mandatory
-      helper/advanced/veraPDF-enabled configuration (0 failed, 0 skipped).
-- [x] English and Romanian catalogs complete (1049 messages, 0 unfinished).
-- [x] 21 CTest suites / 193 test cases pass locally in the mandatory
-      helper-enabled configuration (0 failed, 0 skipped).
+- [x] Romanian catalog checked against extracted source strings, with 1,613
+      entries, zero unfinished entries and matching placeholders.
+- [x] Independent mandatory Linux run passed 25 CTest suites and 244 Qt Test
+      checks, with zero failures and zero skips.
 - [x] Application-scoped acceptance coverage for editor, native text, geometry,
       organizer, library/drafts, annotations, flowing documents and document
       tools; see `coverage-matrix.md`.
@@ -184,11 +186,10 @@ and improved reconstruction are implemented.
   remain read-only.
 - Rulers, grid, guides, page/object snapping and point/mm/cm/inch units are
   implemented; guides are session-scoped rather than draft-persisted.
-- Existing annotation editing covers Square/Text note/Highlight/Underline/Line;
-  FreeText/Ink editing, appearance generation and signature editing are not
-  implemented. Edited annotations lose stale appearance streams so readers
-  regenerate them. Annotation edits are published as new PDFs and are not
-  embedded in editor drafts.
+- Supported Square, Text note, Highlight, Underline, Line and Ink annotations
+  receive appearance streams on creation or edit. FreeText and signature
+  editing remain unsupported. Annotation edits publish new PDFs and stay
+  outside persistent editor drafts.
 - Overlay collision detection is advisory and heuristic; it does not understand
   complete semantic layout. Explicit Fit text and overflow warnings exist.
 - Flowing reconstruction remains approximate and loses original fonts, columns,
@@ -201,14 +202,16 @@ and improved reconstruction are implemented.
   action exists, but named workspaces do not.
 - Windows and macOS builds have not been executed.
 - Library import copy does not deduplicate identical files.
-- No measured performance benchmarks were recorded; caches remain bounded.
+- Performance checks and their measurement limits are recorded in [performance.md](performance.md).
 
 ## Build and CI status
 
-- Local `cmake --preset dev` + `cmake --build --preset dev` succeed.
-- `ctest --test-dir build/dev` with `DOCFORGE_REQUIRE_HELPERS=1`,
-  `DOCFORGE_REQUIRE_ADVANCED=1` and `DOCFORGE_REQUIRE_VERAPDF=1`: 25/25 suites,
-  234/234 cases passed, 0 failed, 0 skipped.
+- The 0.6.1 Debug audit build is in `desktop/build/audit`.
+- CTest with all three mandatory dependency gates passed 25 suites and 244
+  Qt Test checks. Focused sanitizer results, including the CUPS dependency
+  finding, are recorded in [independent-review.md](independent-review.md).
+- Current Desktop CI runs on each stabilization commit on the `desktop`
+  branch and rejects skipped checks in the mandatory configuration.
 - 0.6 Desktop CI is green at run 49060610598 on Qt 6.8.3 with official
   veraPDF 1.30.4 installed from the checksum/GPG-verified distribution,
   `DOCFORGE_REQUIRE_HELPERS=1`, `DOCFORGE_REQUIRE_ADVANCED=1` and
@@ -231,11 +234,6 @@ and improved reconstruction are implemented.
 
 ## Next recommended action
 
-1. Keep Desktop CI green with OCR/Office, veraPDF and all three mandatory gates;
-   correct regressions.
-2. Decide licensing before packaging or distribution, including veraPDF GPL
-   redistribution implications.
-3. Implement cryptographic signature verification and a fully WYSIWYG paginated
-   flow editor if the remaining manual fidelity work can be validated.
-4. Extend existing-image editing to nested Form XObject placements and complex
-   matrices only with independent geometry verification.
+Continue stabilization with native Windows and macOS builds, fault injection
+for managed-file and SQLite recovery, and stronger external tool isolation.
+Resolve the project license and distribution obligations before packaging.

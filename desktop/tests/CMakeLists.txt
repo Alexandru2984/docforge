@@ -23,7 +23,7 @@ function(docforge_add_test name)
     add_dependencies(${name} docforge_fixtures)
     add_test(NAME ${name} COMMAND ${name})
     set_tests_properties(${name} PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/config;DOCFORGE_DESKTOP_HOME=${CMAKE_CURRENT_BINARY_DIR}/home"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/profiles/${name}/config;DOCFORGE_DESKTOP_HOME=${CMAKE_CURRENT_BINARY_DIR}/profiles/${name}"
         TIMEOUT 300)
 endfunction()
 

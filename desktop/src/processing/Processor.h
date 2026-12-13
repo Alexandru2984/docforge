@@ -39,6 +39,9 @@ public:
                         const RunCallbacks &callbacks = {}) const;
 
     static QString suggestedBaseName(const QStringList &inputs);
+    static QString publishStagedOutput(const QString &source, const QString &directory,
+                                       const QString &name, const QStringList &inputs = {},
+                                       bool allowSuffix = true);
 
 private:
     const Capabilities &m_capabilities;

@@ -5,9 +5,11 @@
 #include <QFileInfo>
 #include <QProcess>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 
 #include <algorithm>
 #include <limits>
+#include <optional>
 
 #ifdef Q_OS_UNIX
 #include <csignal>
@@ -74,18 +76,37 @@ ProcessResult runProcess(const ProcessSpec &spec, const CancelCheck &cancel)
         return result;
     }
 
+    std::optional<QTemporaryDir> temporaryDirectory;
+    QString workingDirectory = spec.workingDirectory;
+    if (workingDirectory.isEmpty()) {
+        temporaryDirectory.emplace();
+        if (!temporaryDirectory->isValid()) {
+            result.failedToStart = true;
+            result.standardError = temporaryDirectory->errorString();
+            return result;
+        }
+        workingDirectory = temporaryDirectory->path();
+    }
+
     QProcess process;
     process.setProgram(spec.program);
     process.setArguments(spec.arguments);
-    if (!spec.workingDirectory.isEmpty())
-        process.setWorkingDirectory(spec.workingDirectory);
+    process.setWorkingDirectory(workingDirectory);
     process.setProcessEnvironment(
-        controlledEnvironment(spec.workingDirectory, spec.extraEnvironment));
+        controlledEnvironment(workingDirectory, spec.extraEnvironment));
     process.setProcessChannelMode(QProcess::SeparateChannels);
 #ifdef Q_OS_UNIX
     // Give each external tool its own process group so cancellation also stops
     // helper children (OCR, LibreOffice, Ghostscript) rather than orphaning them.
-    process.setChildProcessModifier([] { ::setpgid(0, 0); });
+#if QT_VERSION >= QT_VERSION_CHECK(6, 7, 0)
+    process.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession |
+                                     QProcess::UnixProcessFlag::CloseFileDescriptors);
+#else
+    process.setChildProcessModifier([] {
+        if (::setpgid(0, 0) != 0)
+            ::_exit(127);
+    });
+#endif
 #endif
 
     QElapsedTimer timer;
@@ -98,48 +119,38 @@ ProcessResult runProcess(const ProcessSpec &spec, const CancelCheck &cancel)
         return result;
     }
     result.started = true;
-    const qint64 processId = process.processId();
-
-    const auto stopTree = [&process, processId](bool force) {
+    if (!spec.standardInput.isEmpty())
+        process.write(spec.standardInput);
+    process.closeWriteChannel();
+    const auto stopTree = [&process] {
 #ifdef Q_OS_UNIX
-        const int signal = force ? SIGKILL : SIGTERM;
-        if (processId > 0 && ::kill(-pid_t(processId), signal) == 0)
+        // Stop the group before QProcess reaps its leader. A graceful signal
+        // can stop the leader first and leave other members running.
+        const qint64 processId = process.processId();
+        if (processId > 0 && ::kill(-pid_t(processId), SIGKILL) == 0)
             return;
 #endif
-        if (force)
-            process.kill();
-        else
-            process.terminate();
+        process.kill();
     };
 
     const int timeout =
         spec.timeoutMs > 0 ? spec.timeoutMs : std::numeric_limits<int>::max();
-    bool stopping = false;
-    QElapsedTimer stopTimer;
     while (process.state() != QProcess::NotRunning) {
-        if (!stopping && cancel && cancel()) {
+        if (cancel && cancel()) {
             result.canceled = true;
-            stopping = true;
-            stopTimer.start();
-            stopTree(false);
-        }
-        if (!stopping && timer.elapsed() >= timeout) {
+        } else if (timer.elapsed() >= timeout) {
             result.timedOut = true;
-            stopping = true;
-            stopTimer.start();
-            stopTree(false);
+        }
+        if (result.canceled || result.timedOut) {
+            stopTree();
+            process.waitForFinished(2000);
+            break;
         }
         process.waitForFinished(50);
         appendBounded(result.standardOutput, process.readAllStandardOutput(),
                       spec.maxOutputBytes);
         appendBounded(result.standardError, process.readAllStandardError(),
                       spec.maxOutputBytes);
-        if (stopping && process.state() != QProcess::NotRunning &&
-            stopTimer.elapsed() > 2500) {
-            stopTree(true);
-            process.waitForFinished(2000);
-            break;
-        }
     }
     appendBounded(result.standardOutput, process.readAllStandardOutput(),
                   spec.maxOutputBytes);

@@ -162,6 +162,8 @@ public:
                               QString *error = nullptr);
     bool setDocumentVersionTrashed(qint64 id, bool trashed);
     bool deleteDocumentVersionRecord(qint64 id);
+    bool hasOtherFileReferences(const QString &path, qint64 deletedDocument,
+                                qint64 deletedVersion) const;
     qint64 storageUsageBytesForDocument(qint64 documentId) const;
 
     int schemaVersion() const;

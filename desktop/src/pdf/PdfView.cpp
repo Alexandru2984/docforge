@@ -30,7 +30,24 @@ constexpr int kPageSpacing = 12;
 constexpr qint64 kCacheLimitBytes = 160LL * 1024 * 1024;
 constexpr int kCacheLimitPages = 80;
 constexpr int kMaxRenderDimension = 4096;
-constexpr qint64 kMaxRenderPixels = 16LL * 1024 * 1024;
+constexpr int kMaxPendingRenders = 2;
+
+QSize renderSize(const QSizeF &size, qreal devicePixelRatio)
+{
+    const qreal width = size.width() * devicePixelRatio;
+    const qreal height = size.height() * devicePixelRatio;
+    if (!std::isfinite(width) || !std::isfinite(height) || width <= 0 || height <= 0)
+        return {};
+    const qreal scale = std::min({1.0, kMaxRenderDimension / width,
+                                  kMaxRenderDimension / height});
+    return QSize(std::clamp(qCeil(width * scale), 1, kMaxRenderDimension),
+                 std::clamp(qCeil(height * scale), 1, kMaxRenderDimension));
+}
+
+int scrollPosition(qreal value, int maximum = std::numeric_limits<int>::max())
+{
+    return qRound(std::clamp(value, 0.0, qreal(maximum)));
+}
 
 QPdfDocumentRenderOptions::Rotation renderRotation(int degrees)
 {
@@ -56,43 +73,15 @@ PdfView::PdfView(QWidget *parent)
     setMouseTracking(true);
     viewport()->setAutoFillBackground(false);
 
-    m_renderer = new QPdfPageRenderer(this);
-    m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::MultiThreaded);
-    connect(m_renderer, &QPdfPageRenderer::pageRendered, this,
-            [this](int page, QSize imageSize, const QImage &image,
-                   QPdfDocumentRenderOptions options, quint64 requestId) {
-                const QString key = m_requestKeys.take(requestId);
-                QString actualKey = key;
-                if (actualKey.isEmpty())
-                    actualKey = cacheKey(page, imageSize);
-                m_pending.remove(actualKey);
-                if (image.isNull())
-                    return;
-                CachedPage entry;
-                entry.image = image;
-                entry.bytes = qint64(image.width()) * image.height() * 4;
-                if (m_cache.contains(actualKey)) {
-                    m_cacheBytes -= m_cache.value(actualKey).bytes;
-                    m_cacheOrder.removeAll(actualKey);
-                }
-                m_cache.insert(actualKey, entry);
-                m_cacheOrder.append(actualKey);
-                m_cacheBytes += entry.bytes;
-                trimCache();
-                viewport()->update();
-                emit pageRendered(page);
-            });
-
-    m_rendererResetTimer.setSingleShot(true);
-    m_rendererResetTimer.setInterval(120);
-    connect(&m_rendererResetTimer, &QTimer::timeout, this,
-            &PdfView::resetRendererNow);
-
     horizontalScrollBar()->setSingleStep(40);
     verticalScrollBar()->setSingleStep(40);
 }
 
-PdfView::~PdfView() = default;
+PdfView::~PdfView()
+{
+    if (m_renderer)
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::SingleThreaded);
+}
 
 void PdfView::setDocument(QPdfDocument *document)
 {
@@ -110,15 +99,48 @@ void PdfView::setDocument(QPdfDocument *document)
     m_pageSizes.clear();
     m_currentPage = 0;
 
-    if (m_renderer)
+    if (m_renderer) {
+        // Qt releases the worker thread object when switching modes.
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::SingleThreaded);
+        delete m_renderer;
+    }
+    m_renderer = nullptr;
+    if (document) {
+        m_renderer = new QPdfPageRenderer(this);
+        m_renderer->setRenderMode(QPdfPageRenderer::RenderMode::MultiThreaded);
+        connect(m_renderer, &QPdfPageRenderer::pageRendered, this,
+                [this](int page, QSize, const QImage &image,
+                       QPdfDocumentRenderOptions, quint64 requestId) {
+                    const QString key = m_requestKeys.take(requestId);
+                    if (key.isEmpty())
+                        return;
+                    m_pending.remove(key);
+                    CachedPage entry;
+                    entry.image = image;
+                    entry.bytes = qint64(image.width()) * image.height() * 4;
+                    if (m_cache.contains(key)) {
+                        m_cacheBytes -= m_cache.value(key).bytes;
+                        m_cacheOrder.removeAll(key);
+                    }
+                    m_cache.insert(key, entry);
+                    m_cacheOrder.append(key);
+                    m_cacheBytes += entry.bytes;
+                    trimCache();
+                    viewport()->update();
+                    requestVisiblePages();
+                    if (!image.isNull())
+                        emit pageRendered(page);
+                });
         m_renderer->setDocument(document);
+    }
 
     if (m_document && m_document->status() == QPdfDocument::Status::Ready) {
         const int count = m_document->pageCount();
         m_pageSizes.reserve(count);
         for (int page = 0; page < count; ++page) {
             QSizeF size = m_document->pagePointSize(page);
-            if (size.width() <= 1 || size.height() <= 1)
+            if (!std::isfinite(size.width()) || !std::isfinite(size.height()) ||
+                size.width() <= 1 || size.height() <= 1)
                 size = QSizeF(595, 842);
             m_pageSizes.append(size);
         }
@@ -198,7 +220,7 @@ void PdfView::goToPage(int page)
     } else {
         const QRectF rect = pageRect(page);
         if (rect.isValid()) {
-            const int target = qRound(rect.top() - kPageMargin);
+            const int target = scrollPosition(rect.top() - kPageMargin);
             verticalScrollBar()->setValue(
                 std::clamp(target, 0, verticalScrollBar()->maximum()));
         }
@@ -218,10 +240,10 @@ void PdfView::goToLocation(int page, const QPointF &point)
     const QPointF viewPoint = toViewPoint(page, point);
     const qreal targetY = rect.top() + viewPoint.y() - viewport()->height() / 3.0;
     verticalScrollBar()->setValue(
-        std::clamp(qRound(targetY), 0, verticalScrollBar()->maximum()));
+        scrollPosition(targetY, verticalScrollBar()->maximum()));
     const qreal targetX = rect.left() + viewPoint.x() - viewport()->width() / 2.0;
     horizontalScrollBar()->setValue(
-        std::clamp(qRound(targetX), 0, horizontalScrollBar()->maximum()));
+        scrollPosition(targetX, horizontalScrollBar()->maximum()));
 }
 
 QRectF PdfView::pageViewportRect(int page) const
@@ -273,9 +295,6 @@ void PdfView::relayout(bool preservePosition)
         if (oldRect.isValid())
             anchorViewportTop = oldRect.top() - verticalScrollBar()->value();
     }
-    const qreal previousZoom = m_zoom;
-    const int previousRotation = m_viewRotation;
-
     if (!m_document || m_pageSizes.isEmpty()) {
         m_layout = ViewLayout();
         updateScrollBars();
@@ -308,14 +327,11 @@ void PdfView::relayout(bool preservePosition)
     if (preservePosition && !m_layout.pages.isEmpty()) {
         const QRectF newRect = pageRect(anchorPage);
         if (newRect.isValid()) {
-            const int target = qRound(newRect.top() - anchorViewportTop);
+            const int target = scrollPosition(newRect.top() - anchorViewportTop);
             verticalScrollBar()->setValue(
                 std::clamp(target, 0, verticalScrollBar()->maximum()));
         }
     }
-    if (m_zoomMode != ZoomMode::Custom || !qFuzzyCompare(previousZoom, m_zoom) ||
-        previousRotation != m_viewRotation)
-        scheduleRendererReset();
     requestVisiblePages();
     viewport()->update();
     emit layoutChanged();
@@ -323,8 +339,8 @@ void PdfView::relayout(bool preservePosition)
 
 void PdfView::updateScrollBars()
 {
-    const int contentWidth = qCeil(m_layout.contentSize.width());
-    const int contentHeight = qCeil(m_layout.contentSize.height());
+    const int contentWidth = scrollPosition(m_layout.contentSize.width());
+    const int contentHeight = scrollPosition(m_layout.contentSize.height());
     horizontalScrollBar()->setRange(
         0, std::max(0, contentWidth - viewport()->width()));
     horizontalScrollBar()->setPageStep(viewport()->width());
@@ -351,34 +367,30 @@ void PdfView::requestVisiblePages()
     const QRectF viewportContent(horizontalScrollBar()->value(),
                                  verticalScrollBar()->value(),
                                  viewport()->width(), viewport()->height());
-    const QRectF preload = viewportContent.adjusted(0, -viewport()->height(),
-                                                    0, viewport()->height());
+    qint64 visibleBytes = 0;
+    int visiblePages = 0;
     for (const ViewPageLayout &page : m_layout.pages) {
-        if (!page.rect.intersects(preload))
+        if (m_pending.size() >= kMaxPendingRenders)
+            return;
+        if (!page.rect.intersects(viewportContent))
             continue;
-        QSize requested(qCeil(page.rect.width() * dpr),
-                        qCeil(page.rect.height() * dpr));
-        requested = requested.expandedTo(QSize(32, 32));
-        if (requested.width() > kMaxRenderDimension ||
-            requested.height() > kMaxRenderDimension) {
-            requested.scale(kMaxRenderDimension, kMaxRenderDimension,
-                            Qt::KeepAspectRatio);
-        }
-        const qint64 pixels = qint64(requested.width()) * requested.height();
-        if (pixels > kMaxRenderPixels) {
-            const qreal factor = std::sqrt(qreal(kMaxRenderPixels) / qreal(pixels));
-            requested = QSize(std::max(32, int(requested.width() * factor)),
-                              std::max(32, int(requested.height() * factor)));
-        }
+        const QSize requested = renderSize(page.rect.size(), dpr);
+        if (!requested.isValid())
+            continue;
+        visibleBytes += qint64(requested.width()) * requested.height() * 4;
+        if (++visiblePages > kCacheLimitPages || visibleBytes > kCacheLimitBytes)
+            break;
         const QString key = cacheKey(page.page, requested);
         if (m_cache.contains(key) || m_pending.contains(key))
             continue;
         QPdfDocumentRenderOptions options;
         options.setRotation(renderRotation(m_viewRotation));
         options.setRenderFlags(QPdfDocumentRenderOptions::RenderFlag::Annotations);
-        m_pending.insert(key);
         const quint64 requestId = m_renderer->requestPage(page.page, requested, options);
-        m_requestKeys.insert(requestId, key);
+        if (requestId != 0) {
+            m_pending.insert(key);
+            m_requestKeys.insert(requestId, key);
+        }
     }
 }
 
@@ -569,8 +581,7 @@ void PdfView::drawPage(QPainter &painter, const ViewPageLayout &page,
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(target.adjusted(-0.5, -0.5, 0.5, 0.5));
 
-    const qreal dpr = devicePixelRatioF();
-    QSize requested(qCeil(target.width() * dpr), qCeil(target.height() * dpr));
+    const QSize requested = renderSize(target.size(), devicePixelRatioF());
     const QString key = cacheKey(page.page, requested);
     CachedPage cached;
     if (m_cache.contains(key))
@@ -797,12 +808,8 @@ bool PdfView::hasPageImage(int page) const
 
 QImage PdfView::pageImage(int page) const
 {
-    const QString prefix = QStringLiteral("%1:").arg(page);
-    for (auto it = m_cache.constBegin(); it != m_cache.constEnd(); ++it) {
-        if (it.key().startsWith(prefix) && !it.value().image.isNull())
-            return it.value().image;
-    }
-    return {};
+    const QSize size = renderSize(pageRect(page).size(), devicePixelRatioF());
+    return m_cache.value(cacheKey(page, size)).image;
 }
 
 bool PdfView::hasSelection() const
@@ -883,24 +890,6 @@ void PdfView::navigateToSearchResult(int index)
         return;
     m_searchResultIndex = index;
     goToLocation(result.page(), result.location());
-    viewport()->update();
-}
-
-void PdfView::scheduleRendererReset()
-{
-    m_rendererResetTimer.start();
-}
-
-void PdfView::resetRendererNow()
-{
-    if (!m_renderer)
-        return;
-    m_renderer->setDocument(nullptr);
-    m_pending.clear();
-    m_requestKeys.clear();
-    if (m_document)
-        m_renderer->setDocument(m_document);
-    requestVisiblePages();
     viewport()->update();
 }
 

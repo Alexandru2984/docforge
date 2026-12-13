@@ -7,6 +7,7 @@
 #include <QPdfBookmarkModel>
 #include <QPdfLinkModel>
 #include <QPdfSearchModel>
+#include <QSignalBlocker>
 #include <QSplitter>
 #include <QVBoxLayout>
 
@@ -87,7 +88,12 @@ PdfTab::PdfTab(QWidget *parent)
     });
 }
 
-PdfTab::~PdfTab() = default;
+PdfTab::~PdfTab()
+{
+    const QSignalBlocker blockSignals(this);
+    m_view->setDocument(nullptr);
+    m_thumbnails->setDocument(nullptr);
+}
 
 QString PdfTab::loadErrorText(QPdfDocument::Error error) const
 {
@@ -162,8 +168,8 @@ void PdfTab::closeDocument()
     m_searchModel->setDocument(nullptr);
     m_bookmarkModel->setDocument(nullptr);
     m_linkModel->setDocument(nullptr);
-    m_document->close();
     m_thumbnails->setDocument(nullptr);
+    m_document->close();
     m_collisionPages.clear();
     m_editor->reset();
     setEditorActive(false);

@@ -14,6 +14,7 @@ struct ProcessSpec
     QStringList arguments;
     QString workingDirectory;
     QProcessEnvironment extraEnvironment;
+    QByteArray standardInput;
     int timeoutMs{120000};
     int maxOutputBytes{65536};
 };

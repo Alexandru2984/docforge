@@ -20,7 +20,7 @@ namespace {
 
 QString tr(const char *text)
 {
-    return QCoreApplication::translate("BatchExecutor", text);
+    return QCoreApplication::translate("df::BatchExecutor", text);
 }
 
 QString safeBase(const QString &value)
@@ -31,26 +31,6 @@ QString safeBase(const QString &value)
     return base.left(120);
 }
 
-QString uniqueTarget(const QString &directory, const QString &desired)
-{
-    const QFileInfo info(desired);
-    const QString stem = info.completeBaseName();
-    const QString suffix =
-        info.suffix().isEmpty() ? QString() : QStringLiteral(".") + info.suffix();
-    for (int attempt = 1; attempt < 1000; ++attempt) {
-        const QString name = attempt == 1
-                                 ? desired
-                                 : QStringLiteral("%1 (%2)%3")
-                                       .arg(stem)
-                                       .arg(attempt)
-                                       .arg(suffix);
-        const QString candidate = QDir(directory).filePath(name);
-        if (!QFileInfo::exists(candidate))
-            return candidate;
-    }
-    return {};
-}
-
 QString formattedName(const BatchRequest &request, const QString &input,
                       const QString &output, int index, int outputIndex,
                       int outputCount)
@@ -58,6 +38,7 @@ QString formattedName(const BatchRequest &request, const QString &input,
     if (request.namePattern.trimmed().isEmpty())
         return output;
     QString pattern = request.namePattern;
+    const bool includesName = pattern.contains(QStringLiteral("{name}"));
     const QFileInfo inputInfo(input);
     const QFileInfo outputInfo(output);
     const QString extension = outputInfo.suffix();
@@ -67,14 +48,14 @@ QString formattedName(const BatchRequest &request, const QString &input,
     pattern.replace(QStringLiteral("{date}"),
                     QDate::currentDate().toString(QStringLiteral("yyyy-MM-dd")));
     pattern.replace(QStringLiteral("{operation}"), request.step.kind);
-    if (!pattern.contains(QStringLiteral("{name}")))
+    if (!includesName)
         pattern += QStringLiteral("_") + safeBase(input);
     if (outputCount > 1)
         pattern += QStringLiteral("-%1").arg(outputIndex + 1);
     if (!extension.isEmpty() &&
         !pattern.endsWith(QStringLiteral(".") + extension, Qt::CaseInsensitive))
         pattern += QStringLiteral(".") + extension;
-    return QDir(request.outputDir).filePath(pattern);
+    return pattern;
 }
 
 QJsonObject sanitizedParams(const QJsonObject &params)
@@ -135,6 +116,11 @@ OperationResult BatchExecutor::run(const RunCallbacks &callbacks) const
         return fail(QStringLiteral("output_unavailable"),
                     tr("The output folder is unavailable."));
 
+    QTemporaryDir work(QDir(m_request.outputDir).filePath(
+        QStringLiteral(".docforge-batch-XXXXXX")));
+    if (!work.isValid())
+        return fail(QStringLiteral("output_unavailable"), tr("The output folder is unavailable."));
+
     Processor processor(m_capabilities);
     QStringList successes;
     QJsonArray items;
@@ -161,79 +147,84 @@ OperationResult BatchExecutor::run(const RunCallbacks &callbacks) const
             callbacks.progress(std::min(99, index * span + (value * span) / 100));
         };
         itemCallbacks.cancel = callbacks.cancel;
+        const QString itemDir = QDir(work.path()).filePath(QString::number(index));
         const OperationResult item = processor.run(
-            operation, {input}, m_request.outputDir, base, itemCallbacks);
+            operation, {input}, itemDir, base, itemCallbacks);
         QJsonObject summary;
         summary.insert(QStringLiteral("index"), index + 1);
         summary.insert(QStringLiteral("input"), QFileInfo(input).fileName());
-        if (item.ok && !item.outputs.isEmpty()) {
-            QStringList renamed;
-            for (int outputIndex = 0; outputIndex < item.outputs.size();
-                 ++outputIndex) {
+        QStringList published;
+        QString message = item.errorMessage;
+        if (item.ok) {
+            for (int outputIndex = 0; outputIndex < item.outputs.size(); ++outputIndex) {
                 const QString source = item.outputs.at(outputIndex);
-                const QString desired = formattedName(
-                    m_request, input, source, index, outputIndex,
-                    item.outputs.size());
-                if (desired == source || desired.isEmpty()) {
-                    renamed.append(source);
-                    continue;
+                const QString desired = formattedName(m_request, input,
+                    QFileInfo(source).fileName(), index, outputIndex, item.outputs.size());
+                const QString target = Processor::publishStagedOutput(
+                    source, m_request.outputDir, desired, m_request.inputs);
+                if (target.isEmpty()) {
+                    message = QCoreApplication::translate(
+                        "Processor", "Cannot publish the output file: %1").arg(desired);
+                    break;
                 }
-                const QString target = uniqueTarget(m_request.outputDir,
-                                                    QFileInfo(desired).fileName());
-                if (!target.isEmpty() && QFile::rename(source, target))
-                    renamed.append(target);
-                else
-                    renamed.append(source);
+                published.append(target);
             }
-            successes.append(renamed);
-            summary.insert(QStringLiteral("status"), QStringLiteral("succeeded"));
+        }
+        successes.append(published);
+        if (!published.isEmpty()) {
             QJsonArray names;
-            for (const QString &path : renamed)
+            for (const QString &path : published)
                 names.append(QFileInfo(path).fileName());
             summary.insert(QStringLiteral("outputs"), names);
+        }
+        if (item.ok && !published.isEmpty() && published.size() == item.outputs.size()) {
+            summary.insert(QStringLiteral("status"), QStringLiteral("succeeded"));
         } else {
-            const QString message = item.errorMessage.isEmpty()
-                                        ? tr("The document failed.")
-                                        : item.errorMessage;
+            if (message.isEmpty())
+                message = tr("The document failed.");
             failures.append(QStringLiteral("%1: %2")
                                 .arg(QFileInfo(input).fileName(), message));
+            canceled = item.errorCode == QLatin1String("canceled");
             summary.insert(QStringLiteral("status"),
-                           item.errorCode == QLatin1String("canceled")
-                               ? QStringLiteral("canceled")
-                               : QStringLiteral("failed"));
+                           canceled ? QStringLiteral("canceled")
+                           : published.isEmpty() ? QStringLiteral("failed")
+                                                 : QStringLiteral("partial"));
             summary.insert(QStringLiteral("error"), message);
         }
         items.append(summary);
         ++index;
+        if (canceled)
+            break;
     }
 
-    if (m_request.zipOutput && !successes.isEmpty()) {
-        QTemporaryDir zipStage(
-            QDir(m_request.outputDir).filePath(QStringLiteral(".docforge-zip-XXXXXX")));
-        if (zipStage.isValid()) {
-            QJsonObject plan;
-            plan.insert(QStringLiteral("files"), QJsonArray::fromStringList(successes));
-            const QString zipName = uniqueTarget(
-                m_request.outputDir, QStringLiteral("batch-output.zip"));
-            plan.insert(QStringLiteral("output"), zipName);
-            const QString planPath =
-                QDir(zipStage.path()).filePath(QStringLiteral("zip.json"));
-            QFile file(planPath);
-            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
-                file.close();
-                const ProcessResult zipped = HelperRuntime::instance().run(
-                    QStringLiteral("zip_outputs.py"), {planPath},
-                    zipStage.path(), 240000, callbacks.cancel);
-                const QJsonDocument output =
-                    QJsonDocument::fromJson(zipped.standardOutput.trimmed().toUtf8());
-                if (zipped.exitCode == 0 && output.isObject() &&
-                    output.object().value(QStringLiteral("ok")).toBool())
-                    successes.append(zipName);
-                else
-                    failures.append(tr("ZIP creation failed."));
-            }
+    if (!canceled && m_request.zipOutput && !successes.isEmpty()) {
+        QJsonObject plan;
+        plan.insert(QStringLiteral("files"), QJsonArray::fromStringList(successes));
+        const QString stagedZip = QDir(work.path()).filePath(QStringLiteral("batch-output.zip"));
+        plan.insert(QStringLiteral("output"), stagedZip);
+        const QString planPath = QDir(work.path()).filePath(QStringLiteral("zip.json"));
+        QFile file(planPath);
+        const QByteArray json = QJsonDocument(plan).toJson(QJsonDocument::Compact);
+        QString published;
+        if (file.open(QIODevice::WriteOnly | QIODevice::NewOnly) &&
+            file.write(json) == json.size() && file.flush()) {
+            file.close();
+            const ProcessResult zipped = HelperRuntime::instance().run(
+                QStringLiteral("zip_outputs.py"), {planPath},
+                work.path(), 240000, callbacks.cancel);
+            canceled = zipped.canceled;
+            const QJsonDocument response =
+                QJsonDocument::fromJson(zipped.standardOutput.trimmed().toUtf8());
+            if (!canceled && zipped.exitCode == 0 &&
+                response.object().value(QStringLiteral("ok")).toBool())
+                published = Processor::publishStagedOutput(
+                    stagedZip, m_request.outputDir, QStringLiteral("batch-output.zip"),
+                    m_request.inputs);
         }
+        if (!published.isEmpty())
+            successes.append(published);
+        else if (!canceled)
+            failures.append(tr("ZIP creation failed."));
     }
 
     result.outputs = successes;

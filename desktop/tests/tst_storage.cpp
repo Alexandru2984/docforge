@@ -23,6 +23,7 @@ private slots:
     void reopensExistingDatabase();
     void storesLibraryItems();
     void storesDrafts();
+    void preservesMultipleDraftPaths();
     void honorsDataRootOverride();
 
 private:
@@ -180,6 +181,24 @@ void TestStorage::storesDrafts()
     QCOMPARE(m_database->drafts().size(), 2);
     QVERIFY(m_database->removeDraft(id));
     QCOMPARE(m_database->drafts().size(), 1);
+}
+
+void TestStorage::preservesMultipleDraftPaths()
+{
+    const QString first = m_dir->filePath(QStringLiteral("first-flow.json"));
+    const QString second = m_dir->filePath(QStringLiteral("second-flow.json"));
+    const qint64 firstId = m_database->saveDraft(
+        QStringLiteral("flow"), {}, QStringLiteral("First"), first, 0, 0);
+    const qint64 secondId = m_database->saveDraft(
+        QStringLiteral("flow"), {}, QStringLiteral("Second"), second, 0, 0);
+    QVERIFY(firstId > 0);
+    QVERIFY(secondId > 0);
+    QVERIFY(firstId != secondId);
+    QCOMPARE(m_database->saveDraft(QStringLiteral("flow"), {}, QStringLiteral("Revised"),
+                                  first, 0, 0), firstId);
+    QCOMPARE(m_database->drafts().size(), 2);
+    QCOMPARE(m_database->draftById(firstId).draftPath, first);
+    QCOMPARE(m_database->draftById(secondId).draftPath, second);
 }
 
 void TestStorage::honorsDataRootOverride()

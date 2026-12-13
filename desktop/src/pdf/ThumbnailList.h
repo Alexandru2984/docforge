@@ -1,11 +1,12 @@
 #pragma once
 
 #include <QAbstractListModel>
-#include <QHash>
+#include <QCache>
 #include <QListView>
 #include <QPixmap>
 
 class QPdfDocument;
+class QPdfPageRenderer;
 class QTimer;
 
 namespace df {
@@ -16,6 +17,7 @@ class ThumbnailModel : public QAbstractListModel
 
 public:
     explicit ThumbnailModel(QObject *parent = nullptr);
+    ~ThumbnailModel() override;
 
     void setDocument(QPdfDocument *document);
     QPdfDocument *document() const { return m_document; }
@@ -23,14 +25,16 @@ public:
     int rowCount(const QModelIndex &parent = QModelIndex()) const override;
     QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override;
 
-    bool ensureRendered(int first, int last);
-    void invalidate();
+    void ensureRendered(int first, int last);
+
+signals:
+    void renderFinished();
 
 private:
-    void renderPage(int page);
-
     QPdfDocument *m_document{nullptr};
-    QHash<int, QPixmap> m_cache;
+    QPdfPageRenderer *m_renderer{nullptr};
+    QCache<int, QPixmap> m_cache{240};
+    quint64 m_pending{0};
     int m_pageCount{0};
 };
 
@@ -48,6 +52,10 @@ public:
 
 signals:
     void pageActivated(int page);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void scheduleVisible();

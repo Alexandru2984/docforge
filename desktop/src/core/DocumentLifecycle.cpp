@@ -1,5 +1,6 @@
 #include "core/DocumentLifecycle.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -8,7 +9,7 @@
 #include <QRegularExpression>
 #include <QSaveFile>
 
-#include <algorithm>
+#include <limits>
 
 #include "core/AppPaths.h"
 #include "core/Database.h"
@@ -16,18 +17,27 @@
 namespace df {
 namespace {
 
-QString errorText(const QString &text)
-{
-    return text;
-}
-
 bool pathWithin(const QString &path, const QString &root)
 {
-    const QString canonicalPath = QFileInfo(path).canonicalFilePath();
-    const QString canonicalRoot = QFileInfo(root).canonicalFilePath();
-    return !canonicalPath.isEmpty() && !canonicalRoot.isEmpty() &&
-           (canonicalPath == canonicalRoot ||
-            canonicalPath.startsWith(canonicalRoot + QLatin1Char('/')));
+    const QFileInfo file(path);
+    const QString canonical = file.canonicalFilePath();
+    const QString dataRoot = QFileInfo(AppPaths::dataDir()).canonicalFilePath();
+    const QString expectedRoot = QDir(dataRoot).filePath(QFileInfo(root).fileName());
+    return file.isFile() && !file.isSymLink() && !dataRoot.isEmpty() &&
+           QFileInfo(root).canonicalFilePath() == expectedRoot &&
+           canonical == QDir(dataRoot).filePath(
+                            QDir(AppPaths::dataDir()).relativeFilePath(file.absoluteFilePath())) &&
+           canonical.startsWith(expectedRoot + QLatin1Char('/'));
+}
+
+bool removeManagedFile(const QString &path, QString *error)
+{
+    if (DocumentLifecycle::managedPathIsSafe(path) && QFile::remove(path))
+        return true;
+    if (error)
+        *error = QCoreApplication::translate("DocumentLifecycle", "The record was removed, but the managed file could not be deleted: %1")
+                     .arg(path);
+    return false;
 }
 
 QString safeStem(const QString &value)
@@ -130,18 +140,26 @@ bool DocumentLifecycle::addVersion(qint64 documentId,
         return false;
     }
     const QFileInfo source(document->managedPath);
-    if (!source.exists() || !source.isFile()) {
+    if (!managedPathIsSafe(source.absoluteFilePath())) {
         if (error)
             *error = QStringLiteral("The managed document file is missing.");
         return false;
     }
     const QList<DocumentVersion> existing = m_database->documentVersions(documentId, true);
-    const int number = existing.isEmpty()
-                           ? 1
-                           : existing.front().versionNumber + 1;
+    if (!existing.isEmpty() && existing.front().versionNumber == std::numeric_limits<int>::max()) {
+        if (error)
+            *error = QCoreApplication::translate("DocumentLifecycle", "The document has reached the maximum version number.");
+        return false;
+    }
+    const int number = existing.isEmpty() ? 1 : existing.front().versionNumber + 1;
     const QString directory =
         QDir(AppPaths::versionsDir()).filePath(QString::number(documentId));
-    if (!QDir().mkpath(directory)) {
+    const QString data = QFileInfo(AppPaths::dataDir()).canonicalFilePath();
+    const QString ownedDirectory = QDir(data).filePath(
+        QStringLiteral("versions/%1").arg(documentId));
+    if (data.isEmpty() || QFileInfo(AppPaths::versionsDir()).canonicalFilePath() !=
+                              QDir(data).filePath(QStringLiteral("versions")) ||
+        !QDir().mkpath(directory) || QFileInfo(directory).canonicalFilePath() != ownedDirectory) {
         if (error)
             *error = QStringLiteral("Cannot create the version folder.");
         return false;
@@ -150,8 +168,12 @@ bool DocumentLifecycle::addVersion(qint64 documentId,
         QStringLiteral("v%1-%2.pdf")
             .arg(number, 4, 10, QLatin1Char('0'))
             .arg(safeStem(document->title)));
-    if (!copyFile(source.absoluteFilePath(), target, error))
+    QFile input(source.absoluteFilePath());
+    if (!input.copy(target)) {
+        if (error)
+            *error = input.errorString();
         return false;
+    }
     DocumentVersion version;
     version.documentId = documentId;
     version.versionNumber = number;
@@ -212,43 +234,43 @@ bool DocumentLifecycle::deleteDocumentPermanently(qint64 documentId,
 {
     if (!m_database)
         return false;
-    QList<LibraryItem> items = m_database->libraryItems(1000);
-    QList<LibraryItem> trashed = m_database->trashedLibraryItems(1000);
-    items.append(trashed);
-    const LibraryItem *document = nullptr;
-    for (const LibraryItem &item : items) {
-        if (item.id == documentId) {
-            document = &item;
+    for (const LibraryItem &document : m_database->trashedLibraryItems(1000)) {
+        if (document.id != documentId)
+            continue;
+        if (document.managedPath.isEmpty())
             break;
+
+        QStringList paths{document.managedPath};
+        for (const DocumentVersion &version : m_database->documentVersions(documentId, true))
+            paths.append(version.path);
+        paths.removeDuplicates();
+        QStringList toRemove;
+        for (const QString &path : paths) {
+            const QFileInfo info(path);
+            if (!info.exists() && !info.isSymLink())
+                continue;
+            if (!managedPathIsSafe(path)) {
+                if (error)
+                    *error = QCoreApplication::translate("DocumentLifecycle", "The managed document path is outside DocForge storage.");
+                return false;
+            }
+            if (!m_database->hasOtherFileReferences(path, documentId, 0))
+                toRemove.append(path);
         }
+        // Keep all bytes recoverable if SQLite declines to remove the rows.
+        if (!m_database->deleteLibraryItemRecord(documentId)) {
+            if (error)
+                *error = m_database->lastError();
+            return false;
+        }
+        bool removed = true;
+        for (const QString &path : toRemove)
+            removed = removeManagedFile(path, error) && removed;
+        return removed;
     }
-    if (!document) {
-        if (error)
-            *error = QStringLiteral("The managed document was not found.");
-        return false;
-    }
-    if (!document->managedPath.isEmpty() &&
-        !managedPathIsSafe(document->managedPath)) {
-        if (error)
-            *error = QStringLiteral("The managed document path is outside DocForge storage.");
-        return false;
-    }
-    for (const DocumentVersion &version :
-         m_database->documentVersions(documentId, true)) {
-        if (managedPathIsSafe(version.path))
-            QFile::remove(version.path);
-    }
-    if (!document->managedPath.isEmpty())
-        QFile::remove(document->managedPath);
-    const QString versionDir =
-        QDir(AppPaths::versionsDir()).filePath(QString::number(documentId));
-    QDir(versionDir).removeRecursively();
-    if (!m_database->deleteLibraryItemRecord(documentId)) {
-        if (error)
-            *error = m_database->lastError();
-        return false;
-    }
-    return true;
+    if (error)
+        *error = QCoreApplication::translate("DocumentLifecycle", "The managed document was not found in the trash.");
+    return false;
 }
 
 bool DocumentLifecycle::trashVersion(qint64 versionId, QString *error)
@@ -279,19 +301,25 @@ bool DocumentLifecycle::deleteVersionPermanently(qint64 versionId,
     if (!m_database)
         return false;
     const DocumentVersion version = m_database->documentVersionById(versionId);
-    if (version.id == 0) {
+    if (version.id == 0 || !version.trashed) {
         if (error)
-            *error = QStringLiteral("The version was not found.");
+            *error = QCoreApplication::translate("DocumentLifecycle", "The version was not found in the trash.");
         return false;
     }
-    if (!version.path.isEmpty() && managedPathIsSafe(version.path))
-        QFile::remove(version.path);
+    const QFileInfo file(version.path);
+    const bool present = file.exists() || file.isSymLink();
+    if (present && !managedPathIsSafe(version.path)) {
+        if (error)
+            *error = QCoreApplication::translate("DocumentLifecycle", "The managed document path is outside DocForge storage.");
+        return false;
+    }
+    const bool remove = present && !m_database->hasOtherFileReferences(version.path, 0, versionId);
     if (!m_database->deleteDocumentVersionRecord(versionId)) {
         if (error)
             *error = m_database->lastError();
         return false;
     }
-    return true;
+    return !remove || removeManagedFile(version.path, error);
 }
 
 bool DocumentLifecycle::restoreVersionAsNew(qint64 versionId, QString *error,
@@ -318,9 +346,10 @@ bool DocumentLifecycle::restoreVersionAsNew(qint64 versionId, QString *error,
             *error = QStringLiteral("The managed document is unavailable.");
         return false;
     }
-    if (!QFileInfo(version.path).exists()) {
+    if (!managedPathIsSafe(version.path) ||
+        (!version.sha256.isEmpty() && sha256(version.path) != version.sha256)) {
         if (error)
-            *error = QStringLiteral("The version file is missing.");
+            *error = QCoreApplication::translate("DocumentLifecycle", "The version file is missing or failed its integrity check.");
         return false;
     }
     if (!managedPathIsSafe(document->managedPath)) {
@@ -329,17 +358,25 @@ bool DocumentLifecycle::restoreVersionAsNew(qint64 versionId, QString *error,
         return false;
     }
     // Preserve the current content as a version before replacing it.
-    QString ignored;
-    addVersion(document->id, QStringLiteral("Before restore"),
-               QStringLiteral("Created automatically before restoring version %1")
-                   .arg(version.versionNumber),
-               QStringLiteral("restore"), nullptr, &ignored);
+    qint64 previousVersionId = 0;
+    if (!addVersion(document->id, QCoreApplication::translate("DocumentLifecycle", "Before restore"),
+                    QCoreApplication::translate("DocumentLifecycle", "Created automatically before restoring version %1")
+                        .arg(version.versionNumber),
+                    QStringLiteral("restore"), &previousVersionId, error))
+        return false;
     if (!copyFile(version.path, document->managedPath, error))
         return false;
-    return addVersion(document->id,
-                      QStringLiteral("Restored from version %1").arg(version.versionNumber),
-                      QStringLiteral("Explicit restore of an earlier managed version."),
-                      QStringLiteral("restore"), newVersionId, error);
+    if (addVersion(document->id, QCoreApplication::translate("DocumentLifecycle", "Restored from version %1").arg(version.versionNumber),
+                   QCoreApplication::translate("DocumentLifecycle", "Explicit restore of an earlier managed version."),
+                   QStringLiteral("restore"), newVersionId, error))
+        return true;
+
+    const DocumentVersion previous = m_database->documentVersionById(previousVersionId);
+    QString rollbackError;
+    if (!copyFile(previous.path, document->managedPath, &rollbackError) && error)
+        *error = QCoreApplication::translate("DocumentLifecycle", "Restore could not be rolled back. The previous version is stored at %1. %2")
+                     .arg(previous.path, rollbackError);
+    return false;
 }
 
 bool DocumentLifecycle::duplicateVersionAsDocument(qint64 versionId,
@@ -375,8 +412,21 @@ bool DocumentLifecycle::duplicateVersionAsDocument(qint64 versionId,
     while (QFileInfo::exists(target))
         target = QDir(AppPaths::libraryDir())
                      .filePath(QStringLiteral("%1-copy-%2.pdf").arg(stem).arg(counter++));
-    if (!copyFile(version.path, target, error))
+    const QString canonicalData = QFileInfo(AppPaths::dataDir()).canonicalFilePath();
+    if (canonicalData.isEmpty() ||
+        QFileInfo(AppPaths::libraryDir()).canonicalFilePath() !=
+            QDir(canonicalData).filePath(QStringLiteral("library")) ||
+        !managedPathIsSafe(version.path)) {
+        if (error)
+            *error = QCoreApplication::translate("DocumentLifecycle", "The managed document path is outside DocForge storage.");
         return false;
+    }
+    QFile input(version.path);
+    if (!input.copy(target)) {
+        if (error)
+            *error = input.errorString();
+        return false;
+    }
     const qint64 id = m_database->addLibraryItem(
         target, target, source->title + QStringLiteral(" (version copy)"),
         source->pageCount);

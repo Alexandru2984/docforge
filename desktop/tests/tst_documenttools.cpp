@@ -107,6 +107,7 @@ private slots:
     void fillsTypedFormFields();
     void sanitizesSensitiveStructures();
     void redactsTerms();
+    void refusesToPublishAnEmptyRedaction();
     void comparesTextDocuments();
     void imposesNup();
     void imposesBooklet();
@@ -668,9 +669,32 @@ void TestDocumentTools::redactsTerms()
     QVERIFY(qpdfCheck(result.outputs.front()));
     const QString first = extracted(result.outputs.front(), 0);
     QVERIFY(!first.contains(QStringLiteral("Page one heading")));
+    QPdfDocument raster;
+    QCOMPARE(raster.load(result.outputs.front()), QPdfDocument::Error::None);
+    const QImage page = raster.render(0, QSize(595, 842));
+    QVERIFY(!page.isNull());
+    QVERIFY(qGray(page.pixel(300, 100)) < 20);
+    QVERIFY(qGray(page.pixel(25, 100)) > 235);
     QVERIFY(extracted(result.outputs.front(), 1).contains(
         QStringLiteral("Page two heading")));
     QCOMPARE(hashFile(source), sourceHash);
+}
+
+void TestDocumentTools::refusesToPublishAnEmptyRedaction()
+{
+    const QString source = fixturePath(QStringLiteral("simple.pdf"));
+    const QByteArray before = hashFile(source);
+    const QJsonObject plan{
+        {QStringLiteral("input"), source},
+        {QStringLiteral("pages"), QJsonArray{}},
+    };
+    const OperationResult result = runTool(
+        QStringLiteral("run_web_tool.py"), {QStringLiteral("redact.py")}, plan,
+        {source}, QStringLiteral("redacted.pdf"), QStringLiteral("redaction-empty"));
+    QVERIFY(!result.ok);
+    QVERIFY(result.outputs.isEmpty());
+    QVERIFY(QDir(outputDir(QStringLiteral("redaction-empty"))).isEmpty());
+    QCOMPARE(hashFile(source), before);
 }
 
 void TestDocumentTools::comparesTextDocuments()

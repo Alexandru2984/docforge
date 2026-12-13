@@ -4,6 +4,16 @@ Updated: 2026-12-13
 
 Version: 0.6.0 (automation, local lifecycle and professional reliability)
 
+## 0.6.1 independent stabilization
+
+The independent review verified the Linux build and corrected defects in backup
+and restore, managed file deletion, publication, workflow and batch handling,
+native text positioning, redaction, rendering, process cancellation, drafts
+and export. See [independent-review.md](independent-review.md) for reproducible
+findings, acceptance results and remaining limitations. Earlier sections
+below retain the evidence reported for their own milestones.
+
+
 ## Environment
 
 - Ubuntu (GNOME, Wayland) x86-64

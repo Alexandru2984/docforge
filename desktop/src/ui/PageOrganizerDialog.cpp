@@ -416,8 +416,12 @@ bool PageOrganizerDialog::saveDraftToFile(const QString &name,
             *error = file.errorString();
         return false;
     }
-    m_database->saveDraft(QStringLiteral("organizer"), QStringLiteral(""),
-                          name, path, 0, 0);
+    if (m_database->saveDraft(QStringLiteral("organizer"), QStringLiteral(""),
+                              name, path, 0, 0) <= 0) {
+        if (error)
+            *error = m_database->lastError();
+        return false;
+    }
     return true;
 }
 

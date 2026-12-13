@@ -477,8 +477,12 @@ bool NewDocumentDialog::saveDraftToFile(const QString &name,
             *error = file.errorString();
         return false;
     }
-    m_database->saveDraft(QStringLiteral("flow"), QStringLiteral(""), name,
-                          path, 0, 0);
+    if (m_database->saveDraft(QStringLiteral("flow"), QStringLiteral(""), name,
+                              path, 0, 0) <= 0) {
+        if (error)
+            *error = m_database->lastError();
+        return false;
+    }
     return true;
 }
 

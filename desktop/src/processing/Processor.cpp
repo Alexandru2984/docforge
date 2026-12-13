@@ -17,6 +17,7 @@
 #include <QPdfWriter>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTemporaryFile>
 
 #include <qpdf/QPDF.hh>
 #include <qpdf/QPDFExc.hh>
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <limits>
 #include <stdexcept>
 
@@ -92,35 +94,6 @@ bool samePath(const QString &first, const QString &second)
                                   Qt::CaseSensitivity::CaseInsensitive) == 0;
     return a.absoluteFilePath().compare(b.absoluteFilePath(),
                                         Qt::CaseSensitivity::CaseInsensitive) == 0;
-}
-
-QString uniqueTarget(const QString &directory, const QString &desiredName,
-                     const QStringList &inputs)
-{
-    const QFileInfo info(desiredName);
-    const QString suffix =
-        info.suffix().isEmpty() ? QString() : QStringLiteral(".") + info.suffix();
-    const QString stem = info.completeBaseName();
-    for (int attempt = 1; attempt < 1000; ++attempt) {
-        const QString name =
-            attempt == 1 ? desiredName
-                         : QStringLiteral("%1 (%2)%3").arg(stem).arg(attempt).arg(suffix);
-        const QString candidate = QDir(directory).filePath(name);
-        bool conflict = QFileInfo::exists(candidate);
-        if (!conflict) {
-            for (const QString &input : inputs) {
-                if (samePath(candidate, input)) {
-                    conflict = true;
-                    break;
-                }
-            }
-        }
-        if (!conflict)
-            return candidate;
-    }
-    fail(QStringLiteral("publish_failed"),
-         QCoreApplication::translate("Processor",
-                                     "No unique output name is available"));
 }
 
 QString lastLine(const QString &text)
@@ -202,6 +175,45 @@ int trailingNumber(const QString &name)
 }
 
 }  // namespace
+
+QString Processor::publishStagedOutput(const QString &source, const QString &directory,
+                                       const QString &name, const QStringList &inputs,
+                                       bool allowSuffix)
+{
+    const QFileInfo staged(source);
+    if (!staged.isFile() || staged.isSymLink() || staged.size() == 0)
+        return {};
+    const QString desired = allowSuffix ? sanitizeFileName(name) : QFileInfo(name).fileName();
+    const QFileInfo info(desired);
+    const QString stem = info.completeBaseName();
+    const QString suffix = info.suffix().isEmpty()
+                               ? QString()
+                               : QStringLiteral(".") + info.suffix();
+    const int attempts = allowSuffix ? 999 : 1;
+    for (int attempt = 1; attempt <= attempts; ++attempt) {
+        const QString candidate = QDir(directory).filePath(
+            attempt == 1 ? desired
+                         : QStringLiteral("%1 (%2)%3").arg(stem).arg(attempt).arg(suffix));
+        if (std::ranges::any_of(inputs, [&](const QString &input) {
+                return samePath(candidate, input);
+            }))
+            continue;
+        const QFileInfo target(candidate);
+        if (target.exists() || target.isSymLink())
+            continue;
+
+        // Both paths are on the destination filesystem. Creating a hard link
+        // publishes the complete file with an atomic no-replace operation.
+        std::error_code error;
+        std::filesystem::create_hard_link(staged.filesystemAbsoluteFilePath(),
+                                          target.filesystemAbsoluteFilePath(), error);
+        if (!error)
+            return candidate;
+        if (error != std::errc::file_exists)
+            return {};
+    }
+    return {};
+}
 
 QString Processor::suggestedBaseName(const QStringList &inputs)
 {
@@ -331,6 +343,8 @@ public:
             result.errorCode = QStringLiteral("processing_failed");
             result.errorMessage = QString::fromLocal8Bit(error.what());
         }
+        if (!result.ok && !result.outputs.isEmpty())
+            result.details.insert(QStringLiteral("partial"), true);
         result.durationMs = timer.elapsed();
         return result;
     }
@@ -386,7 +400,8 @@ private:
     }
 
     ProcessResult runTool(const QString &program, const QStringList &arguments,
-                          int timeoutMs, bool allowFailure = false)
+                          int timeoutMs, bool allowFailure = false,
+                          const QByteArray &standardInput = {})
     {
         checkCancel();
         ProcessSpec spec;
@@ -394,7 +409,8 @@ private:
         spec.arguments = arguments;
         spec.workingDirectory = m_stage->path();
         spec.timeoutMs = timeoutMs;
-        spec.maxOutputBytes = 32768;
+        spec.standardInput = standardInput;
+        spec.maxOutputBytes = standardInput.isEmpty() ? 32768 : 0;
         const ProcessResult result = runProcess(spec, m_callbacks.cancel);
         if (result.canceled)
             fail(QStringLiteral("canceled"),
@@ -514,10 +530,19 @@ private:
                                              "The operation produced an empty file"));
         const QString qpdf = toolPath(QStringLiteral("qpdf"));
         QStringList arguments;
-        if (!password.isEmpty())
-            arguments.append(QStringLiteral("--password=") + password);
+        QByteArray passwordInput;
+        if (!password.isEmpty()) {
+            passwordInput = password.toUtf8();
+            if (passwordInput.contains('\n') || passwordInput.contains('\r') ||
+                passwordInput.contains('\0'))
+                fail(QStringLiteral("invalid_output"),
+                     QCoreApplication::translate(
+                         "Processor", "The generated PDF failed structural validation"));
+            passwordInput.append('\n');
+            arguments.append(QStringLiteral("--password-file=-"));
+        }
         arguments << QStringLiteral("--check") << path;
-        const ProcessResult check = runTool(qpdf, arguments, 60000, true);
+        const ProcessResult check = runTool(qpdf, arguments, 60000, true, passwordInput);
         if (check.exitCode != 0)
             fail(QStringLiteral("invalid_output"),
                  QCoreApplication::translate(
@@ -658,7 +683,7 @@ private:
         QString stagedName = options.outputName.trimmed();
         if (stagedName.isEmpty())
             stagedName = QStringLiteral("output.pdf");
-        const QString outputPath = stagePath(stagedName);
+        const QString outputPath = stagePath(sanitizeFileName(stagedName));
         plan.insert(QStringLiteral("output"), outputPath);
         plan.insert(QStringLiteral("output_dir"), m_stage->path());
         plan.insert(QStringLiteral("stage"), m_stage->path());
@@ -675,19 +700,18 @@ private:
             QString fileName = QFileInfo(requested).fileName();
             if (fileName.isEmpty())
                 fileName = QStringLiteral("output-") + key;
-            plan.insert(key, stagePath(fileName));
+            plan.insert(key, stagePath(sanitizeFileName(fileName)));
         }
-        const QString planPath = stagePath(QStringLiteral("plan.json"));
-        QFile file(planPath);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+        QTemporaryFile file(stagePath(QStringLiteral(".docforge-plan-XXXXXX")));
+        const QByteArray bytes = QJsonDocument(plan).toJson(QJsonDocument::Compact);
+        if (!file.open() || file.write(bytes) != bytes.size() || !file.flush())
             fail(QStringLiteral("helper_failed"),
                  QCoreApplication::translate("Processor",
                                              "Cannot write the document plan"));
-        file.write(QJsonDocument(plan).toJson(QJsonDocument::Compact));
         file.close();
 
         const QStringList arguments =
-            QStringList{planPath} + options.helperArguments;
+            QStringList{file.fileName()} + options.helperArguments;
         progress(15);
         const ProcessResult result =
             runtime.run(options.helper, arguments, m_stage->path(), 900000,
@@ -781,7 +805,7 @@ private:
                 fail(QStringLiteral("invalid_output"),
                      QCoreApplication::translate(
                          "Processor", "The document tool produced an invalid path"));
-            if (!QFileInfo::exists(absolute) || QFileInfo(absolute).size() == 0)
+            if (!QFileInfo(absolute).isFile() || QFileInfo(absolute).size() == 0)
                 continue;
             if (kept.contains(absolute))
                 continue;
@@ -841,7 +865,7 @@ private:
 
     void addFile(const QString &path, const QString &name)
     {
-        m_outputs.append({path, name, false});
+        m_outputs.append({path, name, false, {}});
     }
 
     void publishOutputs(OperationResult &result)
@@ -853,12 +877,12 @@ private:
         for (const StagedOutput &output : m_outputs) {
             checkCancel();
             const QString target =
-                uniqueTarget(m_outputDir, sanitizeFileName(output.name), m_inputs);
-            if (!QFile::rename(output.path, target)) {
+                Processor::publishStagedOutput(output.path, m_outputDir, output.name, m_inputs);
+            if (target.isEmpty()) {
                 fail(QStringLiteral("publish_failed"),
                      QCoreApplication::translate("Processor",
                                                  "Cannot publish the output file: %1")
-                         .arg(QFileInfo(target).fileName()));
+                         .arg(sanitizeFileName(output.name)));
             }
             result.outputs.append(target);
         }
