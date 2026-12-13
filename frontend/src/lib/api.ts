@@ -34,6 +34,14 @@ function normalizeError(payload: unknown, status: number): ApiError {
   return new ApiError(status, code, message, body?.error?.details);
 }
 
+const SESSION_ENDED = new Set([
+  'authentication_required',
+  'session_expired',
+  'invalid_authorization',
+  'mfa_locked',
+  'request_failed',
+]);
+
 export async function api<T>(
   path: string,
   options: RequestInit & { json?: unknown } = {},
@@ -65,11 +73,14 @@ export async function api<T>(
       payload = null;
     }
   }
-  if (response.status === 401) {
-    window.dispatchEvent(new CustomEvent('docforge:unauthorized'));
-  }
   if (!response.ok) {
-    throw normalizeError(payload, response.status);
+    const error = normalizeError(payload, response.status);
+    // Only codes meaning the session itself is gone sign the user out. A 401
+    // for a wrong confirmation password or code keeps the session intact.
+    if (response.status === 401 && SESSION_ENDED.has(error.code)) {
+      window.dispatchEvent(new CustomEvent('docforge:unauthorized'));
+    }
+    throw error;
   }
   return payload as T;
 }
