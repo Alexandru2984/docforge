@@ -58,11 +58,11 @@ QString pdfInfoValue(const QString &path, const QString &key)
     try {
         QPDF pdf;
         pdf.processFile(QFile::encodeName(path).constData());
-        const QPDFObjectHandle info =
+        QPDFObjectHandle info =
             pdf.getTrailer().getKey(std::string("/Info"));
         if (!info.isDictionary())
             return {};
-        const QPDFObjectHandle value = info.getKey(key.toStdString());
+        QPDFObjectHandle value = info.getKey(key.toStdString());
         return value.isString() ? QString::fromStdString(value.getStringValue()) : QString();
     } catch (const std::exception &) {
         return {};
@@ -78,7 +78,7 @@ int pdfRotation(const QString &path, int pageIndex = 0)
         auto pages = helper.getAllPages();
         if (pageIndex < 0 || pageIndex >= int(pages.size()))
             return -1;
-        const QPDFObjectHandle rotation =
+        QPDFObjectHandle rotation =
             pages.at(size_t(pageIndex)).getAttribute("/Rotate", true);
         return rotation.isInteger() ? rotation.getIntValue() : 0;
     } catch (const std::exception &) {

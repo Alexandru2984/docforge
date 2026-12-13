@@ -744,12 +744,12 @@ void TestEditorExport::addsNativeAnnotations()
     QPDFPageDocumentHelper helper(pdf);
     auto pages = helper.getAllPages();
     QCOMPARE(int(pages.size()), 3);
-    const QPDFObjectHandle annotations = pages.at(0).getObjectHandle().getKey("/Annots");
+    QPDFObjectHandle annotations = pages.at(0).getObjectHandle().getKey("/Annots");
     QVERIFY(annotations.isArray());
     QCOMPARE(annotations.getArrayNItems(), 3);
     QStringList subtypes;
     for (int index = 0; index < annotations.getArrayNItems(); ++index) {
-        const QPDFObjectHandle annot = annotations.getArrayItem(index);
+        QPDFObjectHandle annot = annotations.getArrayItem(index);
         subtypes.append(QString::fromStdString(
             annot.getKey("/Subtype").getName()));
     }

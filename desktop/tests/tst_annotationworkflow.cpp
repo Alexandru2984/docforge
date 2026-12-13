@@ -51,12 +51,12 @@ int annotationCount(const QString &path, int page, QStringList *subtypes)
     pdf.processFile(QFile::encodeName(path).constData());
     QPDFPageDocumentHelper helper(pdf);
     auto pages = helper.getAllPages();
-    const QPDFObjectHandle annots =
+    QPDFObjectHandle annots =
         pages.at(size_t(page)).getObjectHandle().getKey("/Annots");
     if (!annots.isArray())
         return 0;
     for (int index = 0; index < annots.getArrayNItems(); ++index) {
-        const QPDFObjectHandle annot = annots.getArrayItem(index);
+        QPDFObjectHandle annot = annots.getArrayItem(index);
         if (subtypes)
             subtypes->append(QString::fromStdString(
                 annot.getKey("/Subtype").getName()));
@@ -146,7 +146,7 @@ void TestAnnotationWorkflow::addsAndPreservesAnnotations()
     // The pre-existing AcroForm field is preserved.
     QPDF pdf;
     pdf.processFile(QFile::encodeName(exported).constData());
-    const QPDFObjectHandle acroForm =
+    QPDFObjectHandle acroForm =
         pdf.getRoot().getKey("/AcroForm").getKey("/Fields");
     QVERIFY(acroForm.isArray());
     QCOMPARE(acroForm.getArrayNItems(), 1);
@@ -209,12 +209,12 @@ void TestAnnotationWorkflow::addsAndPreservesAnnotations()
     editedPdf.processFile(QFile::encodeName(edited).constData());
     QPDFPageDocumentHelper editedPages(editedPdf);
     auto pages = editedPages.getAllPages();
-    const QPDFObjectHandle editedAnnots =
+    QPDFObjectHandle editedAnnots =
         pages.at(0).getObjectHandle().getKey("/Annots");
     QCOMPARE(editedAnnots.getArrayNItems(), 2);
     QPDFObjectHandle editedSquare;
     for (int index = 0; index < editedAnnots.getArrayNItems(); ++index) {
-        const QPDFObjectHandle annot = editedAnnots.getArrayItem(index);
+        QPDFObjectHandle annot = editedAnnots.getArrayItem(index);
         if (annot.getKey("/Subtype").getName() == "/Square")
             editedSquare = annot;
     }
@@ -224,7 +224,7 @@ void TestAnnotationWorkflow::addsAndPreservesAnnotations()
              QStringLiteral("Edited square annotation"));
     QVERIFY(editedSquare.getKey("/AP").isDictionary());
     QVERIFY(editedSquare.getKey("/AP").getKey("/N").isStream());
-    const QPDFObjectHandle acro = editedPdf.getRoot().getKey("/AcroForm").getKey("/Fields");
+    QPDFObjectHandle acro = editedPdf.getRoot().getKey("/AcroForm").getKey("/Fields");
     QCOMPARE(acro.getArrayNItems(), 1);
 
     // Delete only the square; the widget remains.
