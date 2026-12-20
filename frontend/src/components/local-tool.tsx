@@ -24,6 +24,7 @@ interface Entry {
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp'];
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|bmp)$/i;
 // Tools that copy pages into a new file lose document-level structures.
 const COPYING_KINDS: LocalToolKind[] = ['merge', 'extract_pages', 'remove_pages', 'reverse_pages', 'reorder_pages', 'odd_even'];
 
@@ -58,7 +59,9 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
     (list: FileList | File[]) => {
       const all = Array.from(list);
       const accepted = all.filter((file) =>
-        images ? IMAGE_TYPES.includes(file.type) : file.type === 'application/pdf' || /\.pdf$/i.test(file.name),
+        images
+          ? IMAGE_TYPES.includes(file.type) || IMAGE_EXT_RE.test(file.name)
+          : file.type === 'application/pdf' || /\.pdf$/i.test(file.name),
       );
       setNotice(accepted.length < all.length ? t('local.skipped') : '');
       setError('');
@@ -137,13 +140,20 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
         bytes = await imagesToPdf(entries.map((entry) => entry.file), pageSize);
       } else if (kind === 'merge') {
         if (entries.length < 2) throw new LocalToolError('missing_input');
-        const buffers = await Promise.all(entries.map(async (entry) => new Uint8Array(await entry.file.arrayBuffer())));
+        const buffers: Uint8Array[] = [];
+        for (const entry of entries) {
+          buffers.push(new Uint8Array(await entry.file.arrayBuffer()));
+        }
         bytes = await mergePdfs(buffers);
       } else {
         const source = new Uint8Array(await entries[0].file.arrayBuffer());
         bytes = await runPageTool(kind, source, { pages, angle, parity });
       }
-      const blob = new Blob([bytes.slice().buffer], { type: 'application/pdf' });
+      const buffer =
+        bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+          ? (bytes.buffer as ArrayBuffer)
+          : bytes.slice().buffer;
+      const blob = new Blob([buffer], { type: 'application/pdf' });
       const name = outputName(kind, entries[0]?.file.name ?? 'document.pdf');
       setResult({ blob, name });
       downloadBlobUrl(blob, name);

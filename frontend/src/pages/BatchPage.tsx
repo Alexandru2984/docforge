@@ -51,9 +51,21 @@ export function BatchPage() {
     );
     return workflowKinds.filter((item) => allowed.has(item));
   }, [capabilities.data]);
-  const docs = (documents.data?.documents ?? []).filter(
-    (doc) => doc.status === 'ready' && !doc.is_trashed,
-  );
+  const docs = (documents.data?.documents ?? []).filter((doc) => {
+    if (doc.status !== 'ready' || doc.is_trashed) return false;
+    if (kind === 'images_to_pdf') return doc.mime.startsWith('image/');
+    if (kind === 'office_to_pdf') {
+      return (
+        doc.mime.includes('word') ||
+        doc.mime.includes('spreadsheet') ||
+        doc.mime.includes('presentation') ||
+        doc.mime.includes('opendocument') ||
+        doc.mime === 'text/plain' ||
+        doc.mime === 'application/rtf'
+      );
+    }
+    return doc.mime === 'application/pdf';
+  });
   const selectedDocs = docs.filter((doc) => selected.has(doc.id));
   const signed = selectedDocs.some(
     (doc) => (doc.analysis.signatures?.length ?? 0) > 0,

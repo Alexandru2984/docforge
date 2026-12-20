@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Download,
@@ -67,6 +67,8 @@ export function LibraryPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkFolder, setBulkFolder] = useState('');
   const [bulkTag, setBulkTag] = useState('');
+  const [limit, setLimit] = useState(60);
+  const loadSeqRef = useRef(0);
   usePageMeta({ title: 'Library — DocForge', noindex: true });
 
   // React to "?upload=1" on every navigation, not only on mount, so the
@@ -88,6 +90,7 @@ export function LibraryPage() {
   }, []);
 
   const load = async (silent = false) => {
+    const seq = ++loadSeqRef.current;
     if (!silent) setLoading(true);
     setError('');
     try {
@@ -96,15 +99,17 @@ export function LibraryPage() {
       if (folder !== 'all' && folder !== 'favorites') search.set('folder', folder);
       if (favorite) search.set('favorite', 'true');
       search.set('sort', sort);
-      search.set('limit', '60');
+      search.set('limit', String(limit));
       const response = await api<DocumentListResponse>(`/documents?${search.toString()}`);
+      if (seq !== loadSeqRef.current) return;
       setDocuments(response.documents);
       setTotal(response.total);
       if (!silent) void refreshAuth();
     } catch (reason) {
+      if (seq !== loadSeqRef.current) return;
       setError(reason instanceof Error ? reason.message : t('common.error'));
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   };
 
@@ -114,9 +119,10 @@ export function LibraryPage() {
       .catch(() => undefined);
 
   useEffect(() => {
+    setSelected(new Set());
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, folder, sort, favorite]);
+  }, [debouncedQuery, folder, sort, favorite, limit]);
 
   useEffect(() => {
     void loadFolders();
@@ -214,18 +220,23 @@ export function LibraryPage() {
   const deleteSelected = async () => {
     setBulkBusy(true);
     let removed = 0;
+    let failed = 0;
     for (const doc of selectedDocs) {
       try {
         await api(`/documents/${doc.id}`, { method: 'DELETE' });
         removed += 1;
       } catch {
-        // Continue deleting the rest; the final refresh shows the truth.
+        failed += 1;
       }
     }
     setBulkBusy(false);
     setBulkDelete(false);
     setSelected(new Set());
-    toast.success(t('library.deleted'), `${removed}`);
+    if (failed > 0) {
+      toast.error(t('common.error'), `${removed} deleted, ${failed} failed.`);
+    } else {
+      toast.success(t('library.deleted'), `${removed}`);
+    }
     void load(true);
   };
 
@@ -585,7 +596,7 @@ export function LibraryPage() {
                     <span className="hidden text-xs text-muted sm:block">
                       {new Date(doc.created_at).toLocaleDateString(language === 'ro' ? 'ro-RO' : 'en-GB')}
                     </span>
-                    <span className="flex justify-end">
+                    <span className="flex justify-end gap-1">
                       <Button
                         variant="ghost"
                         size="sm"
@@ -593,9 +604,26 @@ export function LibraryPage() {
                       >
                         {t('common.open')}
                       </Button>
+                      {doc.mime === 'application/pdf' && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="hidden sm:inline-flex"
+                          onClick={() => navigate(`/app/documents/${doc.id}/edit`)}
+                        >
+                          {t('common.edit')}
+                        </Button>
+                      )}
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+            {documents.length < total && !loading && (
+              <div className="mt-4 flex justify-center">
+                <Button variant="outline" onClick={() => setLimit((current) => current + 60)}>
+                  Load more ({documents.length} / {total})
+                </Button>
               </div>
             )}
           </div>

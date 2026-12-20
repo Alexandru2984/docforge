@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -46,8 +47,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [storageUsed, setStorageUsed] = useState(0);
   const [documentCount, setDocumentCount] = useState(0);
+  const sessionEpoch = useRef(0);
 
   const applySession = useCallback((payload: SessionPayload) => {
+    sessionEpoch.current += 1;
     setCsrfToken(payload.csrf_token ?? '');
     setUserState(payload.user);
     setStorageUsed(payload.storage_used ?? 0);
@@ -55,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clear = useCallback(() => {
+    sessionEpoch.current += 1;
     setCsrfToken('');
     setUserState(null);
     setStorageUsed(0);
@@ -62,27 +66,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(async () => {
+    const epoch = sessionEpoch.current;
     try {
       const payload = await api<SessionPayload>('/auth/me');
-      applySession(payload);
+      if (epoch === sessionEpoch.current) applySession(payload);
     } catch (error) {
       const status =
         error && typeof error === 'object' && 'status' in error
           ? (error as { status: number }).status
           : 0;
-      if (status === 401) clear();
-      else throw error;
+      if (status === 401 && epoch === sessionEpoch.current) clear();
+      else if (status !== 401) throw error;
     }
   }, [applySession, clear]);
 
   useEffect(() => {
     let mounted = true;
+    const epoch = sessionEpoch.current;
     (async () => {
       try {
         const payload = await api<SessionPayload>('/auth/me');
-        if (mounted) applySession(payload);
+        if (mounted && epoch === sessionEpoch.current) applySession(payload);
       } catch {
-        if (mounted) clear();
+        if (mounted && epoch === sessionEpoch.current) clear();
       } finally {
         if (mounted) setLoading(false);
       }

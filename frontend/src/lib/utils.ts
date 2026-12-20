@@ -90,6 +90,45 @@ export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+export function uid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function safeStorageGet(storage: 'local' | 'session', key: string): string | null {
+  try {
+    const target = storage === 'local' ? window.localStorage : window.sessionStorage;
+    return target.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+export function safeStorageSet(storage: 'local' | 'session', key: string, value: string): void {
+  try {
+    const target = storage === 'local' ? window.localStorage : window.sessionStorage;
+    target.setItem(key, value);
+  } catch {
+    // Storage may be unavailable in restricted/private contexts.
+  }
+}
+
+export function safeStorageRemove(storage: 'local' | 'session', key: string): void {
+  try {
+    const target = storage === 'local' ? window.localStorage : window.sessionStorage;
+    target.removeItem(key);
+  } catch {
+    // Ignore restricted storage errors.
+  }
+}
+
+export function isSafeImageDataUrl(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  return /^data:image\/(?:png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(value);
+}
+
 export function copyText(text: string): Promise<void> {
   if (navigator.clipboard?.writeText) return navigator.clipboard.writeText(text);
   const area = document.createElement('textarea');

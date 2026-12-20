@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { safeStorageGet, safeStorageSet } from '@/lib/utils';
 
 export type Theme = 'light' | 'dark' | 'system';
 
@@ -28,7 +29,7 @@ function resolve(theme: Theme): 'light' | 'dark' {
 }
 
 function initialTheme(): Theme {
-  const saved = localStorage.getItem('docforge-theme');
+  const saved = safeStorageGet('local', 'docforge-theme');
   if (saved === 'light' || saved === 'dark' || saved === 'system') return saved;
   return 'system';
 }
@@ -45,8 +46,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setResolved(next);
       document.documentElement.classList.toggle('dark', next === 'dark');
       document.documentElement.dataset.theme = theme;
-      const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.setAttribute('content', next === 'dark' ? '#0d0b0a' : '#f4f2ee');
+      document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+        meta.setAttribute('content', next === 'dark' ? '#0d0b0a' : '#f4f2ee');
+      });
     };
     apply();
     const media = window.matchMedia('(prefers-color-scheme: dark)');
@@ -55,7 +57,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   const setTheme = useCallback((next: Theme) => {
-    localStorage.setItem('docforge-theme', next);
+    safeStorageSet('local', 'docforge-theme', next);
     setThemeState(next);
   }, []);
 

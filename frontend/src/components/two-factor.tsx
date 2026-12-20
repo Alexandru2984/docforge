@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Copy, Download, KeyRound, RefreshCw, Shield } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useI18n, errorMessage } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
 import type { User } from '@/lib/types';
@@ -74,6 +75,7 @@ function RecoveryCodesDialog({
 
 export function TwoFactorCard({ user }: { user: User }) {
   const { t } = useI18n();
+  const { refresh } = useAuth();
   const toast = useToast();
   const [secret, setSecret] = useState('');
   const [uri, setUri] = useState('');
@@ -141,7 +143,7 @@ export function TwoFactorCard({ user }: { user: User }) {
       } else {
         await api('/auth/totp/disable', { method: 'POST', json: { password, code } });
         toast.success(t('security.totpDisabledToast'));
-        window.location.reload();
+        await refresh();
       }
       setPassword('');
       setCode('');
@@ -151,8 +153,7 @@ export function TwoFactorCard({ user }: { user: User }) {
 
   const finishCodes = () => {
     setCodes([]);
-    // Enabling changes the account state; reload so every view sees it.
-    if (!user.totp_enabled) window.location.reload();
+    void refresh();
   };
 
   return (

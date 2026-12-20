@@ -2848,6 +2848,8 @@ const ro: Record<string, string> = {
 // Exported for the translation completeness test.
 export const dictionaries: Record<Language, Record<string, string>> = { en, ro };
 
+import { safeStorageGet, safeStorageSet } from '@/lib/utils';
+
 interface I18nValue {
   language: Language;
   setLanguage: (language: Language) => void;
@@ -2857,7 +2859,7 @@ interface I18nValue {
 const I18nContext = createContext<I18nValue | null>(null);
 
 function initialLanguage(): Language {
-  const saved = localStorage.getItem('docforge-language');
+  const saved = safeStorageGet('local', 'docforge-language');
   if (saved === 'en' || saved === 'ro') return saved;
   return navigator.language?.toLowerCase().startsWith('ro') ? 'ro' : 'en';
 }
@@ -2872,7 +2874,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   }, [language]);
 
   const setLanguage = useCallback((next: Language) => {
-    localStorage.setItem('docforge-language', next);
+    safeStorageSet('local', 'docforge-language', next);
     setLanguageState(next);
   }, []);
 

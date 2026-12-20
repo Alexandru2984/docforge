@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Download, FileText, Link2Off, Lock, ShieldCheck } from 'lucide-react';
 import { api, ApiError } from '@/lib/api';
 import { errorMessage, useI18n } from '@/lib/i18n';
 import { usePageMeta } from '@/lib/hooks';
 import type { PublicShare } from '@/lib/types';
-import { formatBytes, formatDateTime } from '@/lib/utils';
+import { downloadBlobUrl, formatBytes, formatDateTime } from '@/lib/utils';
 import { Alert, Button, ButtonLink, Card, Field, Input, Spinner } from '@/components/ui';
 
 type State =
@@ -25,7 +25,7 @@ export function SharePage() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [started, setStarted] = useState(false);
-  const formRef = useRef<HTMLFormElement>(null);
+  const [downloadError, setDownloadError] = useState('');
   usePageMeta({ title: `${t('sharePage.title')} — DocForge`, noindex: true });
 
   const lookup = async (withPassword?: string) => {
@@ -60,11 +60,37 @@ export function SharePage() {
     setBusy(false);
   };
 
-  // A native form POST lets the browser stream the file to disk instead of
-  // buffering it in memory.
-  const download = () => {
-    setStarted(true);
-    formRef.current?.submit();
+  // Stream download via fetch so errors surface inline instead of replacing the
+  // page with a raw JSON error payload.
+  const download = async () => {
+    if (state.kind !== 'ready') return;
+    setBusy(true);
+    setDownloadError('');
+    try {
+      const body = new URLSearchParams();
+      body.set('token', token);
+      if (password) body.set('password', password);
+      const response = await fetch('/api/v1/public/shares/download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body,
+      });
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
+        throw new ApiError(
+          response.status,
+          payload?.error?.code ?? 'network_error',
+          payload?.error?.message ?? 'Download failed',
+        );
+      }
+      const blob = await response.blob();
+      downloadBlobUrl(blob, state.share.name);
+      setStarted(true);
+    } catch (reason) {
+      setDownloadError(errorMessage(t, reason));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const unavailableText =
@@ -157,11 +183,12 @@ export function SharePage() {
                 </div>
               )}
             </dl>
-            <form ref={formRef} method="post" action="/api/v1/public/shares/download" className="hidden">
-              <input type="hidden" name="token" value={token} />
-              <input type="hidden" name="password" value={password} />
-            </form>
-            <Button size="lg" onClick={download} className="mt-5 w-full justify-center gap-2">
+            {downloadError && (
+              <Alert tone="danger" className="mt-4">
+                <span role="alert">{downloadError}</span>
+              </Alert>
+            )}
+            <Button size="lg" onClick={() => void download()} loading={busy} className="mt-5 w-full justify-center gap-2">
               <Download className="size-4" />
               {t('common.download')}
             </Button>

@@ -54,7 +54,7 @@ export function InspectPage() {
     link.href = url;
     link.download = `${doc.name.replace(/\.pdf$/i, '')}-inspection.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   };
 
   return (
@@ -157,8 +157,8 @@ export function InspectPage() {
           <p className="mt-2 text-sm text-muted">{t('common.none')}</p>
         ) : (
           <ul className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {fonts.map((font) => (
-              <li key={`${font.base_font}-${font.subtype}`} className="rounded-lg border border-line p-2 text-xs">
+            {fonts.map((font, index) => (
+              <li key={`${font.base_font}-${font.subtype}-${index}`} className="rounded-lg border border-line p-2 text-xs">
                 <p className="break-words font-medium">{font.base_font}</p>
                 <p className="mt-0.5 text-muted">
                   {font.subtype} · {font.embedded ? t('inspect.embedded') : t('inspect.notEmbedded')}

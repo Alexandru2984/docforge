@@ -130,25 +130,37 @@ export function usePageMeta(options: {
       canonicalTag?.remove();
     }
 
+    const previousHreflangs = Array.from(
+      document.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]'),
+    ).map((el) => ({ hreflang: el.hreflang, href: el.href }));
     document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((tag) => tag.remove());
     if (canonical && !noindex) {
-      const { origin, pathname } = new URL(canonical);
-      const route = publicRoute(pathname);
-      if (route) {
-        for (const language of ['en', 'ro', 'x-default'] as const) {
-          const link = document.createElement('link');
-          link.rel = 'alternate';
-          link.hreflang = language;
-          link.href = origin + localizedPublicPath(route.englishPath, language === 'ro' ? 'ro' : 'en');
-          document.head.appendChild(link);
+      try {
+        const { origin, pathname } = new URL(canonical);
+        const route = publicRoute(pathname);
+        if (route) {
+          for (const language of ['en', 'ro', 'x-default'] as const) {
+            const link = document.createElement('link');
+            link.rel = 'alternate';
+            link.hreflang = language;
+            link.href = origin + localizedPublicPath(route.englishPath, language === 'ro' ? 'ro' : 'en');
+            document.head.appendChild(link);
+          }
+          metaTag('property', 'og:locale').content = route.language === 'ro' ? 'ro_RO' : 'en_US';
         }
-        metaTag('property', 'og:locale').content = route.language === 'ro' ? 'ro_RO' : 'en_US';
+      } catch {
+        // Ignore malformed canonical URLs.
       }
     }
 
-    let jsonLdTag = document.querySelector<HTMLScriptElement>(
+    const existingJsonLd = document.querySelector<HTMLScriptElement>(
       'script[data-docforge="static"], script[data-docforge="page"]',
     );
+    const previousJsonLd = existingJsonLd ? {
+      type: existingJsonLd.dataset.docforge,
+      text: existingJsonLd.textContent ?? '',
+    } : null;
+    let jsonLdTag = existingJsonLd;
     if (jsonLd) {
       if (!jsonLdTag) {
         jsonLdTag = document.createElement('script');
@@ -169,7 +181,22 @@ export function usePageMeta(options: {
       });
       if (canonicalTag && previousCanonical !== undefined)
         canonicalTag.href = previousCanonical;
-      jsonLdTag?.remove();
+      document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((tag) => tag.remove());
+      for (const item of previousHreflangs) {
+        const link = document.createElement('link');
+        link.rel = 'alternate';
+        link.hreflang = item.hreflang;
+        link.href = item.href;
+        document.head.appendChild(link);
+      }
+      if (jsonLd) {
+        if (previousJsonLd && jsonLdTag) {
+          jsonLdTag.dataset.docforge = previousJsonLd.type ?? 'static';
+          jsonLdTag.textContent = previousJsonLd.text;
+        } else {
+          jsonLdTag?.remove();
+        }
+      }
     };
   }, [title, description, noindex, canonical, image, type, jsonLd]);
 }

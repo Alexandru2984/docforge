@@ -38,33 +38,34 @@ function ComparePageCanvas({
   useEffect(() => {
     if (!visible || width <= 0) return;
     let cancelled = false;
+    let renderTask: { cancel: () => void } | null = null;
+    const canvas = canvasRef.current;
     (async () => {
       const page = await pdf.getPage(pageNumber);
-      if (cancelled || !canvasRef.current) return;
+      if (cancelled || !canvas) return;
       const base = page.getViewport({ scale: 1 });
       const scale = width / Math.max(1, base.width);
       const viewport = page.getViewport({ scale });
       setHeight(viewport.height);
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const canvas = canvasRef.current;
       canvas.width = Math.floor(viewport.width * ratio);
       canvas.height = Math.floor(viewport.height * ratio);
       canvas.style.width = `${viewport.width}px`;
       canvas.style.height = `${viewport.height}px`;
       const context = canvas.getContext('2d');
       if (!context) return;
-      await page
-        .render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-        })
-        .promise.catch(() => undefined);
+      const task = page.render({
+        canvas,
+        canvasContext: context,
+        viewport,
+        transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+      });
+      renderTask = task;
+      await task.promise.catch(() => undefined);
     })();
     return () => {
       cancelled = true;
-      const canvas = canvasRef.current;
+      renderTask?.cancel();
       if (canvas) {
         canvas.width = 0;
         canvas.height = 0;
@@ -168,18 +169,30 @@ function OverlayCompare({
   width: number;
   opacity: number;
 }) {
+  const { t } = useI18n();
   const [leftPdf, setLeftPdf] = useState<PDFDocumentProxy | null>(null);
   const [rightPdf, setRightPdf] = useState<PDFDocumentProxy | null>(null);
+  const [overlayError, setOverlayError] = useState('');
   useEffect(() => {
+    let active = true;
+    setOverlayError('');
+    setLeftPdf(null);
+    setRightPdf(null);
     const leftTask = openPdf(left.download_url);
     const rightTask = openPdf(right.download_url);
-    leftTask.promise.then(setLeftPdf).catch(() => undefined);
-    rightTask.promise.then(setRightPdf).catch(() => undefined);
+    leftTask.promise
+      .then((document) => active && setLeftPdf(document))
+      .catch((reason) => active && setOverlayError(errorMessage(t, reason)));
+    rightTask.promise
+      .then((document) => active && setRightPdf(document))
+      .catch((reason) => active && setOverlayError(errorMessage(t, reason)));
     return () => {
+      active = false;
       void leftTask.destroy();
       void rightTask.destroy();
     };
-  }, [left.download_url, right.download_url]);
+  }, [left.download_url, right.download_url, t]);
+  if (overlayError) return <Alert tone="danger">{overlayError}</Alert>;
   if (!leftPdf || !rightPdf) {
     return (
       <div className="flex h-96 items-center justify-center rounded-xl border border-line bg-surface">
@@ -250,13 +263,18 @@ export function ComparePage() {
   useEffect(() => {
     const node = gridRef.current;
     if (!node) return;
+    const updateWidth = (rectWidth: number) => {
+      const twoCols = window.matchMedia('(min-width: 1024px)').matches;
+      setWidth(twoCols ? Math.max(240, rectWidth / 2 - 6) : Math.max(240, rectWidth));
+    };
+    updateWidth(node.getBoundingClientRect().width);
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
-      if (rect) setWidth(rect.width / 2);
+      if (rect) updateWidth(rect.width);
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [mode, docs]);
 
   const syncScroll = (target: 'left' | 'right', ratio: number) => {
     if (!sync || syncing.current) return;
@@ -297,8 +315,8 @@ export function ComparePage() {
           <Button variant={mode === 'overlay' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('overlay')}>
             <Layers className="size-3.5" /> Overlay
           </Button>
-          <Button variant={sync ? 'secondary' : 'outline'} size="sm" onClick={() => setSync(!sync)}>
-            {t('viewer.continuous')}
+          <Button variant={sync ? 'secondary' : 'outline'} size="sm" onClick={() => setSync(!sync)} aria-pressed={sync}>
+            Sync scroll
           </Button>
           <ButtonLink to={`/app/tools/compare?doc=${docs[0].id}`} size="sm" variant="outline">
             <RefreshCw className="size-3.5" /> {t('tools.run')}

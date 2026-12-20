@@ -13,6 +13,7 @@ import { usePageMeta } from '@/lib/hooks';
 import { useToast } from '@/lib/toast';
 import type { DraftSummary } from '@/lib/types';
 import {
+  Alert,
   Button,
   ButtonLink,
   Card,
@@ -31,6 +32,7 @@ export function DraftsPage() {
   const toast = useToast();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [rename, setRename] = useState<DraftSummary | null>(null);
   const [deleteDraft, setDeleteDraft] = useState<DraftSummary | null>(null);
   const [name, setName] = useState('');
@@ -38,8 +40,11 @@ export function DraftsPage() {
 
   const load = () =>
     api<{ drafts: DraftSummary[] }>('/drafts')
-      .then((response) => setDrafts(response.drafts))
-      .catch(() => undefined)
+      .then((response) => {
+        setDrafts(response.drafts);
+        setError('');
+      })
+      .catch((reason) => setError(errorMessage(t, reason)))
       .finally(() => setLoading(false));
 
   useEffect(() => {
@@ -69,6 +74,7 @@ export function DraftsPage() {
         </h1>
         <p className="mt-1 text-sm text-muted">{t('drafts.subtitle')}</p>
       </div>
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
         <div className="flex justify-center py-20">
@@ -193,7 +199,7 @@ export function DraftsPage() {
       <Dialog
         open={Boolean(deleteDraft)}
         onClose={() => setDeleteDraft(null)}
-        title={t('drafts.deleted')}
+        title={t('common.delete')}
         description={t('drafts.deleteBody')}
         footer={
           <>

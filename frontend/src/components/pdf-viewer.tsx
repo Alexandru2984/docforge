@@ -241,7 +241,7 @@ function PdfPageView({
   }, [pdf, pageNumber, scale, rotation, visible]);
 
   useEffect(() => {
-    if (textRef.current && query) highlightTextLayer(textRef.current, query);
+    if (textRef.current) highlightTextLayer(textRef.current, query);
   }, [query, rendered]);
 
   const placeholderHeight = size.height || 780;
@@ -336,25 +336,33 @@ function PdfThumbnail({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
+    let renderTask: { cancel: () => void } | null = null;
+    const canvas = canvasRef.current;
     (async () => {
       const page = await pdf.getPage(pageNumber);
-      if (cancelled || !canvasRef.current) return;
+      if (cancelled || !canvas) return;
       const viewport = page.getViewport({ scale: 0.22 });
-      const canvas = canvasRef.current;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.floor(viewport.width * ratio);
       canvas.height = Math.floor(viewport.height * ratio);
       const context = canvas.getContext('2d');
       if (!context) return;
-      await page.render({
+      const task = page.render({
         canvas,
         canvasContext: context,
         viewport,
         transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-      }).promise.catch(() => undefined);
+      });
+      renderTask = task;
+      await task.promise.catch(() => undefined);
     })();
     return () => {
       cancelled = true;
+      renderTask?.cancel();
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     };
   }, [pdf, pageNumber, visible]);
 
@@ -459,8 +467,11 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchDone, setSearchDone] = useState(false);
+  const [retryToken, setRetryToken] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<HTMLDivElement>(null);
+  const searchRunRef = useRef(0);
+  const visibilityMapRef = useRef<Map<number, number>>(new Map());
 
   useEffect(() => {
     let active = true;
@@ -542,10 +553,10 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
       task.destroy().catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [url]);
+  }, [url, retryToken]);
 
   useEffect(() => {
-    const node = viewerRef.current;
+    const node = scrollRef.current;
     if (!node) return;
     const observer = new ResizeObserver((entries) => {
       const rect = entries[0]?.contentRect;
@@ -592,8 +603,44 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
   }, [single, pdf, numPages]);
 
   const onVisible = useCallback((page: number) => {
-    setCurrentPage(page);
+    visibilityMapRef.current.set(page, Date.now());
   }, []);
+
+  useEffect(() => {
+    if (single || !pdf) return;
+    const root = scrollRef.current;
+    if (!root) return;
+    let raf = 0;
+    const computeActive = () => {
+      raf = 0;
+      const rootRect = root.getBoundingClientRect();
+      const center = rootRect.top + rootRect.height * 0.35;
+      let bestPage = 1;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      const nodes = root.querySelectorAll<HTMLElement>('[data-page]');
+      nodes.forEach((node) => {
+        const rect = node.getBoundingClientRect();
+        const pageNo = Number(node.dataset.page);
+        if (!pageNo) return;
+        const dist = rect.top <= center && rect.bottom >= center
+          ? 0
+          : Math.min(Math.abs(rect.top - center), Math.abs(rect.bottom - center));
+        if (dist < bestDistance) {
+          bestDistance = dist;
+          bestPage = pageNo;
+        }
+      });
+      if (bestPage > 0) setCurrentPage(bestPage);
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(computeActive);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [single, pdf, numPages]);
 
   const toggleFullscreen = async () => {
     if (!viewerRef.current) return;
@@ -618,7 +665,9 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
       if (
         target.tagName === 'INPUT' ||
         target.tagName === 'TEXTAREA' ||
-        target.isContentEditable
+        target.tagName === 'SELECT' ||
+        target.isContentEditable ||
+        document.querySelector('dialog[open]')
       )
         return;
       if (event.key === 'ArrowDown' || event.key === 'PageDown') {
@@ -641,12 +690,19 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
 
   const searchDocument = async () => {
     const needle = query.trim();
-    if (!pdf || !needle) return;
+    const runId = ++searchRunRef.current;
+    if (!pdf || !needle) {
+      setSearchHits([]);
+      setSearching(false);
+      setSearchDone(false);
+      return;
+    }
     setSearching(true);
     setSearchDone(false);
     const hits: SearchHit[] = [];
     const maxPages = Math.min(pdf.numPages, 500);
     for (let pageNumber = 1; pageNumber <= maxPages; pageNumber += 1) {
+      if (searchRunRef.current !== runId) return;
       try {
         const page = await pdf.getPage(pageNumber);
         const content = await page.getTextContent();
@@ -673,6 +729,7 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
     }
+    if (searchRunRef.current !== runId) return;
     setSearchHits(hits);
     setSearching(false);
     setSearchDone(true);
@@ -927,7 +984,7 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
             <div className="flex h-full min-h-64 flex-col items-center justify-center gap-3 text-center">
               <FileSearch className="size-8 text-muted" />
               <p className="text-sm text-muted">{error}</p>
-              <Button variant="outline" size="sm" onClick={() => window.location.reload()}>
+              <Button variant="outline" size="sm" onClick={() => setRetryToken((v) => v + 1)}>
                 {t('common.retry')}
               </Button>
             </div>
@@ -949,10 +1006,7 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
                 {Array.from({ length: numPages }, (_, index) => {
                   const pageNumber = index + 1;
                   const gap = 12;
-                  const estimatedHeight =
-                    (baseSize.height / baseSize.width) *
-                      (containerSize.width - 56) +
-                    gap;
+                  const estimatedHeight = baseSize.height * scale + gap;
                   return (
                     <div
                       key={pageNumber}

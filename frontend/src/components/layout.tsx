@@ -38,7 +38,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
 import { useTheme, type Theme } from '@/lib/theme';
-import { cn, formatBytes, initials } from '@/lib/utils';
+import { cn, formatBytes, initials, safeStorageGet, safeStorageSet } from '@/lib/utils';
 import { useJobWatcher } from '@/lib/job-watcher';
 import { ShortcutsDialog, useWorkspaceShortcuts } from '@/components/shortcuts';
 import { Badge, Button, ButtonLink, Menu as PopMenu, MenuItem } from '@/components/ui';
@@ -162,6 +162,10 @@ export function PublicHeader() {
   const helpPath = localizedPublicPath('/help', language);
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const location = useLocation();
+  useEffect(() => {
+    setOpen(false);
+  }, [location.pathname]);
   return (
     <header className="sticky top-0 z-30 border-b border-line/70 bg-canvas/88 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -240,12 +244,20 @@ export function PublicHeader() {
               {t('nav.help')}
             </Link>
             <div className="mt-2 flex gap-2 border-t border-line pt-3">
-              <ButtonLink variant="outline" size="sm" className="flex-1" to="/login">
-                {t('nav.login')}
-              </ButtonLink>
-              <ButtonLink size="sm" className="flex-1" to="/register">
-                {t('nav.register')}
-              </ButtonLink>
+              {user ? (
+                <ButtonLink size="sm" className="flex-1" to="/app">
+                  {t('nav.openApp')}
+                </ButtonLink>
+              ) : (
+                <>
+                  <ButtonLink variant="outline" size="sm" className="flex-1" to="/login">
+                    {t('nav.login')}
+                  </ButtonLink>
+                  <ButtonLink size="sm" className="flex-1" to="/register">
+                    {t('nav.register')}
+                  </ButtonLink>
+                </>
+              )}
             </div>
           </nav>
         </div>
@@ -309,6 +321,12 @@ export function PublicFooter() {
 export function PublicLayout() {
   return (
     <div className="flex min-h-screen flex-col">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-contrast"
+      >
+        Skip to content
+      </a>
       <PublicHeader />
       <main id="main" className="flex-1">
         <Outlet />
@@ -376,7 +394,7 @@ function MobileNav() {
 }
 
 export function AppShell() {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const { user, logout, storageUsed } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
@@ -384,7 +402,7 @@ export function AppShell() {
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [quotaDismissed, setQuotaDismissed] = useState(
-    () => sessionStorage.getItem('docforge.quotaDismissed') === '1',
+    () => safeStorageGet('session', 'docforge.quotaDismissed') === '1',
   );
   useJobWatcher();
   useWorkspaceShortcuts({
@@ -395,6 +413,20 @@ export function AppShell() {
   useEffect(() => {
     setDrawer(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!drawer) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawer(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [drawer]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -431,7 +463,7 @@ export function AppShell() {
           {t('library.upload')}
         </ButtonLink>
       </div>
-      <nav className="flex-1 space-y-1 px-3" aria-label="Workspace">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Workspace">
         {navItems.map((item) => (
           <NavLink
             key={item.to}
@@ -470,7 +502,7 @@ export function AppShell() {
         )}
         <div className="my-2 border-t border-line" />
         <NavLink
-          to="/help"
+          to={localizedPublicPath('/help', language)}
           className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-ink"
         >
           <HelpCircle className="size-4" />
@@ -493,7 +525,7 @@ export function AppShell() {
             />
           </div>
           <p className="mt-2 text-[11px] text-muted">
-            {formatBytes(storageUsed)} / {formatBytes(quota)}
+            {formatBytes(storageUsed, language)} / {formatBytes(quota, language)}
           </p>
         </div>
       </div>
@@ -512,7 +544,12 @@ export function AppShell() {
         {sidebar}
       </aside>
       {drawer && (
-        <div className="fixed inset-0 z-40 lg:hidden">
+        <div
+          className="fixed inset-0 z-40 lg:hidden"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('nav.menu')}
+        >
           <button
             type="button"
             className="absolute inset-0 bg-black/40"
@@ -630,7 +667,7 @@ export function AppShell() {
                   size="icon"
                   aria-label={t('common.dismiss')}
                   onClick={() => {
-                    sessionStorage.setItem('docforge.quotaDismissed', '1');
+                    safeStorageSet('session', 'docforge.quotaDismissed', '1');
                     setQuotaDismissed(true);
                   }}
                 >
@@ -661,7 +698,8 @@ export function ProtectedRoute() {
     );
   }
   if (!user) {
-    return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+    const next = `${location.pathname}${location.search}${location.hash}`;
+    return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }
   return <Outlet />;
 }

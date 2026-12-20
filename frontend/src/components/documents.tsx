@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Download,
   Copy,
@@ -115,6 +115,7 @@ export function DocumentCard({
   onChanged: () => void;
 }) {
   const { t, language } = useI18n();
+  const navigate = useNavigate();
   const toast = useToast();
   const [renameOpen, setRenameOpen] = useState(false);
   const [moveOpen, setMoveOpen] = useState(false);
@@ -139,14 +140,16 @@ export function DocumentCard({
       .catch(() => setDetails({ error: true }));
   }, [detailsOpen, doc.id]);
 
-  const patch = async (payload: Record<string, unknown>) => {
+  const patch = async (payload: Record<string, unknown>): Promise<boolean> => {
     setBusy(true);
     try {
       await api(`/documents/${doc.id}`, { method: 'PATCH', json: payload });
       toast.success(t('library.saved'));
       onChanged();
+      return true;
     } catch (error) {
       toast.error(t('common.error'), error instanceof Error ? error.message : undefined);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -268,7 +271,7 @@ export function DocumentCard({
                       void patch({ is_favorite: !doc.is_favorite });
                     }}
                   >
-                    {doc.is_favorite ? t('common.remove') : t('library.favorites')}
+                    {doc.is_favorite ? 'Remove favorite' : t('library.favorites')}
                   </MenuItem>
                   <MenuItem
                     icon={<Download className="size-4" />}
@@ -319,7 +322,7 @@ export function DocumentCard({
                     icon={<ScanText className="size-4" />}
                     onClick={() => {
                       close();
-                      window.location.assign(`/app/tools/ocr?doc=${doc.id}`);
+                      navigate(`/app/tools/ocr?doc=${encodeURIComponent(doc.id)}`);
                     }}
                   >
                     {t('tool.ocr')}
@@ -356,9 +359,10 @@ export function DocumentCard({
             </Button>
             <Button
               loading={busy}
-              onClick={() => {
-                void patch({ name });
-                setRenameOpen(false);
+              onClick={async () => {
+                if (!name.trim()) return;
+                const ok = await patch({ name: name.trim() });
+                if (ok) setRenameOpen(false);
               }}
             >
               {t('common.save')}
@@ -366,9 +370,18 @@ export function DocumentCard({
           </>
         }
       >
-        <Field label={t('common.name')}>
-          <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
-        </Field>
+        <form
+          onSubmit={async (event) => {
+            event.preventDefault();
+            if (!name.trim()) return;
+            const ok = await patch({ name: name.trim() });
+            if (ok) setRenameOpen(false);
+          }}
+        >
+          <Field label={t('common.name')}>
+            <Input value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+          </Field>
+        </form>
       </Dialog>
 
       <Dialog
@@ -382,9 +395,9 @@ export function DocumentCard({
             </Button>
             <Button
               loading={busy}
-              onClick={() => {
-                void patch({ folder_id: folder || null });
-                setMoveOpen(false);
+              onClick={async () => {
+                const ok = await patch({ folder_id: folder || null });
+                if (ok) setMoveOpen(false);
               }}
             >
               {t('common.save')}
@@ -489,15 +502,11 @@ export function DocumentCard({
               </dl>
             </div>
           )}
-          {details && !details.error && (
-            <details className="rounded-lg border border-line p-3">
-              <summary className="cursor-pointer text-xs font-medium">
-                {t('viewer.documentInfo')}
-              </summary>
-              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[10px] text-muted">
-                {JSON.stringify(details, null, 2)}
-              </pre>
-            </details>
+          {details && !details.error && Array.isArray(details.form_fields) && details.form_fields.length > 0 && (
+            <div className="rounded-lg border border-line p-3">
+              <p className="text-xs font-medium">{t('viewer.forms')}</p>
+              <p className="mt-1 text-xs text-muted">{details.form_fields.length}</p>
+            </div>
           )}
           <div className="flex flex-wrap gap-2">
             <Link
@@ -549,7 +558,7 @@ export function UploadDialog({
   maxBytes?: number;
   onUploaded: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const toast = useToast();
   const [files, setFiles] = useState<File[]>([]);
   const [temporary, setTemporary] = useState(false);
@@ -577,7 +586,13 @@ export function UploadDialog({
       }
       return true;
     });
-    setFiles((current) => [...current, ...allowed].slice(0, 20));
+    setFiles((current) => {
+      const combined = [...current, ...allowed];
+      if (combined.length > 20) {
+        toast.error(t('common.error'), 'Maximum 20 files per upload batch.');
+      }
+      return combined.slice(0, 20);
+    });
   };
 
   const upload = async () => {
@@ -603,7 +618,9 @@ export function UploadDialog({
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       title={t('library.upload')}
       description={t('library.dropBody')}
       size="lg"
@@ -661,7 +678,7 @@ export function UploadDialog({
           {files.map((file, index) => (
             <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
               <span className="min-w-0 truncate">{file.name}</span>
-              <span className="shrink-0 text-xs text-muted">{formatBytes(file.size)}</span>
+              <span className="shrink-0 text-xs text-muted">{formatBytes(file.size, language)}</span>
               <button
                 type="button"
                 onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}

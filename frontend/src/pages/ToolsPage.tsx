@@ -110,11 +110,13 @@ export function ToolsPage() {
           const local = isLocalToolKind(tool.kind);
           // In-browser tools work even when the server-side tool is disabled.
           const enabled = available(tool) || local;
-          const target = enabled
-            ? toolPath(seo.slug, language)
-            : user
-              ? `/app/tools/${tool.kind}`
-              : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;
+          const target = isWorkspace
+            ? `/app/tools/${tool.kind}`
+            : enabled
+              ? toolPath(seo.slug, language)
+              : user
+                ? `/app/tools/${tool.kind}`
+                : `/login?next=${encodeURIComponent(`/app/tools/${tool.kind}`)}`;
           const content = (
             <div
               className={cn(

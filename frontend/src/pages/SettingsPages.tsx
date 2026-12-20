@@ -19,6 +19,7 @@ import type { ShareLink, User } from '@/lib/types';
 import {
   Button,
   Card,
+  Checkbox,
   Dialog,
   Field,
   Input,
@@ -59,6 +60,7 @@ export function SettingsPage() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [revokeApiTokens, setRevokeApiTokens] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
   const [tokens, setTokens] = useState<ApiToken[]>([]);
   const [tokenName, setTokenName] = useState('');
@@ -112,11 +114,16 @@ export function SettingsPage() {
     try {
       await api('/auth/change-password', {
         method: 'POST',
-        json: { current_password: currentPassword, new_password: newPassword },
+        json: {
+          current_password: currentPassword,
+          new_password: newPassword,
+          revoke_api_tokens: revokeApiTokens,
+        },
       });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setRevokeApiTokens(false);
       toast.success(t('settings.passwordChanged'));
     } catch (reason) {
       toast.error(t('common.error'), errorMessage(t, reason));
@@ -203,6 +210,7 @@ export function SettingsPage() {
                   <button
                     key={option.value}
                     type="button"
+                    aria-pressed={theme === option.value}
                     onClick={() => setTheme(option.value)}
                     className={
                       theme === option.value
@@ -263,6 +271,11 @@ export function SettingsPage() {
                 />
               </Field>
             </div>
+            <Checkbox
+              checked={revokeApiTokens}
+              onChange={setRevokeApiTokens}
+              label="Also revoke all API tokens"
+            />
             <Button
               variant="outline"
               onClick={() => void changePassword()}
@@ -299,10 +312,12 @@ export function SettingsPage() {
                     size="sm"
                     className="whitespace-nowrap"
                     onClick={() => {
-                      void api(`/auth/sessions/${session.id}`, { method: 'DELETE' }).then(() => {
-                        toast.success(t('security.sessionRevoked'));
-                        load();
-                      });
+                      void api(`/auth/sessions/${session.id}`, { method: 'DELETE' })
+                        .then(() => {
+                          toast.success(t('security.sessionRevoked'));
+                          load();
+                        })
+                        .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)));
                     }}
                   >
                     {t('settings.revoke')}
@@ -352,10 +367,12 @@ export function SettingsPage() {
                   variant="ghost"
                   size="sm"
                   onClick={() => {
-                    void api(`/auth/api-tokens/${token.id}`, { method: 'DELETE' }).then(() => {
-                      toast.success(t('common.saved'));
-                      load();
-                    });
+                    void api(`/auth/api-tokens/${token.id}`, { method: 'DELETE' })
+                      .then(() => {
+                        toast.success(t('common.saved'));
+                        load();
+                      })
+                      .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)));
                   }}
                 >
                   <Trash2 className="size-3.5" /> {t('settings.tokenRevoke')}
@@ -378,11 +395,21 @@ export function SettingsPage() {
 
       <Dialog
         open={tokenDialog}
-        onClose={() => setTokenDialog(false)}
+        onClose={() => {
+          setTokenDialog(false);
+          setCreatedToken('');
+        }}
         title={t('settings.tokenCreated')}
         description={t('settings.tokenOnce')}
         footer={
-          <Button onClick={() => setTokenDialog(false)}>{t('common.close')}</Button>
+          <Button
+            onClick={() => {
+              setTokenDialog(false);
+              setCreatedToken('');
+            }}
+          >
+            {t('common.close')}
+          </Button>
         }
       >
         <div className="flex items-center gap-2">
@@ -493,10 +520,12 @@ export function SecurityPage() {
                     variant="ghost"
                     size="sm"
                     onClick={() =>
-                      void api(`/auth/sessions/${session.id}`, { method: 'DELETE' }).then(() => {
-                        toast.success(t('security.sessionRevoked'));
-                        load();
-                      })
+                      void api(`/auth/sessions/${session.id}`, { method: 'DELETE' })
+                        .then(() => {
+                          toast.success(t('security.sessionRevoked'));
+                          load();
+                        })
+                        .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)))
                     }
                   >
                     {t('settings.revoke')}

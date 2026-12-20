@@ -144,10 +144,16 @@ export function BookmarksPage() {
     );
   };
 
+  const [confirmSignatures, setConfirmSignatures] = useState(false);
+
   const save = async () => {
     if (!doc) return;
     if (nodes.length === 0) {
       toast.error(t('common.error'), t('bookmarks.empty'));
+      return;
+    }
+    if ((doc.analysis.signatures?.length ?? 0) > 0 && !confirmSignatures) {
+      toast.error(t('common.error'), t('bookmarks.signatureWarning'));
       return;
     }
     setBusy(true);
@@ -158,7 +164,7 @@ export function BookmarksPage() {
           kind: 'set_outline',
           document_ids: [doc.id],
           params: { outline: toTree(nodes) },
-          confirm_signatures: true,
+          confirm_signatures: confirmSignatures,
         },
       });
       navigate(`/app/jobs/${response.job.id}`);
@@ -201,7 +207,10 @@ export function BookmarksPage() {
           <ButtonLink to={`/app/documents/${doc.id}`} variant="outline">
             {t('common.cancel')}
           </ButtonLink>
-          <Button onClick={() => void save()} disabled={busy || nodes.length === 0}>
+          <Button
+            onClick={() => void save()}
+            disabled={busy || nodes.length === 0 || ((doc.analysis.signatures?.length ?? 0) > 0 && !confirmSignatures)}
+          >
             {busy ? <Spinner className="size-4" /> : null}
             {t('common.save')}
           </Button>
@@ -210,7 +219,20 @@ export function BookmarksPage() {
 
       <Alert tone="info">{t('bookmarks.hint')}</Alert>
       {doc.analysis.signatures && doc.analysis.signatures.length > 0 && (
-        <Alert tone="warning">{t('bookmarks.signatureWarning')}</Alert>
+        <Alert tone="warning">
+          <div className="space-y-2">
+            <p>{t('bookmarks.signatureWarning')}</p>
+            <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+              <input
+                type="checkbox"
+                checked={confirmSignatures}
+                onChange={(event) => setConfirmSignatures(event.target.checked)}
+                className="size-4 accent-accent"
+              />
+              {t('tool.confirmSignatures')}
+            </label>
+          </div>
+        </Alert>
       )}
 
       <Card className="p-4">
@@ -234,7 +256,7 @@ export function BookmarksPage() {
               <div
                 key={node.id}
                 className="flex flex-wrap items-center gap-1 rounded-lg border border-line bg-surface-2/30 p-2"
-                style={{ marginLeft: `${Math.min(6, node.depth) * 18}px` }}
+                style={{ marginLeft: `${Math.min(4, node.depth) * 10}px` }}
               >
                 <Input
                   value={node.title}

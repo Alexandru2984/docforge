@@ -5,6 +5,7 @@ import { useI18n } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
 import { toolByKind } from '@/lib/tools';
 import type { Job, JobListResponse } from '@/lib/types';
+import { safeStorageGet, safeStorageRemove, safeStorageSet } from '@/lib/utils';
 
 const NOTIFY_KEY = 'docforge.notifyJobs';
 const ACTIVE = new Set<Job['status']>(['queued', 'running']);
@@ -16,14 +17,14 @@ export function notificationsSupported(): boolean {
 export function jobNotificationsEnabled(): boolean {
   return (
     notificationsSupported() &&
-    localStorage.getItem(NOTIFY_KEY) === '1' &&
+    safeStorageGet('local', NOTIFY_KEY) === '1' &&
     Notification.permission === 'granted'
   );
 }
 
 export function setJobNotifications(enabled: boolean): void {
-  if (enabled) localStorage.setItem(NOTIFY_KEY, '1');
-  else localStorage.removeItem(NOTIFY_KEY);
+  if (enabled) safeStorageSet('local', NOTIFY_KEY, '1');
+  else safeStorageRemove('local', NOTIFY_KEY);
 }
 
 const BADGE = /^\(\d+\) /;
@@ -68,12 +69,16 @@ export function useJobWatcher(): void {
         unseen.current += 1;
         document.title = `(${unseen.current}) ${document.title.replace(BADGE, '')}`;
         if (jobNotificationsEnabled()) {
-          const notification = new Notification(title, { body: t('notify.open'), tag: job.id });
-          notification.onclick = () => {
-            window.focus();
-            navigate(`/app/jobs/${job.id}`);
-            notification.close();
-          };
+          try {
+            const notification = new Notification(title, { body: t('notify.open'), tag: job.id });
+            notification.onclick = () => {
+              window.focus();
+              navigate(`/app/jobs/${job.id}`);
+              notification.close();
+            };
+          } catch {
+            // Notification constructor can fail on platforms requiring ServiceWorker.
+          }
         }
       } else if (pathname.current !== `/app/jobs/${job.id}`) {
         if (job.status === 'succeeded') toast.success(title, t('notify.open'));

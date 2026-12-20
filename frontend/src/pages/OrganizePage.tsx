@@ -168,12 +168,16 @@ export function OrganizePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sources]);
 
+  const pdfsRef = useRef<Record<string, PDFDocumentProxy>>({});
+  useEffect(() => {
+    pdfsRef.current = pdfs;
+  }, [pdfs]);
+
   useEffect(
     () => () => {
-      for (const document of Object.values(pdfs)) void (document as unknown as { destroy: () => Promise<void> }).destroy();
+      for (const document of Object.values(pdfsRef.current))
+        void (document as unknown as { destroy: () => Promise<void> }).destroy();
     },
-    // Destroy only when the page is left.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
@@ -349,7 +353,14 @@ export function OrganizePage() {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if ((event.target as HTMLElement).tagName === 'INPUT' || (event.target as HTMLElement).tagName === 'TEXTAREA') return;
+    const target = event.target as HTMLElement;
+    if (
+      target.tagName === 'INPUT' ||
+      target.tagName === 'TEXTAREA' ||
+      target.tagName === 'SELECT' ||
+      target.isContentEditable ||
+      document.querySelector('dialog[open]')
+    ) return;
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) redo();

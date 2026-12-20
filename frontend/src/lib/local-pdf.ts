@@ -235,13 +235,21 @@ export function placeImage(
  */
 async function rasterize(file: Blob): Promise<{ bytes: Uint8Array; png: boolean; width: number; height: number }> {
   let bitmap: ImageBitmap;
+  const png = file.type === 'image/png';
   try {
     bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   } catch {
     throw new LocalToolError('unsupported_image');
   }
   try {
-    const scale = Math.min(1, Math.sqrt(LOCAL_LIMITS.maxImagePixels / (bitmap.width * bitmap.height)));
+    if (!bitmap.width || !bitmap.height) throw new LocalToolError('unsupported_image');
+    const maxEdge = 12_000;
+    const edgeScale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+    const pixelScale = Math.min(
+      1,
+      Math.sqrt(LOCAL_LIMITS.maxImagePixels / Math.max(1, bitmap.width * bitmap.height)),
+    );
+    const scale = Math.min(edgeScale, pixelScale);
     const width = Math.max(1, Math.round(bitmap.width * scale));
     const height = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement('canvas');
@@ -249,7 +257,6 @@ async function rasterize(file: Blob): Promise<{ bytes: Uint8Array; png: boolean;
     canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) throw new LocalToolError('unsupported_image');
-    const png = file.type === 'image/png';
     if (!png) {
       context.fillStyle = '#ffffff';
       context.fillRect(0, 0, width, height);

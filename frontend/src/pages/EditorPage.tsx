@@ -18,8 +18,12 @@ import {
   ArrowLeft,
   ArrowUp,
   BringToFront,
+  ChevronLeft,
+  ChevronRight,
   Circle,
   Copy,
+  Eye,
+  EyeOff,
   FileText,
   Group,
   Highlighter,
@@ -32,7 +36,6 @@ import {
   Save,
   SendToBack,
   Square,
-  Stamp,
   Trash2,
   Type,
   Undo2,
@@ -58,7 +61,7 @@ import {
   Spinner,
   Textarea,
 } from '@/components/ui';
-import { cn, clamp } from '@/lib/utils';
+import { cn, clamp, isSafeImageDataUrl, uid } from '@/lib/utils';
 
 type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'line' | 'highlight' | 'ink' | 'signature';
 
@@ -120,10 +123,7 @@ interface DragState {
 
 const EMPTY_PAGE: EditorObject[] = [];
 const IMAGE_LIMIT = 6 * 1024 * 1024;
-
-function uid() {
-  return crypto.randomUUID();
-}
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 function clonePages(pages: PageObjects): PageObjects {
   return JSON.parse(JSON.stringify(pages)) as PageObjects;
@@ -179,27 +179,29 @@ function EditorThumb({
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
+    let renderTask: { cancel: () => void } | null = null;
+    const canvas = canvasRef.current;
     (async () => {
       const page = await pdf.getPage(pageNumber);
-      if (cancelled || !canvasRef.current) return;
+      if (cancelled || !canvas) return;
       const viewport = page.getViewport({ scale: 0.18 });
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const canvas = canvasRef.current;
       canvas.width = Math.floor(viewport.width * ratio);
       canvas.height = Math.floor(viewport.height * ratio);
       const context = canvas.getContext('2d');
       if (!context) return;
-      await page
-        .render({
-          canvas,
-          canvasContext: context,
-          viewport,
-          transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
-        })
-        .promise.catch(() => undefined);
+      const task = page.render({
+        canvas,
+        canvasContext: context,
+        viewport,
+        transform: ratio === 1 ? undefined : [ratio, 0, 0, ratio, 0, 0],
+      });
+      renderTask = task;
+      await task.promise.catch(() => undefined);
     })();
     return () => {
       cancelled = true;
+      renderTask?.cancel();
     };
   }, [pdf, pageNumber, visible]);
 
@@ -408,7 +410,9 @@ export function EditorPage() {
   const [lastSaved, setLastSaved] = useState('');
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftConflict, setDraftConflict] = useState(false);
-  const savedJson = useRef('{}');
+  const [revision, setRevision] = useState(0);
+  const savedRevision = useRef(0);
+  const lastTextUndoAt = useRef(0);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -475,7 +479,8 @@ export function EditorPage() {
   useEffect(() => {
     if (!doc || doc.status !== 'ready') return;
     let active = true;
-    savedJson.current = JSON.stringify({ pages: {} });
+    savedRevision.current = 0;
+    setRevision(0);
     setPages({});
     setDraftReady(false);
     setDraftConflict(false);
@@ -502,7 +507,8 @@ export function EditorPage() {
         setDraftVersion(loaded.draft.version);
         setDraftName(loaded.draft.name);
         setLastSaved(loaded.draft.updated_at);
-        savedJson.current = JSON.stringify({ pages: payloadPages });
+        savedRevision.current = 0;
+        setRevision(0);
         setDirty(false);
         setDraftReady(true);
         toast.info(t('editor.draftRecovered'));
@@ -520,11 +526,9 @@ export function EditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.id, searchParams]);
 
-  const currentJson = useMemo(() => JSON.stringify({ pages }), [pages]);
-
   useEffect(() => {
-    if (draftReady && currentJson !== savedJson.current) setDirty(true);
-  }, [currentJson, draftReady]);
+    if (draftReady && revision !== savedRevision.current) setDirty(true);
+  }, [revision, draftReady]);
 
   useEffect(() => {
     const handler = (event: BeforeUnloadEvent) => {
@@ -548,6 +552,7 @@ export function EditorPage() {
         return;
       }
       setSavingDraft(true);
+      const revAtStart = revision;
       try
       {
         const payload = { pages };
@@ -587,8 +592,8 @@ export function EditorPage() {
           setDraftName(response.draft.name);
           setLastSaved(response.draft.updated_at);
         }
-        savedJson.current = currentJson;
-        setDirty(false);
+        savedRevision.current = revAtStart;
+        if (revision === revAtStart) setDirty(false);
         if (explicit) toast.success(t('editor.draftSaved'));
       }
       catch (reason)
@@ -614,7 +619,7 @@ export function EditorPage() {
       draftVersion,
       draftName,
       numPages,
-      currentJson,
+      revision,
       t,
       toast,
     ],
@@ -624,7 +629,7 @@ export function EditorPage() {
     if (!draftReady || !dirty || draftConflict) return;
     const timer = window.setTimeout(() => void persistDraft(false), 1500);
     return () => window.clearTimeout(timer);
-  }, [currentJson, dirty, draftReady, draftConflict, persistDraft]);
+  }, [revision, dirty, draftReady, draftConflict, persistDraft]);
 
   const reloadDraft = async () => {
     if (!draftId) return;
@@ -636,7 +641,7 @@ export function EditorPage() {
       setDraftVersion(response.draft.version);
       setDraftName(response.draft.name);
       setLastSaved(response.draft.updated_at);
-      savedJson.current = JSON.stringify({ pages: payloadPages });
+      savedRevision.current = revision;
       setDirty(false);
       setDraftConflict(false);
     }
@@ -648,6 +653,7 @@ export function EditorPage() {
 
   const saveAsCopy = async () => {
     if (!doc) return;
+    const revAtStart = revision;
     try
     {
       const response = await api<{ draft: DraftSummary }>(
@@ -665,7 +671,7 @@ export function EditorPage() {
       setDraftVersion(response.draft.version);
       setDraftName(response.draft.name);
       setLastSaved(response.draft.updated_at);
-      savedJson.current = currentJson;
+      savedRevision.current = revAtStart;
       setDirty(false);
       setDraftConflict(false);
       toast.success(t('editor.draftSaved'));
@@ -730,6 +736,7 @@ export function EditorPage() {
       setHistory((current) => [...current.slice(-49), clonePages(pages)]);
       setFuture([]);
       setPages(next);
+      setRevision((value) => value + 1);
     },
     [pages],
   );
@@ -741,7 +748,10 @@ export function EditorPage() {
         [pageNumber]: pageObjects.map((item) => (item.id === object.id ? object : item)),
       };
       if (record) commit(next);
-      else setPages(next);
+      else {
+        setPages(next);
+        setRevision((value) => value + 1);
+      }
     },
     [pages, pageObjects, pageNumber, commit],
   );
@@ -754,7 +764,10 @@ export function EditorPage() {
         [pageNumber]: pageObjects.map((item) => map.get(item.id) ?? item),
       };
       if (record) commit(next);
-      else setPages(next);
+      else {
+        setPages(next);
+        setRevision((value) => value + 1);
+      }
     },
     [pages, pageObjects, pageNumber, commit],
   );
@@ -1242,7 +1255,7 @@ export function EditorPage() {
     } else if (state.mode === 'resize') {
       const dx = point.x - state.start.x;
       const dy = point.y - state.start.y;
-      const initialObjects = state.initialObjects ?? [object];
+      const initialObjects = (state.initialObjects ?? [object]).filter((item) => !item.locked);
       if (initialObjects.length > 1) {
         const boxes = initialObjects.map(boundingBox);
         const minX = Math.min(...boxes.map((box) => box.x));
@@ -1260,10 +1273,16 @@ export function EditorPage() {
             y: minY + (item.y - minY) * sy,
             w: Math.max(0.01, item.w * sx),
             h: Math.max(0.01, item.h * sy),
+            x2: item.x2 !== undefined ? minX + (item.x2 - minX) * sx : undefined,
+            y2: item.y2 !== undefined ? minY + (item.y2 - minY) * sy : undefined,
+            points: item.points?.map(([px, py]) => [
+              clamp(minX + (px - minX) * sx, 0, 1),
+              clamp(minY + (py - minY) * sy, 0, 1),
+            ] as [number, number]),
           })),
           false,
         );
-      } else {
+      } else if (initialObjects.length === 1) {
         let nextW = clamp(object.w + dx, 0.02, 1 - object.x);
         let nextH = clamp(object.h + dy, 0.02, 1 - object.y);
         if (object.aspectLocked && object.h > 0) {
@@ -1290,10 +1309,15 @@ export function EditorPage() {
           false,
         );
       }
-    } else if (state.mode === 'ink' && object.points) {
-      const nextPoints = [...object.points, [point.x, point.y] as [number, number]];
-      if (nextPoints.length % 2 === 0)
-        updateObject({ ...object, points: nextPoints }, false);
+    } else if (state.mode === 'ink') {
+      const currentPoints = object.points ?? [[state.start.x, state.start.y]];
+      const last = currentPoints[currentPoints.length - 1];
+      const dist = last ? Math.hypot(point.x - last[0], point.y - last[1]) : 1;
+      if (dist >= 0.0015) {
+        const nextPoints: Array<[number, number]> = [...currentPoints, [point.x, point.y]];
+        state.initial = { ...object, points: nextPoints };
+        updateObject(state.initial, false);
+      }
     }
   };
 
@@ -1330,28 +1354,47 @@ export function EditorPage() {
   };
 
   const addImageObject = async (file: File) => {
+    if (!ALLOWED_IMAGE_MIMES.has(file.type)) {
+      toast.error(t('common.error'), 'Only PNG, JPEG, and WebP images are supported.');
+      return;
+    }
     if (file.size > IMAGE_LIMIT) {
       toast.error(t('editor.imageTooLarge'));
       return;
     }
-    const dataUrl = await fileToDataUrl(file);
-    const image = new Image();
-    image.onload = () => {
-      const ratio = image.width / Math.max(1, image.height);
-      const width = 0.32;
-      addObject({
-        id: uid(),
-        type: 'image',
-        x: 0.1,
-        y: 0.1,
-        w: width,
-        h: Math.min(0.6, width / ratio),
-        dataUrl,
-        opacity: 1,
-      });
-      setTool('select');
-    };
-    image.src = dataUrl;
+    try {
+      const dataUrl = await fileToDataUrl(file);
+      if (!isSafeImageDataUrl(dataUrl)) {
+        toast.error(t('common.error'), 'Invalid image data.');
+        return;
+      }
+      const image = new Image();
+      image.onerror = () => {
+        toast.error(t('common.error'), 'Could not decode image.');
+      };
+      image.onload = () => {
+        if (!image.width || !image.height || image.width > 12000 || image.height > 12000) {
+          toast.error(t('common.error'), 'Image dimensions are out of range.');
+          return;
+        }
+        const ratio = image.width / Math.max(1, image.height);
+        const width = 0.32;
+        addObject({
+          id: uid(),
+          type: 'image',
+          x: 0.1,
+          y: 0.1,
+          w: width,
+          h: Math.min(0.6, width / ratio),
+          dataUrl,
+          opacity: 1,
+        });
+        setTool('select');
+      };
+      image.src = dataUrl;
+    } catch {
+      toast.error(t('common.error'), 'Could not read image file.');
+    }
   };
 
   const save = async (confirmSignatures = false) => {
@@ -1377,10 +1420,10 @@ export function EditorPage() {
         json: {
           kind: 'editor_export',
           document_ids: [doc.id],
+          confirm_signatures: confirmSignatures,
           params: {
             overlay: { pages: overlay },
             name: doc.name.replace(/\.pdf$/i, '') + '-edited.pdf',
-            confirm_signatures: confirmSignatures,
           },
         },
       });
@@ -1627,9 +1670,50 @@ export function EditorPage() {
               ))}
             </Select>
             <div className="mx-1 h-5 w-px bg-line" />
-            <span className="px-2 text-[11px] text-muted">
-              {t('editor.page')} {pageNumber} / {numPages}
-            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                disabled={pageNumber <= 1}
+                aria-label={t('viewer.previousPage')}
+                onClick={() => {
+                  setPageNumber((v) => Math.max(1, v - 1));
+                  setSelectedId(null);
+                }}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              <Input
+                type="number"
+                min={1}
+                max={Math.max(1, numPages)}
+                value={pageNumber}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next) && next >= 1 && next <= numPages) {
+                    setPageNumber(Math.round(next));
+                    setSelectedId(null);
+                  }
+                }}
+                aria-label={t('viewer.goToPage')}
+                className="h-8 w-12 px-1 text-center text-xs"
+              />
+              <span className="text-[11px] text-muted">/ {numPages}</span>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                disabled={pageNumber >= numPages}
+                aria-label={t('viewer.nextPage')}
+                onClick={() => {
+                  setPageNumber((v) => Math.min(numPages, v + 1));
+                  setSelectedId(null);
+                }}
+              >
+                <ChevronRight className="size-4" />
+              </Button>
+            </div>
             <input
               ref={setImageInput}
               type="file"
@@ -1679,8 +1763,14 @@ export function EditorPage() {
                 if (object.type === 'line' || object.type === 'ink') {
                   const points =
                     object.type === 'ink'
-                      ? (object.points ?? []).map(([x, y]) => `${x * 1000},${y * 1000}`).join(' ')
-                      : `${object.x * 1000},${object.y * 1000} ${(object.x2 ?? 0) * 1000},${(object.y2 ?? 0) * 1000}`;
+                      ? (object.points ?? [])
+                          .map(([px, py]) => {
+                            const lx = ((px - box.x) / Math.max(0.001, box.w)) * 1000;
+                            const ly = ((py - box.y) / Math.max(0.001, box.h)) * 1000;
+                            return `${lx},${ly}`;
+                          })
+                          .join(' ')
+                      : '';
                   return (
                     <div
                       key={object.id}
@@ -1775,7 +1865,7 @@ export function EditorPage() {
                     aria-label={`${object.type} object`}
                   >
                     {object.type === 'text' && object.text}
-                    {object.type === 'image' && object.dataUrl && (
+                    {object.type === 'image' && isSafeImageDataUrl(object.dataUrl) && (
                       <img
                         src={object.dataUrl}
                         alt=""
@@ -1931,7 +2021,7 @@ export function EditorPage() {
                     </Button>
                   )}
                   <Button variant="ghost" size="icon" aria-label={t('editor.hidden')} onClick={() => setSelectedFlag({ hidden: !primary.hidden })}>
-                    <Stamp className="size-4" />
+                    {primary.hidden ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                   </Button>
                 </div>
               </div>
@@ -1940,9 +2030,12 @@ export function EditorPage() {
                   <Field label={t('editor.textContent')}>
                     <Textarea
                       value={primary.text ?? ''}
-                      onChange={(event) =>
-                        updateObject({ ...primary, text: event.target.value }, true)
-                      }
+                      onChange={(event) => {
+                        const now = Date.now();
+                        const shouldRecord = now - lastTextUndoAt.current > 800;
+                        if (shouldRecord) lastTextUndoAt.current = now;
+                        updateObject({ ...primary, text: event.target.value }, shouldRecord);
+                      }}
                       rows={4}
                     />
                   </Field>

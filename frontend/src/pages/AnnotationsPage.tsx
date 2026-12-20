@@ -224,8 +224,14 @@ export function AnnotationsPage() {
     }
   };
 
+  const [confirmDeleteSignatures, setConfirmDeleteSignatures] = useState(false);
+
   const remove = async () => {
     if (!doc || selected.size === 0) return;
+    if ((doc.analysis.signatures?.length ?? 0) > 0 && !confirmDeleteSignatures) {
+      toast.error(t('common.error'), t('tool.confirmSignatures'));
+      return;
+    }
     setBusy(true);
     try {
       const items = editable
@@ -237,7 +243,7 @@ export function AnnotationsPage() {
           kind: 'delete_annotations',
           document_ids: [doc.id],
           params: { items },
-          confirm_signatures: true,
+          confirm_signatures: confirmDeleteSignatures,
         },
       });
       navigate(`/app/jobs/${response.job.id}`);
@@ -289,7 +295,7 @@ export function AnnotationsPage() {
           <Button
             variant="danger"
             onClick={() => void remove()}
-            disabled={busy || selected.size === 0}
+            disabled={busy || selected.size === 0 || ((doc.analysis.signatures?.length ?? 0) > 0 && !confirmDeleteSignatures)}
           >
             <Trash2 className="size-4" />
             {t('annotations.delete')}
@@ -298,6 +304,19 @@ export function AnnotationsPage() {
       </div>
 
       <Alert tone="info">{t('annotations.distinction')}</Alert>
+      {(doc.analysis.signatures?.length ?? 0) > 0 && selected.size > 0 && (
+        <Alert tone="warning">
+          <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+            <input
+              type="checkbox"
+              checked={confirmDeleteSignatures}
+              onChange={(event) => setConfirmDeleteSignatures(event.target.checked)}
+              className="size-4 accent-accent"
+            />
+            {t('tool.confirmSignatures')}
+          </label>
+        </Alert>
+      )}
       {widgets > 0 && (
         <Alert tone="warning" title={t('annotations.widgets')}>
           {t('annotations.widgetsBody')}
@@ -432,7 +451,8 @@ export function AnnotationsPage() {
                     width: `${rect.w}%`,
                     height: `${rect.h}%`,
                     borderColor: color,
-                    backgroundColor: `${color}${Math.round(clamp(opacity, 5, 100) * 0.64).toString(16).padStart(2, '0')}`,
+                    backgroundColor: color,
+                    opacity: clamp(opacity, 5, 100) / 100 * 0.45,
                   }}
                 >
                   {editing && <span data-resize="true" aria-hidden="true"

@@ -23,14 +23,18 @@ export function TrashPage() {
   const toast = useToast();
   const [documents, setDocuments] = useState<Doc[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [emptyOpen, setEmptyOpen] = useState(false);
   const [permanent, setPermanent] = useState<Doc | null>(null);
   usePageMeta({ title: 'Trash — DocForge', noindex: true });
 
   const load = () =>
     api<DocumentListResponse>('/documents?trash=true&limit=100')
-      .then((response) => setDocuments(response.documents))
-      .catch(() => undefined)
+      .then((response) => {
+        setDocuments(response.documents);
+        setError('');
+      })
+      .catch((reason) => setError(errorMessage(t, reason)))
       .finally(() => setLoading(false));
 
   useEffect(() => {
@@ -63,6 +67,7 @@ export function TrashPage() {
         )}
       </div>
       <Alert tone="info">{t('trash.retentionNote')}</Alert>
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
         <div className="flex justify-center py-20">
@@ -94,7 +99,7 @@ export function TrashPage() {
                   {formatBytes(doc.size_bytes, language)}
                 </p>
                 <p className="text-[10px] text-muted">
-                  {t('trash.expires')}: {formatDateTime(doc.trashed_at, language)}
+                  {t('common.date')}: {formatDateTime(doc.trashed_at, language)}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1">
                   <Button variant="outline" size="sm" onClick={() => void restore(doc)}>

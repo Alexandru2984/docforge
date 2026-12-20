@@ -363,7 +363,7 @@ export function Switch({
       type="button"
       role="switch"
       aria-checked={checked}
-      aria-label={label ?? 'Progress'}
+      aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cn(
@@ -455,6 +455,7 @@ export function Dialog({
   size?: 'sm' | 'md' | 'lg' | 'xl';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -485,11 +486,11 @@ export function Dialog({
         'fixed inset-0 z-50 m-auto w-[calc(100%-2rem)] rounded-2xl border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/40 backdrop:backdrop-blur-[2px]',
         widths[size],
       )}
-      aria-labelledby="df-dialog-title"
+      aria-labelledby={titleId}
     >
       <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
         <div>
-          <h2 id="df-dialog-title" className="font-serif text-lg font-semibold">
+          <h2 id={titleId} className="font-serif text-lg font-semibold">
             {title}
           </h2>
           {description && (
@@ -527,6 +528,7 @@ export function Menu({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -536,7 +538,24 @@ export function Menu({
       }
     };
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false);
+      if (event.key === 'Escape') {
+        setOpen(false);
+        return;
+      }
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Home' || event.key === 'End') {
+        const items = Array.from(
+          menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [],
+        );
+        if (items.length === 0) return;
+        event.preventDefault();
+        const currentIndex = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIndex = 0;
+        if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = items.length - 1;
+        else if (event.key === 'ArrowDown') nextIndex = currentIndex >= 0 ? (currentIndex + 1) % items.length : 0;
+        else nextIndex = currentIndex >= 0 ? (currentIndex - 1 + items.length) % items.length : items.length - 1;
+        items[nextIndex]?.focus();
+      }
     };
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('keydown', onKey);
@@ -546,11 +565,26 @@ export function Menu({
     };
   }, [open]);
 
+  const enhancedTrigger = isValidElement<Record<string, unknown>>(trigger)
+    ? cloneElement(trigger, {
+        'aria-haspopup': 'menu',
+        'aria-expanded': open,
+        onClick: (event: unknown) => {
+          const orig = trigger.props.onClick;
+          if (typeof orig === 'function') orig(event);
+          setOpen((value) => !value);
+        },
+      })
+    : (
+        <span onClick={() => setOpen((value) => !value)}>{trigger}</span>
+      );
+
   return (
     <div className="relative" ref={ref}>
-      <div onClick={() => setOpen((value) => !value)}>{trigger}</div>
+      {enhancedTrigger}
       {open && (
         <div
+          ref={menuRef}
           className={cn(
             'absolute z-40 mt-1 min-w-48 overflow-hidden rounded-xl border border-line bg-surface p-1 shadow-xl animate-fade-in',
             align === 'right' ? 'right-0' : 'left-0',
@@ -605,19 +639,38 @@ export function Tabs({
   onChange: (value: string) => void;
   className?: string;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
   return (
     <div
+      ref={listRef}
       className={cn(
         'flex gap-1 overflow-x-auto rounded-lg border border-line bg-surface-2/60 p-1',
         className,
       )}
       role="tablist"
+      onKeyDown={(event) => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        const buttons = Array.from(
+          listRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [],
+        );
+        const index = tabs.findIndex((tab) => tab.value === value);
+        if (buttons.length === 0 || index < 0) return;
+        event.preventDefault();
+        let next = index;
+        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        onChange(tabs[next].value);
+        buttons[next]?.focus();
+      }}
     >
       {tabs.map((tab) => (
         <button
           key={tab.value}
           type="button"
           role="tab"
+          tabIndex={value === tab.value ? 0 : -1}
           aria-selected={value === tab.value}
           onClick={() => onChange(tab.value)}
           className={cn(

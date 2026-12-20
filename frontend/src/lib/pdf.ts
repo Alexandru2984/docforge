@@ -11,11 +11,21 @@ export interface OpenPdfOptions {
 }
 
 export function openPdf(url: string, options: OpenPdfOptions = {}) {
+  let sameOrigin = true;
+  try {
+    sameOrigin = new URL(url, window.location.origin).origin === window.location.origin;
+  } catch {
+    sameOrigin = false;
+  }
   const task = pdfjsLib.getDocument({
     url,
-    withCredentials: true,
+    withCredentials: sameOrigin,
     password: options.password,
-    useSystemFonts: true,
+    cMapUrl: '/pdfjs/cmaps/',
+    cMapPacked: true,
+    standardFontDataUrl: '/pdfjs/standard_fonts/',
+    wasmUrl: '/pdfjs/wasm/',
+    useSystemFonts: false,
   });
   if (options.onPassword) {
     task.onPassword = (update: (password: string) => void, reason: number) =>

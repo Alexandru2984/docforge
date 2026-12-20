@@ -55,6 +55,8 @@ interface AuditEntry {
   target_type: string;
   target_id: string;
   actor: string;
+  ip?: string;
+  detail?: Record<string, unknown> | string;
   created_at: string;
 }
 
@@ -84,6 +86,12 @@ export function AdminPage() {
   const [userQuery, setUserQuery] = useState('');
   const [quotaUser, setQuotaUser] = useState<AdminUser | null>(null);
   const [quotaMb, setQuotaMb] = useState(2048);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    body: string;
+    run: () => Promise<void>;
+  } | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
   usePageMeta({ title: 'Administration — DocForge', noindex: true });
 
   const loadStats = () =>
@@ -185,12 +193,10 @@ export function AdminPage() {
     const registration = String(settings.registration_mode ?? 'invite');
     payload.registration_mode = registration;
     payload.require_email_verification = Boolean(settings.require_email_verification);
-    for (const [key, factor] of [
-      ['max_upload_bytes', 1024 * 1024],
-      ['user_quota_bytes', 1024 * 1024],
-    ] as const) {
+    // Inputs already store bytes in `settings` state; do not multiply by MiB twice.
+    for (const key of ['max_upload_bytes', 'user_quota_bytes']) {
       const raw = Number(settings[key] ?? 0);
-      if (raw > 0) payload[key] = Math.round(raw * factor);
+      if (Number.isFinite(raw) && raw > 0) payload[key] = Math.round(raw);
     }
     for (const key of [
       'job_timeout_seconds',
@@ -200,8 +206,13 @@ export function AdminPage() {
       'temporary_upload_ttl_hours',
       'temporary_output_ttl_hours',
       'version_retention_count',
+      'trash_retention_days',
+      'max_editor_drafts',
+      'max_workflows',
+      'max_draft_bytes',
     ]) {
-      if (settings[key] !== undefined) payload[key] = Number(settings[key]);
+      if (settings[key] !== undefined && Number.isFinite(Number(settings[key])))
+        payload[key] = Number(settings[key]);
     }
     payload.features = settings.features ?? {};
     try {
@@ -382,9 +393,13 @@ export function AdminPage() {
                             aria-label={t('admin.verifyEmail')}
                             title={t('admin.verifyEmail')}
                             onClick={async () => {
-                              await api(`/admin/users/${user.id}/verify-email`, { method: 'POST' });
-                              toast.success(t('admin.userUpdated'));
-                              void loadUsers();
+                              try {
+                                await api(`/admin/users/${user.id}/verify-email`, { method: 'POST' });
+                                toast.success(t('admin.userUpdated'));
+                                void loadUsers();
+                              } catch (reason) {
+                                toast.error(t('common.error'), errorMessage(t, reason));
+                              }
                             }}
                           >
                             <Check className="size-3.5" />
@@ -404,11 +419,14 @@ export function AdminPage() {
                           size="sm"
                           aria-label={t('admin.colRole')}
                           title={t('admin.colRole')}
-                          onClick={() =>
-                            void updateUser(user, {
-                              role: user.role === 'admin' ? 'user' : 'admin',
-                            })
-                          }
+                          onClick={() => {
+                            const nextRole = user.role === 'admin' ? 'user' : 'admin';
+                            setConfirmAction({
+                              title: t('admin.colRole'),
+                              body: `${user.email} → ${nextRole === 'admin' ? t('admin.roleAdmin') : t('admin.roleUser')}`,
+                              run: () => updateUser(user, { role: nextRole }),
+                            });
+                          }}
                         >
                           <Shield className="size-3.5" />
                         </Button>
@@ -417,11 +435,14 @@ export function AdminPage() {
                           size="sm"
                           aria-label={user.status === 'active' ? t('admin.disableUser') : t('admin.enableUser')}
                           title={user.status === 'active' ? t('admin.disableUser') : t('admin.enableUser')}
-                          onClick={() =>
-                            void updateUser(user, {
-                              status: user.status === 'active' ? 'disabled' : 'active',
-                            })
-                          }
+                          onClick={() => {
+                            const nextStatus = user.status === 'active' ? 'disabled' : 'active';
+                            setConfirmAction({
+                              title: user.status === 'active' ? t('admin.disableUser') : t('admin.enableUser'),
+                              body: user.email,
+                              run: () => updateUser(user, { status: nextStatus }),
+                            });
+                          }}
                         >
                           {user.status === 'active' ? <X className="size-3.5" /> : <Check className="size-3.5" />}
                         </Button>
@@ -471,12 +492,14 @@ export function AdminPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
-                        void api(`/admin/invitations/${invitation.id}`, { method: 'DELETE' }).then(() => {
-                          toast.success(t('common.saved'));
-                          void loadInvitations();
-                        })
-                      }
+                      onClick={() => {
+                        void api(`/admin/invitations/${invitation.id}`, { method: 'DELETE' })
+                          .then(() => {
+                            toast.success(t('common.saved'));
+                            void loadInvitations();
+                          })
+                          .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)));
+                      }}
                     >
                       <X className="size-3.5" />
                     </Button>
@@ -532,12 +555,14 @@ export function AdminPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          onClick={() =>
-                            void api(`/admin/jobs/${job.id}/cancel`, { method: 'POST' }).then(() => {
-                              toast.success(t('admin.jobCanceled'));
-                              void loadJobs();
-                            })
-                          }
+                          onClick={() => {
+                            void api(`/admin/jobs/${job.id}/cancel`, { method: 'POST' })
+                              .then(() => {
+                                toast.success(t('admin.jobCanceled'));
+                                void loadJobs();
+                              })
+                              .catch((reason) => toast.error(t('common.error'), errorMessage(t, reason)));
+                          }}
                         >
                           {t('admin.cancelJob')}
                         </Button>
@@ -648,6 +673,50 @@ export function AdminPage() {
                 }
               />
             </Field>
+            <Field label="Trash retention (days)">
+              <Input
+                type="number"
+                min={1}
+                max={365}
+                value={Number(settings.trash_retention_days ?? 30)}
+                onChange={(event) =>
+                  setSettings({ ...settings, trash_retention_days: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Max editor drafts">
+              <Input
+                type="number"
+                min={1}
+                max={1000}
+                value={Number(settings.max_editor_drafts ?? 50)}
+                onChange={(event) =>
+                  setSettings({ ...settings, max_editor_drafts: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Max workflows">
+              <Input
+                type="number"
+                min={1}
+                max={500}
+                value={Number(settings.max_workflows ?? 50)}
+                onChange={(event) =>
+                  setSettings({ ...settings, max_workflows: Number(event.target.value) })
+                }
+              />
+            </Field>
+            <Field label="Max draft size (MB)">
+              <Input
+                type="number"
+                min={1}
+                max={50}
+                value={Math.max(1, Math.round(Number(settings.max_draft_bytes ?? 5 * 1024 * 1024) / (1024 * 1024)))}
+                onChange={(event) =>
+                  setSettings({ ...settings, max_draft_bytes: Number(event.target.value) * 1024 * 1024 })
+                }
+              />
+            </Field>
           </div>
           <div className="mt-4">
             <p className="text-sm font-medium">{t('admin.features')}</p>
@@ -681,16 +750,32 @@ export function AdminPage() {
           {audit.length === 0 ? (
             <p className="p-6 text-center text-sm text-muted">{t('admin.auditEmpty')}</p>
           ) : (
-            audit.map((entry) => (
-              <div key={entry.id} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs last:border-0">
-                <span className="font-medium">{entry.action}</span>
-                <span className="text-muted">{entry.actor}</span>
-                <span className="text-muted">
-                  {entry.target_type} {entry.target_id}
-                </span>
-                <span className="ml-auto text-muted">{formatDateTime(entry.created_at, language)}</span>
-              </div>
-            ))
+            audit.map((entry) => {
+              const detailText =
+                entry.detail && typeof entry.detail === 'object'
+                  ? Object.entries(entry.detail)
+                      .map(([k, v]) => `${k}=${String(v)}`)
+                      .join(' · ')
+                  : entry.detail
+                    ? String(entry.detail)
+                    : '';
+              return (
+                <div key={entry.id} className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-xs last:border-0">
+                  <span className="font-medium">{entry.action}</span>
+                  <span className="text-muted">{entry.actor}</span>
+                  <span className="text-muted">
+                    {entry.target_type} {entry.target_id}
+                  </span>
+                  {entry.ip && <span className="font-mono text-[10px] text-muted">{entry.ip}</span>}
+                  {detailText && (
+                    <span className="max-w-md truncate font-mono text-[10px] text-muted" title={detailText}>
+                      {detailText}
+                    </span>
+                  )}
+                  <span className="ml-auto text-muted">{formatDateTime(entry.created_at, language)}</span>
+                </div>
+              );
+            })
           )}
         </Card>
       )}
@@ -739,11 +824,44 @@ export function AdminPage() {
       </Dialog>
 
       <Dialog
+        open={Boolean(confirmAction)}
+        onClose={() => !confirmBusy && setConfirmAction(null)}
+        title={confirmAction?.title ?? ''}
+        description={confirmAction?.body}
+        size="sm"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setConfirmAction(null)} disabled={confirmBusy}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              loading={confirmBusy}
+              onClick={async () => {
+                if (!confirmAction) return;
+                setConfirmBusy(true);
+                try {
+                  await confirmAction.run();
+                } finally {
+                  setConfirmBusy(false);
+                  setConfirmAction(null);
+                }
+              }}
+            >
+              {t('common.confirm')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">{confirmAction?.body}</p>
+      </Dialog>
+
+      <Dialog
         open={linkDialog}
-        onClose={() => setLinkDialog(false)}
+        onClose={() => { setLinkDialog(false); setCreatedLink(''); }}
         title={t('admin.resetLinkCreated')}
         description={t('admin.resetLinkOnce')}
-        footer={<Button onClick={() => setLinkDialog(false)}>{t('common.close')}</Button>}
+        footer={<Button onClick={() => { setLinkDialog(false); setCreatedLink(''); }}>{t('common.close')}</Button>}
       >
         <div className="flex items-center gap-2">
           <code className="min-w-0 flex-1 break-all rounded-lg border border-line bg-surface-2 p-2 text-xs">

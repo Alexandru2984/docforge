@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { WorkflowStep } from '@/lib/types';
 import { getParam, setParam, workflowFields } from '@/lib/workflows';
 import { useI18n } from '@/lib/i18n';
@@ -14,6 +15,40 @@ function FieldControl({
 }) {
   const { t } = useI18n();
   const raw = getParam(params, field.key);
+  const [draft, setDraft] = useState<string>(() =>
+    field.type === 'json'
+      ? JSON.stringify(raw ?? {}, null, 2)
+      : field.key === 'order' && Array.isArray(raw)
+        ? raw.join(', ')
+        : String(raw ?? ''),
+  );
+  const [jsonInvalid, setJsonInvalid] = useState(false);
+
+  useEffect(() => {
+    if (field.type === 'json') {
+      if (raw !== undefined && typeof raw !== 'string') {
+        const next = JSON.stringify(raw, null, 2);
+        setDraft((current) => {
+          try {
+            return JSON.stringify(JSON.parse(current)) === JSON.stringify(raw) ? current : next;
+          } catch {
+            return current;
+          }
+        });
+      }
+    } else if (field.key === 'order') {
+      const formatted = Array.isArray(raw) ? raw.join(', ') : String(raw ?? '');
+      setDraft((current) => {
+        const parsedCurrent = current
+          .split(',')
+          .map((item) => Number(item.trim()))
+          .filter((item) => Number.isInteger(item) && item > 0)
+          .join(', ');
+        return parsedCurrent === formatted ? current : formatted;
+      });
+    }
+  }, [field.type, field.key, raw]);
+
   if (field.type === 'checkbox') {
     return (
       <Checkbox
@@ -43,26 +78,29 @@ function FieldControl({
     );
   }
   if (field.type === 'textarea' || field.type === 'json') {
-    const value =
-      field.type === 'json'
-        ? JSON.stringify(raw ?? {}, null, 2)
-        : String(raw ?? '');
+    const value = field.type === 'json' ? draft : String(raw ?? '');
     return (
-      <Field label={label} hint={field.hintKey ? t(field.hintKey) : undefined}>
+      <Field
+        label={label}
+        hint={field.hintKey ? t(field.hintKey) : undefined}
+        error={field.type === 'json' && jsonInvalid ? 'Invalid JSON' : undefined}
+      >
         <Textarea
           rows={field.type === 'json' ? 6 : 3}
           value={value}
           onChange={(event) => {
+            const text = event.target.value;
             if (field.type === 'json') {
+              setDraft(text);
               try {
-                onChange(
-                  setParam(params, field.key, JSON.parse(event.target.value)),
-                );
+                const parsed = JSON.parse(text);
+                setJsonInvalid(false);
+                onChange(setParam(params, field.key, parsed));
               } catch {
-                onChange(setParam(params, field.key, event.target.value));
+                setJsonInvalid(true);
               }
             } else {
-              onChange(setParam(params, field.key, event.target.value));
+              onChange(setParam(params, field.key, text));
             }
           }}
           className="font-mono text-xs"
@@ -78,31 +116,31 @@ function FieldControl({
           min={field.min}
           max={field.max}
           step={field.step ?? 1}
-          value={Number(raw ?? 0)}
-          onChange={(event) =>
-            onChange(
-              setParam(params, field.key, Number(event.target.value) || 0),
-            )
-          }
+          value={raw === undefined || raw === '' ? '' : Number(raw)}
+          onChange={(event) => {
+            const val = event.target.value;
+            onChange(setParam(params, field.key, val === '' ? '' : Number(val)));
+          }}
         />
       </Field>
     );
   }
-  const value =
-    field.key === 'order' && Array.isArray(raw) ? raw.join(', ') : String(raw ?? '');
+  const value = field.key === 'order' ? draft : String(raw ?? '');
   return (
     <Field label={label} hint={field.hintKey ? t(field.hintKey) : undefined}>
       <Input
         value={value}
         onChange={(event) => {
+          const text = event.target.value;
           if (field.key === 'order') {
-            const order = event.target.value
+            setDraft(text);
+            const order = text
               .split(',')
               .map((item) => Number(item.trim()))
               .filter((item) => Number.isInteger(item) && item > 0);
             onChange(setParam(params, field.key, order));
           } else {
-            onChange(setParam(params, field.key, event.target.value));
+            onChange(setParam(params, field.key, text));
           }
         }}
       />

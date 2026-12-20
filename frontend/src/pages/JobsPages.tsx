@@ -65,13 +65,17 @@ export function JobsPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   usePageMeta({ title: 'Jobs — DocForge', noindex: true });
 
   const load = () => {
     const status = filter === 'all' ? '' : filter;
     api<JobListResponse>(`/jobs?limit=100${status ? `&status=${status}` : ''}`)
-      .then((response) => setJobs(response.jobs))
-      .catch(() => undefined)
+      .then((response) => {
+        setJobs(response.jobs);
+        setError('');
+      })
+      .catch((reason) => setError(errorMessage(t, reason)))
       .finally(() => setLoading(false));
   };
 
@@ -112,6 +116,8 @@ export function JobsPage() {
           { value: 'failed', label: t('common.failed') },
         ]}
       />
+
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {loading ? (
         <div className="flex justify-center py-20">
@@ -192,14 +198,16 @@ export function JobDetailPage() {
   const [busy, setBusy] = useState(false);
   usePageMeta({ title: 'Job — DocForge', noindex: true });
 
+  const outputKey = job?.output_ids.join(',') ?? '';
   useEffect(() => {
-    if (!job || job.output_ids.length === 0) {
+    if (!outputKey) {
       setOutputs([]);
       return;
     }
+    const ids = outputKey.split(',').filter(Boolean);
     let active = true;
     Promise.all(
-      job.output_ids.map((outputId) =>
+      ids.map((outputId) =>
         api<Doc>(`/documents/${outputId}`).catch(() => null),
       ),
     ).then((docs) => {
@@ -208,7 +216,7 @@ export function JobDetailPage() {
     return () => {
       active = false;
     };
-  }, [job]);
+  }, [outputKey]);
 
   if (error) {
     return <Alert tone="danger">{errorMessage(t, error)}</Alert>;
@@ -551,9 +559,20 @@ export function JobDetailPage() {
               : t('jobs.redactionVerified')
           }
         >
-          {result.verification?.text_checked
-            ? `Checked: ${result.verification.terms_found?.length ?? 0} terms found`
-            : t('jobs.redactionUnverified')}
+          {result.verification?.text_checked ? (
+            <div className="space-y-1 text-xs">
+              <p>Checked: {result.verification.terms_found?.length ?? 0} terms found</p>
+              {(result.verification.terms_found?.length ?? 0) > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {result.verification.terms_found!.map((term) => (
+                    <Badge key={term} tone="danger">{term}</Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            t('jobs.redactionUnverified')
+          )}
         </Alert>
       )}
 
@@ -596,9 +615,34 @@ export function JobDetailPage() {
 
       <details className="rounded-xl border border-line bg-surface p-4 text-xs">
         <summary className="cursor-pointer font-medium">{t('jobs.details')}</summary>
-        <pre className="mt-2 overflow-auto whitespace-pre-wrap break-words text-[10px] text-muted">
-          {JSON.stringify(job, null, 2)}
-        </pre>
+        <dl className="mt-3 grid gap-2 sm:grid-cols-2">
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-muted">ID</dt>
+            <dd className="font-mono text-[11px]">{job.id}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-muted">Kind</dt>
+            <dd className="font-mono text-[11px]">{job.kind}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-muted">{t('common.status')}</dt>
+            <dd>{statusLabel(t, job.status)}</dd>
+          </div>
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-muted">{t('common.date')}</dt>
+            <dd>{formatDateTime(job.created_at, language)}</dd>
+          </div>
+          {job.finished_at && (
+            <div>
+              <dt className="text-[10px] uppercase tracking-wide text-muted">Finished</dt>
+              <dd>{formatDateTime(job.finished_at, language)}</dd>
+            </div>
+          )}
+          <div>
+            <dt className="text-[10px] uppercase tracking-wide text-muted">Inputs / Outputs</dt>
+            <dd>{job.input_ids.length} / {job.output_ids.length}</dd>
+          </div>
+        </dl>
       </details>
     </div>
   );

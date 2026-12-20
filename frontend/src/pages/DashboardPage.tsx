@@ -16,7 +16,7 @@ import { usePageMeta } from '@/lib/hooks';
 import { useI18n } from '@/lib/i18n';
 import type { Doc, DocumentListResponse, Job, JobListResponse, OverviewStats } from '@/lib/types';
 import { popularTools, toolByKind } from '@/lib/tools';
-import { Badge, ButtonLink, Card, Progress } from '@/components/ui';
+import { Alert, Badge, ButtonLink, Card, Progress } from '@/components/ui';
 import { DocumentStatus, DocumentThumb } from '@/components/documents';
 import { OnboardingChecklist } from '@/components/onboarding';
 import { formatBytes, formatDate } from '@/lib/utils';
@@ -27,18 +27,20 @@ export function DashboardPage() {
   const [documents, setDocuments] = useState<Doc[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<OverviewStats | null>(null);
+  const [error, setError] = useState('');
   usePageMeta({ title: 'Overview — DocForge', noindex: true });
 
   const load = () => {
+    setError('');
     void api<DocumentListResponse>('/documents?limit=6&sort=created_desc')
       .then((response) => setDocuments(response.documents))
-      .catch(() => undefined);
+      .catch((reason) => setError(reason instanceof Error ? reason.message : t('common.error')));
     void api<JobListResponse>('/jobs?limit=5')
       .then((response) => setJobs(response.jobs))
-      .catch(() => undefined);
+      .catch((reason) => setError(reason instanceof Error ? reason.message : t('common.error')));
     void api<OverviewStats>('/stats/overview')
       .then(setStats)
-      .catch(() => undefined);
+      .catch((reason) => setError(reason instanceof Error ? reason.message : t('common.error')));
     void refresh();
   };
 
@@ -82,6 +84,8 @@ export function DashboardPage() {
           </ButtonLink>
         </div>
       </div>
+
+      {error && <Alert tone="danger">{error}</Alert>}
 
       {user && stats && (
         <OnboardingChecklist

@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
   FilePlus2,
@@ -73,9 +75,11 @@ function PageSelectionPanel({
   const { t } = useI18n();
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [showAllPages, setShowAllPages] = useState(false);
+  const pageCap = showAllPages ? doc.page_count || 0 : Math.min(200, doc.page_count || 0);
   const pages = useMemo(
-    () => Array.from({ length: Math.min(500, doc.page_count || 0) }, (_, i) => i + 1),
-    [doc.page_count],
+    () => Array.from({ length: pageCap }, (_, i) => i + 1),
+    [pageCap],
   );
 
   useEffect(() => {
@@ -108,7 +112,11 @@ function PageSelectionPanel({
         </Field>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" size="sm" onClick={() => onSelectedChange(pages)}>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => onSelectedChange(Array.from({ length: doc.page_count || 0 }, (_, i) => i + 1))}
+        >
           {t('common.all')}
         </Button>
         <Button variant="outline" size="sm" onClick={() => onSelectedChange([])}>
@@ -117,6 +125,11 @@ function PageSelectionPanel({
         <span className="self-center text-xs text-muted">
           {selected.length} / {doc.page_count}
         </span>
+        {!showAllPages && (doc.page_count || 0) > 200 && (
+          <Button variant="ghost" size="sm" onClick={() => setShowAllPages(true)}>
+            Show all {doc.page_count}
+          </Button>
+        )}
       </div>
       {mode === 'reorder' && order ? (
         <div className="grid max-h-96 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4">
@@ -194,9 +207,24 @@ function RedactionPanel({
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [size, setSize] = useState({ width: 600, height: 800 });
+  const [containerWidth, setContainerWidth] = useState(560);
   const [drawing, setDrawing] = useState<{ x: number; y: number } | null>(null);
   const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const scrollWrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const node = scrollWrapRef.current;
+    if (!node) return;
+    const update = (w: number) => setContainerWidth(Math.max(240, w - 20));
+    update(node.getBoundingClientRect().width);
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect) update(rect.width);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [pdf]);
 
   useEffect(() => {
     let active = true;
@@ -274,11 +302,14 @@ function RedactionPanel({
           </Button>
         </div>
       </div>
-      <div className="overflow-auto rounded-lg border border-line bg-surface-2 p-2">
+      <div ref={scrollWrapRef} className="overflow-auto rounded-lg border border-line bg-surface-2 p-2">
         <div
           ref={overlayRef}
-          className="relative mx-auto cursor-crosshair touch-none bg-white shadow"
-          style={{ width: size.width, height: size.height }}
+          className="relative mx-auto max-w-full cursor-crosshair touch-none bg-white shadow"
+          style={{
+            width: Math.min(size.width, containerWidth),
+            aspectRatio: `${Math.max(1, size.width)} / ${Math.max(1, size.height)}`,
+          }}
           onPointerDown={(event) => {
             if (event.target !== event.currentTarget) return;
             const p = point(event);
@@ -301,18 +332,20 @@ function RedactionPanel({
             commitDraft();
           }}
         >
-          <PdfPageCanvas
-            pdf={pdf}
-            pageNumber={pageNumber}
-            scale={size.width && size.height ? 1 : 1}
-            onSize={(next) =>
-              setSize((current) =>
-                current.width === next.width && current.height === next.height
-                  ? current
-                  : next,
-              )
-            }
-          />
+          <div className="pointer-events-none size-full [&_canvas]:!h-full [&_canvas]:!w-full">
+            <PdfPageCanvas
+              pdf={pdf}
+              pageNumber={pageNumber}
+              scale={1}
+              onSize={(next) =>
+                setSize((current) =>
+                  current.width === next.width && current.height === next.height
+                    ? current
+                    : next,
+                )
+              }
+            />
+          </div>
           {rects.map((rect, index) => (
             <div
               key={index}
@@ -389,10 +422,16 @@ export function ToolRunnerPage() {
   usePageMeta({ title: `${tool ? t(tool.titleKey) : 'Tool'} — DocForge`, noindex: true });
 
   const loadDocuments = async () => {
-    const response = await api<DocumentListResponse>('/documents?limit=100&sort=name_asc');
-    setDocuments(response.documents);
-    setLoading(false);
-    return response.documents;
+    try {
+      const response = await api<DocumentListResponse>('/documents?limit=200&sort=name_asc');
+      setDocuments(response.documents);
+      return response.documents;
+    } catch (reason) {
+      setError(errorMessage(t, reason));
+      return [];
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -413,9 +452,25 @@ export function ToolRunnerPage() {
   const primary = selectedDocs[0];
 
   useEffect(() => {
+    setConfirmSignatures(false);
+  }, [selectedIds.join(',')]);
+
+  useEffect(() => {
     if (!primary) {
       setFormFields([]);
       return;
+    }
+    if (kind === 'metadata_edit') {
+      const meta = (primary.analysis?.metadata ?? {}) as Record<string, unknown>;
+      setOptions((current) => ({
+        ...current,
+        title: current.title ?? String(meta.title ?? meta.Title ?? ''),
+        author: current.author ?? String(meta.author ?? meta.Author ?? ''),
+        subject: current.subject ?? String(meta.subject ?? meta.Subject ?? ''),
+        keywords: current.keywords ?? String(meta.keywords ?? meta.Keywords ?? ''),
+        creator: current.creator ?? String(meta.creator ?? meta.Creator ?? ''),
+        producer: current.producer ?? String(meta.producer ?? meta.Producer ?? ''),
+      }));
     }
     if (kind === 'fill_forms') {
       api<{ form_fields: FormField[] }>(`/documents/${primary.id}/metadata`)
@@ -575,8 +630,7 @@ export function ToolRunnerPage() {
         const values = Object.fromEntries(
           formFields
             .filter((field) => !field.read_only && field.type !== 'signature' && field.type !== 'button')
-            .map((field) => [field.name, formValues[field.name] ?? ''])
-            .filter(([, value]) => value !== ''),
+            .map((field) => [field.name, formValues[field.name] ?? '']),
         );
         if (Object.keys(values).length === 0) {
           setError(t('tool.formNoFields'));
@@ -601,6 +655,10 @@ export function ToolRunnerPage() {
         params.rotation = Number(options.rotation ?? 45);
         params.fontSize = Number(options.fontSize ?? 58);
         params.color = options.color || '#6b7280';
+        params.tiled = Boolean(options.tiled ?? false);
+        params.underlay = Boolean(options.underlay ?? false);
+        if (options.target_pages) params.target_pages = String(options.target_pages).trim();
+        params.skip_first = Boolean(options.skip_first ?? false);
       }
       if (tool.kind === 'page_numbers') {
         params.text = options.text || 'Page {n} of {total}';
@@ -608,6 +666,25 @@ export function ToolRunnerPage() {
         params.fontSize = Number(options.fontSize ?? 10);
         params.start = Number(options.start ?? 1);
         params.color = options.color || '#374151';
+        params.skip_first = Boolean(options.skip_first ?? false);
+        params.mirror_even = Boolean(options.mirror_even ?? false);
+        if (options.target_pages) params.target_pages = String(options.target_pages).trim();
+      }
+      if (tool.kind === 'split_bookmarks') {
+        params.level = Number(options.level ?? 1);
+        params.max_parts = Number(options.max_parts ?? 50);
+      }
+      if (tool.kind === 'split_size') {
+        params.max_mb = Number(options.max_mb ?? 5);
+      }
+      if (tool.kind === 'scan_cleanup') {
+        params.mode = options.mode ?? 'grayscale';
+        params.dpi = Number(options.dpi ?? 200);
+        params.autocontrast = Boolean(options.autocontrast ?? true);
+        params.auto_crop = Boolean(options.auto_crop ?? false);
+        params.deskew = Boolean(options.deskew ?? true);
+        params.ocr = Boolean(options.ocr ?? false);
+        params.language = options.language ?? 'ron+eng';
       }
       if (tool.kind === 'split') {
         if (options.mode === 'ranges') {
@@ -763,7 +840,15 @@ export function ToolRunnerPage() {
                 type="file"
                 multiple
                 className="hidden"
-                accept={tool.input === 'images' ? 'image/*' : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf'}
+                accept={
+                  tool.input === 'images'
+                    ? 'image/png,image/jpeg,image/webp,image/tiff'
+                    : tool.input === 'pdf'
+                      ? '.pdf,application/pdf'
+                      : tool.input === 'office'
+                        ? '.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf'
+                        : '.pdf,.png,.jpg,.jpeg,.tif,.tiff,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.txt,.rtf'
+                }
                 onChange={(event) => {
                   if (event.target.files?.length) void upload(event.target.files);
                   event.target.value = '';
@@ -852,13 +937,60 @@ export function ToolRunnerPage() {
                 />
               )}
               {tool.kind === 'merge' && (
-                <Field label={t('tools.outputName')}>
-                  <Input
-                    value={String(options.name ?? '')}
-                    onChange={(event) => setOptions({ ...options, name: event.target.value })}
-                    placeholder="merged.pdf"
-                  />
-                </Field>
+                <>
+                  <Field label={t('tools.outputName')}>
+                    <Input
+                      value={String(options.name ?? '')}
+                      onChange={(event) => setOptions({ ...options, name: event.target.value })}
+                      placeholder="merged.pdf"
+                    />
+                  </Field>
+                  {selectedDocs.length > 1 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-medium text-muted">Order</p>
+                      <ul className="divide-y divide-line rounded-lg border border-line">
+                        {selectedDocs.map((doc, index) => (
+                          <li key={doc.id} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
+                            <span className="w-5 font-mono text-muted">{index + 1}.</span>
+                            <span className="min-w-0 flex-1 truncate">{doc.name}</span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7"
+                              disabled={index === 0}
+                              aria-label="Move up"
+                              onClick={() =>
+                                setSelectedIds((current) => {
+                                  const next = [...current];
+                                  [next[index - 1], next[index]] = [next[index], next[index - 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              <ArrowUp className="size-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-7"
+                              disabled={index === selectedDocs.length - 1}
+                              aria-label="Move down"
+                              onClick={() =>
+                                setSelectedIds((current) => {
+                                  const next = [...current];
+                                  [next[index + 1], next[index]] = [next[index], next[index + 1]];
+                                  return next;
+                                })
+                              }
+                            >
+                              <ArrowDown className="size-3.5" />
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </>
               )}
               {tool.kind === 'split' && (
                 <>
@@ -1088,6 +1220,8 @@ export function ToolRunnerPage() {
                     >
                       <option value="csv">{t('tool.tableCsv')}</option>
                       <option value="xlsx">{t('tool.tableXlsx')}</option>
+                      <option value="json">JSON</option>
+                      <option value="md">Markdown</option>
                     </Select>
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
@@ -1279,22 +1413,56 @@ export function ToolRunnerPage() {
                       />
                     </Field>
                   </div>
-                  <Field label={t('tool.fontSize')}>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t('tool.fontSize')}>
+                      <Input
+                        type="number"
+                        min={8}
+                        max={200}
+                        value={Number(options.fontSize ?? 58)}
+                        onChange={(event) =>
+                          setOptions({ ...options, fontSize: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                    <Field label={t('editor.color')}>
+                      <Input
+                        type="color"
+                        className="p-1"
+                        value={String(options.color ?? '#6b7280')}
+                        onChange={(event) => setOptions({ ...options, color: event.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>
                     <Input
-                      type="number"
-                      min={8}
-                      max={200}
-                      value={Number(options.fontSize ?? 58)}
-                      onChange={(event) =>
-                        setOptions({ ...options, fontSize: Number(event.target.value) })
-                      }
+                      value={String(options.target_pages ?? '')}
+                      placeholder="1-z"
+                      onChange={(event) => setOptions({ ...options, target_pages: event.target.value })}
                     />
                   </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Checkbox
+                      checked={Boolean(options.tiled ?? false)}
+                      onChange={(checked) => setOptions({ ...options, tiled: checked })}
+                      label="Tile pattern"
+                    />
+                    <Checkbox
+                      checked={Boolean(options.underlay ?? false)}
+                      onChange={(checked) => setOptions({ ...options, underlay: checked })}
+                      label="Behind content"
+                    />
+                    <Checkbox
+                      checked={Boolean(options.skip_first ?? false)}
+                      onChange={(checked) => setOptions({ ...options, skip_first: checked })}
+                      label="Skip first page"
+                    />
+                  </div>
                 </>
               )}
               {tool.kind === 'page_numbers' && (
                 <>
-                  <Field label={t('tool.pageNumberText')} hint={t('tool.pageNumberHint')}>
+                  <Field label={t('tool.pageNumberText')} hint="{n}, {total}, {n:06d}">
                     <Input
                       value={String(options.text ?? 'Page {n} of {total}')}
                       onChange={(event) => setOptions({ ...options, text: event.target.value })}
@@ -1328,16 +1496,138 @@ export function ToolRunnerPage() {
                       />
                     </Field>
                   </div>
-                  <Field label={t('tool.startAt')}>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label={t('tool.startAt')}>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={Number(options.start ?? 1)}
+                        onChange={(event) =>
+                          setOptions({ ...options, start: Number(event.target.value) })
+                        }
+                      />
+                    </Field>
+                    <Field label={t('editor.color')}>
+                      <Input
+                        type="color"
+                        className="p-1"
+                        value={String(options.color ?? '#374151')}
+                        onChange={(event) => setOptions({ ...options, color: event.target.value })}
+                      />
+                    </Field>
+                  </div>
+                  <Field label={t('tool.pages')} hint={t('tool.pagesHint')}>
                     <Input
-                      type="number"
-                      min={0}
-                      value={Number(options.start ?? 1)}
-                      onChange={(event) =>
-                        setOptions({ ...options, start: Number(event.target.value) })
-                      }
+                      value={String(options.target_pages ?? '')}
+                      placeholder="1-z"
+                      onChange={(event) => setOptions({ ...options, target_pages: event.target.value })}
                     />
                   </Field>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Checkbox
+                      checked={Boolean(options.skip_first ?? false)}
+                      onChange={(checked) => setOptions({ ...options, skip_first: checked })}
+                      label="Skip first page"
+                    />
+                    <Checkbox
+                      checked={Boolean(options.mirror_even ?? false)}
+                      onChange={(checked) => setOptions({ ...options, mirror_even: checked })}
+                      label="Mirror even pages"
+                    />
+                  </div>
+                </>
+              )}
+              {tool.kind === 'split_bookmarks' && (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="Bookmark depth">
+                    <Input
+                      type="number"
+                      min={1}
+                      max={4}
+                      value={Number(options.level ?? 1)}
+                      onChange={(event) => setOptions({ ...options, level: Number(event.target.value) })}
+                    />
+                  </Field>
+                  <Field label="Max parts">
+                    <Input
+                      type="number"
+                      min={2}
+                      max={100}
+                      value={Number(options.max_parts ?? 50)}
+                      onChange={(event) => setOptions({ ...options, max_parts: Number(event.target.value) })}
+                    />
+                  </Field>
+                </div>
+              )}
+              {tool.kind === 'split_size' && (
+                <Field label="Max part size (MB)">
+                  <Input
+                    type="number"
+                    min={0.5}
+                    max={100}
+                    step={0.5}
+                    value={Number(options.max_mb ?? 5)}
+                    onChange={(event) => setOptions({ ...options, max_mb: Number(event.target.value) })}
+                  />
+                </Field>
+              )}
+              {tool.kind === 'scan_cleanup' && (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Field label="Color mode">
+                      <Select
+                        value={String(options.mode ?? 'grayscale')}
+                        onChange={(event) => setOptions({ ...options, mode: event.target.value })}
+                      >
+                        <option value="grayscale">Grayscale</option>
+                        <option value="bw">Black & White</option>
+                        <option value="color">Color</option>
+                      </Select>
+                    </Field>
+                    <Field label={t('tool.dpi')}>
+                      <Input
+                        type="number"
+                        min={100}
+                        max={300}
+                        value={Number(options.dpi ?? 200)}
+                        onChange={(event) => setOptions({ ...options, dpi: Number(event.target.value) })}
+                      />
+                    </Field>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <Checkbox
+                      checked={Boolean(options.autocontrast ?? true)}
+                      onChange={(checked) => setOptions({ ...options, autocontrast: checked })}
+                      label="Auto-contrast"
+                    />
+                    <Checkbox
+                      checked={Boolean(options.auto_crop ?? false)}
+                      onChange={(checked) => setOptions({ ...options, auto_crop: checked })}
+                      label="Trim borders"
+                    />
+                    <Checkbox
+                      checked={Boolean(options.deskew ?? true)}
+                      onChange={(checked) => setOptions({ ...options, deskew: checked })}
+                      label={t('tool.deskew')}
+                    />
+                    <Checkbox
+                      checked={Boolean(options.ocr ?? false)}
+                      onChange={(checked) => setOptions({ ...options, ocr: checked })}
+                      label="Run OCR"
+                    />
+                  </div>
+                  {Boolean(options.ocr) && (
+                    <Field label={t('tool.language')}>
+                      <Select
+                        value={String(options.language ?? 'ron+eng')}
+                        onChange={(event) => setOptions({ ...options, language: event.target.value })}
+                      >
+                        <option value="ron+eng">Română + English</option>
+                        <option value="ron">Română</option>
+                        <option value="eng">English</option>
+                      </Select>
+                    </Field>
+                  )}
                 </>
               )}
               {tool.kind === 'metadata_edit' && (
@@ -1516,7 +1806,15 @@ export function ToolRunnerPage() {
                 </>
               )}
               {tool.kind === 'compare' && (
-                <Alert tone="info">{t('tool.compareHint')}</Alert>
+                <div className="space-y-2">
+                  <Alert tone="info">{t('tool.compareHint')}</Alert>
+                  {selectedDocs.length > 0 && (
+                    <div className="grid gap-1 text-xs text-muted">
+                      <p><strong>Left (A):</strong> {selectedDocs[0]?.name}</p>
+                      <p><strong>Right (B):</strong> {selectedDocs[1]?.name ?? '—'}</p>
+                    </div>
+                  )}
+                </div>
               )}
               {tool.kind === 'redact' && (
                 <Alert tone="warning">{t('tool.redactionWarning')}</Alert>
@@ -1533,7 +1831,7 @@ export function ToolRunnerPage() {
             </div>
           </div>
 
-          <div className="sticky bottom-3 rounded-xl border border-line bg-surface p-3 shadow-lg">
+          <div className="sticky bottom-20 z-10 rounded-xl border border-line bg-surface p-3 shadow-lg lg:bottom-3">
             <Button
               className="w-full"
               onClick={() => void run()}

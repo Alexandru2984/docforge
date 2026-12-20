@@ -103,7 +103,7 @@ export function uploadDocuments(
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE}/documents`);
     xhr.withCredentials = true;
-    xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+    if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken);
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable && options.onProgress) {
         options.onProgress(Math.round((event.loaded / event.total) * 100));
@@ -121,10 +121,11 @@ export function uploadDocuments(
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(payload as { documents: import('./types').Doc[] });
       } else {
-        if (xhr.status === 401) {
+        const error = normalizeError(payload, xhr.status);
+        if (xhr.status === 401 && SESSION_ENDED.has(error.code)) {
           window.dispatchEvent(new CustomEvent('docforge:unauthorized'));
         }
-        reject(normalizeError(payload, xhr.status));
+        reject(error);
       }
     };
     xhr.send(form);
@@ -146,7 +147,11 @@ export async function downloadDocument(
     } catch {
       payload = null;
     }
-    throw normalizeError(payload, response.status);
+    const error = normalizeError(payload, response.status);
+    if (response.status === 401 && SESSION_ENDED.has(error.code)) {
+      window.dispatchEvent(new CustomEvent('docforge:unauthorized'));
+    }
+    throw error;
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
@@ -174,7 +179,11 @@ export async function downloadJobOutput(
     } catch {
       payload = null;
     }
-    throw normalizeError(payload, response.status);
+    const error = normalizeError(payload, response.status);
+    if (response.status === 401 && SESSION_ENDED.has(error.code)) {
+      window.dispatchEvent(new CustomEvent('docforge:unauthorized'));
+    }
+    throw error;
   }
   const blob = await response.blob();
   const url = URL.createObjectURL(blob);
@@ -233,5 +242,5 @@ export async function downloadDocuments(ids: string[], filename = 'documents.zip
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }

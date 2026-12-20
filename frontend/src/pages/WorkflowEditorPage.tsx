@@ -30,7 +30,17 @@ import {
   Spinner,
 } from '@/components/ui';
 import { WorkflowStepFields } from '@/components/workflow-fields';
-import { formatDateTime } from '@/lib/utils';
+import { formatDateTime, uid } from '@/lib/utils';
+
+type KeyedStep = WorkflowStep & { _key: string };
+
+function withKeys(list: WorkflowStep[]): KeyedStep[] {
+  return list.map((step) => ({ ...step, _key: uid() }));
+}
+
+function stripKeys(list: KeyedStep[]): WorkflowStep[] {
+  return list.map(({ _key: _, ...step }) => step);
+}
 
 export function WorkflowEditorPage() {
   const { id = '' } = useParams();
@@ -40,7 +50,8 @@ export function WorkflowEditorPage() {
   const toast = useToast();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [steps, setSteps] = useState<WorkflowStep[]>([]);
+  const [steps, setSteps] = useState<KeyedStep[]>([]);
+  const [dirty, setDirty] = useState(false);
   const [newKind, setNewKind] = useState('ocr');
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
@@ -70,8 +81,19 @@ export function WorkflowEditorPage() {
     if (!workflow.data) return;
     setName(workflow.data.workflow.name);
     setDescription(workflow.data.workflow.description);
-    setSteps(workflow.data.workflow.steps);
+    setSteps(withKeys(workflow.data.workflow.steps));
+    setDirty(false);
   }, [workflow.data]);
+
+  useEffect(() => {
+    const handler = (event: BeforeUnloadEvent) => {
+      if (!dirty) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, [dirty]);
 
   useEffect(() => {
     if (searchParams.get('run') === '1') {
@@ -96,12 +118,16 @@ export function WorkflowEditorPage() {
   );
 
   const updateStep = (index: number, step: WorkflowStep) => {
-    setSteps((current) => current.map((item, i) => (i === index ? step : item)));
+    setDirty(true);
+    setSteps((current) =>
+      current.map((item, i) => (i === index ? { ...step, _key: item._key } : item)),
+    );
   };
 
   const move = (index: number, delta: number) => {
     const target = index + delta;
     if (target < 0 || target >= steps.length) return;
+    setDirty(true);
     setSteps((current) => {
       const next = [...current];
       const [moved] = next.splice(index, 1);
@@ -115,9 +141,10 @@ export function WorkflowEditorPage() {
     try {
       const response = await api<{ workflow: Workflow }>(`/workflows/${id}`, {
         method: 'PATCH',
-        json: { name, description, steps },
+        json: { name, description, steps: stripKeys(steps) },
       });
       toast.success(t('workflows.saved'));
+      setDirty(false);
       workflow.setData({ workflow: response.workflow });
     } catch (reason) {
       toast.error(t('common.error'), errorMessage(t, reason));
@@ -135,7 +162,7 @@ export function WorkflowEditorPage() {
       }>('/workflows/validate', {
         method: 'POST',
         json: {
-          steps,
+          steps: stripKeys(steps),
           document_ids: selectedDocs.length ? selectedDocs.map((doc) => doc.id) : [availableDocs[0]?.id].filter(Boolean),
         },
       });
@@ -234,12 +261,22 @@ export function WorkflowEditorPage() {
       <Card className="p-4">
         <div className="grid gap-3 md:grid-cols-2">
           <Field label={t('workflows.name')}>
-            <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={120} />
+            <Input
+              value={name}
+              onChange={(event) => {
+                setDirty(true);
+                setName(event.target.value);
+              }}
+              maxLength={120}
+            />
           </Field>
           <Field label={t('workflows.description')}>
             <Input
               value={description}
-              onChange={(event) => setDescription(event.target.value)}
+              onChange={(event) => {
+                setDirty(true);
+                setDescription(event.target.value);
+              }}
               maxLength={2000}
               placeholder={t('workflows.descriptionPlaceholder')}
             />
@@ -265,9 +302,11 @@ export function WorkflowEditorPage() {
               variant="outline"
               onClick={() => {
                 const combined = newKind === 'merge' || newKind === 'images_to_pdf';
+                setDirty(true);
                 setSteps((current) => [
                   ...current,
                   {
+                    _key: uid(),
                     kind: newKind,
                     mode: combined ? 'combined' : 'each',
                     params: defaultParams(newKind),
@@ -291,7 +330,7 @@ export function WorkflowEditorPage() {
               const capability = workflowKinds.includes(step.kind as (typeof workflowKinds)[number]);
               const tool = toolByKind(step.kind);
               return (
-                <li key={`${index}-${step.kind}`} className="rounded-xl border border-line bg-surface-2/30 p-3">
+                <li key={step._key} className="rounded-xl border border-line bg-surface-2/30 p-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/10 text-xs font-semibold text-accent">
                       {index + 1}
@@ -355,11 +394,12 @@ export function WorkflowEditorPage() {
                         size="icon"
                         className="text-danger"
                         aria-label={t('workflows.removeStep')}
-                        onClick={() =>
+                        onClick={() => {
+                          setDirty(true);
                           setSteps((current) =>
                             current.filter((_, itemIndex) => itemIndex !== index),
-                          )
-                        }
+                          );
+                        }}
                       >
                         <Trash2 className="size-4" />
                       </Button>

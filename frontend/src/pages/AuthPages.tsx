@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -180,7 +180,10 @@ export function LoginPage() {
       footer={
         <span>
           {t('auth.noAccount')}{' '}
-          <Link className="font-medium text-accent" to="/register">
+          <Link
+            className="font-medium text-accent"
+            to={params.get('next') ? `/register?next=${encodeURIComponent(safeNext(params.get('next')))}` : '/register'}
+          >
             {t('auth.createAccount')}
           </Link>
         </span>
@@ -220,16 +223,30 @@ export function LoginPage() {
                 />
               )}
             </Field>
-            <button
-              type="button"
-              className="text-xs font-medium text-accent hover:underline"
-              onClick={() => {
-                setUseRecovery((value) => !value);
-                setCode('');
-              }}
-            >
-              {useRecovery ? t('auth.useAuthenticator') : t('auth.useRecoveryCode')}
-            </button>
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                className="text-xs font-medium text-accent hover:underline"
+                onClick={() => {
+                  setUseRecovery((value) => !value);
+                  setCode('');
+                }}
+              >
+                {useRecovery ? t('auth.useAuthenticator') : t('auth.useRecoveryCode')}
+              </button>
+              <button
+                type="button"
+                className="text-xs text-muted hover:text-ink"
+                onClick={() => {
+                  setTotpRequired(false);
+                  setCode('');
+                  setUseRecovery(false);
+                  setError('');
+                }}
+              >
+                {t('common.back')}
+              </button>
+            </div>
           </div>
         ) : (
           <>
@@ -325,7 +342,7 @@ export function RegisterPage() {
       if (result.verificationRequired) {
         setVerificationRequired(true);
       } else {
-        navigate('/app', { replace: true });
+        navigate(safeNext(params.get('next')), { replace: true });
       }
     } catch (reason) {
       setError(errorMessage(t, reason));
@@ -434,6 +451,7 @@ export function VerifyEmailPage() {
   const [params] = useSearchParams();
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('');
+  const verifiedTokenRef = useRef<string | null>(null);
   usePageMeta({ title: 'Verify email — DocForge', noindex: true });
   const token = params.get('token');
 
@@ -443,6 +461,8 @@ export function VerifyEmailPage() {
       setMessage('Verification token is missing.');
       return;
     }
+    if (verifiedTokenRef.current === token) return;
+    verifiedTokenRef.current = token;
     api('/auth/verify-email', { method: 'POST', json: { token } })
       .then(() => setState('success'))
       .catch((reason) => {
@@ -539,8 +559,17 @@ export function ResetPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
+  const redirectTimerRef = useRef<number | null>(null);
   usePageMeta({ title: 'Reset password — DocForge', noindex: true });
   const token = params.get('token') ?? '';
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current !== null) {
+        window.clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -556,7 +585,7 @@ export function ResetPasswordPage() {
         json: { token, password },
       });
       setDone(true);
-      window.setTimeout(() => navigate('/login'), 1800);
+      redirectTimerRef.current = window.setTimeout(() => navigate('/login'), 1800);
     } catch (reason) {
       setError(errorMessage(t, reason));
     } finally {
