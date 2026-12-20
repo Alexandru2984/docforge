@@ -79,4 +79,26 @@
 
 ## Status
 
-Remediation in progress; results will be appended upon completion.
+Stages 1–8 are implemented and committed on `main`:
+
+- `860c66d` — Harden Python document helpers and fix redaction bypasses
+- `57307a1` — Harden backend API, storage, worker and input validation
+- `6df36a7` — Harden migration, operational scripts and NGINX limits
+- `064081e` — Add smart split, PII bbox search, scan cleanup and share lockout
+- `93e6dd2` — Fix frontend editor, viewer, admin, auth and tool bugs
+- `096b73d` — Add hero inspector, browser PDF tools, compare slider, inspect details and PII scan UI
+- `3b534e3` — Complete EN/RO localization parity and fix RO breadcrumb URLs
+- `7e76944` — Add offline service worker, hreflang sitemap, new tool SEO pages and CI checks
+
+### Verification Results
+
+- **Python helpers & scripts:** `python3 -m compileall -q tools tests/python scripts` and `python3 -m unittest discover -s tests/python -v` — **44/44 passed** (33.6s).
+- **Backend C++ Release:** `cmake --build build -j4 && ctest --test-dir build --output-on-failure` — `unit` **passed** (1.93s); `job-lifecycle` **skipped** (no isolated PostgreSQL DSN configured).
+- **Backend C++ ASan/UBSan:** `cmake --build build-asan -j4 --target docforge-tests && ASAN_OPTIONS=detect_leaks=1 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir build-asan -R '^unit$' --output-on-failure --timeout 45` — `unit` **passed** (2.58s, zero leaks/UB/ASan findings).
+- **Frontend:** `npm run typecheck`, `vitest run` (**31/31 passed**), `vite build` + `generate-seo.mjs` (**88 SEO routes / 80 localized tool pages / 40 catalog entries**), `check:seo` (**passed**), `check:budgets` (`index.js` **182.3 KiB gzip**, `index.css` **12.0 KiB gzip**), `npm audit --omit=dev --audit-level=high` (**0 vulnerabilities**).
+- **Operational scripts & NGINX:** `bash -n scripts/backup.sh scripts/migrate.sh scripts/provision-db.sh` (**passed**); `node --check frontend/public/sw.js` (**passed**); `nginx -t` on a rendered temporary copy of `deploy/nginx-ci.conf` (**syntax ok, test successful**, harmless duplicate `mjs` warning on nginx 1.28.3).
+- **Residual / unverified items:**
+  - Live production deployment (`docforge.micutu.com`) was intentionally not mutated; production still runs `2.0.0` until explicitly deployed with migrations `007–010`, rebuilt binaries, `frontend/dist`, and updated NGINX configs.
+  - Database-backed integration tests (`job-lifecycle`, migration `001–010` execution) and Playwright E2E/mobile browser suites were not run against an isolated PostgreSQL instance in this session.
+  - `deploy/nginx-docforge.conf` is a server-block snippet requiring the host `http {}` zones and was reviewed statically rather than reloaded on live NGINX.
+  - `defusedxml` is not installed on the VPS (helpers enforce bounded entity-free XML parsing with stdlib `xml.etree.ElementTree`).

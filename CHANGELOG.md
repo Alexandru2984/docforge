@@ -4,6 +4,69 @@ All notable changes to DocForge are recorded here. Versions are product
 milestones, not strict semantic-release guarantees until the project selects a
 release process.
 
+## Unreleased — Security hardening, smart tools and interactive UX
+
+Requires migration `010_hardening_and_indexes.sql` (in addition to `007–009`
+when upgrading from 2.0.0) and the updated NGINX files from `deploy/`.
+
+### Security and reliability
+
+- Hardened all Python document helpers: strict redaction geometry/Unicode checks
+  and residual verification (`redact.py`), strict image data URL validation and
+  pixel bounds (`overlay.py`, `visualdiff.py`), signature flatten guards and
+  metadata encryption (`secure.py`), safe attachment extraction with
+  `O_CREAT|O_EXCL|O_NOFOLLOW` and bounded FlateDecode (`attachments.py`),
+  DAG/budget guards and CMS certificate inspection (`pdfinspect.py`),
+  `-dSAFER` Ghostscript and XML veraPDF validation (`pdfa.py`), hardened
+  LibreOffice profiles (`pdf_to_docx.py`, `worker/processors.cc`), and XML/cell
+  bounds in `tables.py`.
+- Hardened backend C++ API, core and worker: strict UTF-8 validation, BiDi and
+  semicolon stripping in filenames, PNG overflow and TIFF dimension guards,
+  active-account check and CSRF enforcement on `/auth/totp/verify`, atomic MFA
+  session revocation and invite consumption, login password cap and
+  email+IP rate limiting, server-side `settings.features` enforcement across
+  jobs/workflows/batch/worker, immediate `job_secrets` deletion on terminal
+  state, canonical containment checks on extracted tables/attachments,
+  sandbox CSP and `nosniff` download headers, durable share-link lockout after
+  10 failed attempts, and `ILIKE` escaping with audit `ip`/`detail` fields.
+- Added `migrations/010_hardening_and_indexes.sql` (15 missing indexes,
+  `share_links` lockout columns, and 16 `NOT VALID` `CHECK` constraints) and
+  hardened `scripts/provision-db.sh`, `scripts/migrate.sh`, `scripts/backup.sh`,
+  `scripts/verify-backup.py`, `scripts/runtime-sbom.py`, and `deploy/nginx-*.conf`.
+- Fixed frontend bugs including double-multiplied admin upload/quota settings,
+  freehand `ink` stroke collapse and coordinate bugs in the editor, unvalidated
+  image data URLs, hardcoded signature-confirmation bypasses in Bookmarks and
+  Annotations, PDF.js memory leaks and missing bundled CMaps/standard fonts/WASM,
+  viewer resize/search-highlight/page-tracking issues, compare mobile resize and
+  overlay cleanup, workflow raw JSON/order typing, and storage-restricted
+  browsers.
+
+### New features
+
+- Added `split_bookmarks`, `split_size`, `scan_cleanup` (auto-contrast,
+  grayscale/B&W, border trim, deskew, optional OCR), and `redact_search`
+  (automatic bounding-box PII scan for email, IBAN mod-97, Romanian CNP control
+  digit, Luhn cards, phone numbers, and custom terms).
+- Extended watermarking and page numbering with tiling, underlay, target pages,
+  skip-first, mirror-even, color pickers, and Bates formatting; extended table
+  export with JSON and Markdown formats.
+- Added a zero-upload landing-page PDF inspector dropzone, in-browser watermark,
+  page numbers, and metadata inspector/stripper (with image thumbnails and
+  drag-and-drop reorder for images-to-PDF).
+- Upgraded the PDF viewer (persistent zoom/page, two-page spread, print, search
+  match prev/next navigation), editor (color swatches, transparent fill/border
+  clear, saved signature vault, inline double-click text editing, layer toggles,
+  mobile page controls), comparison view (split-curtain slider and pixel diff
+  blend mode), inspection view (security flags, links with suspicious scheme
+  warnings, space breakdown chart, CMS certificate details), and command palette.
+- Completed EN/RO localization parity across workspace pages and dialogs, added
+  a safe offline Service Worker (`sw.js`) for static assets and public pages,
+  expanded `sitemap.xml` with reciprocal `xhtml:link` hreflang alternates and
+  `<lastmod>`, added `file_handlers` to `manifest.webmanifest`, fixed
+  `robots.txt` and Romanian `BreadcrumbList` JSON-LD, removed unused
+  `seo-fallback.js`, and added the 3 new tools (40 catalog entries / 88 sitemap
+  URLs).
+
 ## 2.1.0 — Sharing, in-browser tools and account security
 
 Requires migrations 007–009 and the updated NGINX files from `deploy/`.
