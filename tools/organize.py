@@ -18,10 +18,12 @@ payload (one-based in the API). Cropping changes the visible page area only; it
 is not redaction.
 """
 import json
+import math
 import sys
 from contextlib import ExitStack
 
 import pikepdf
+from page_geometry import effective_rotation
 
 MM = 72.0 / 25.4
 MAX_PAGES = 500
@@ -30,7 +32,14 @@ MAX_MARGIN_MM = 200.0
 
 def page_size(page):
     box = page.mediabox
-    return float(box[2]) - float(box[0]), float(box[3]) - float(box[1])
+    return abs(float(box[2]) - float(box[0])), abs(float(box[3]) - float(box[1]))
+
+
+def finite_float(value, fallback=0.0):
+    number = float(value if value is not None else fallback)
+    if not math.isfinite(number):
+        raise ValueError("non-finite numeric value")
+    return number
 
 
 def main():
@@ -56,8 +65,11 @@ def main():
                 if not isinstance(item, dict):
                     raise ValueError("invalid page plan entry")
                 if item.get("blank"):
-                    blank_width = float(item.get("width_mm", 0) or 0) or width
-                    blank_height = float(item.get("height_mm", 0) or 0) or height
+                    raw_w = finite_float(item.get("width_mm", 0) or 0)
+                    raw_h = finite_float(item.get("height_mm", 0) or 0)
+                    # Fallback dimensions come from page_size() in points: convert to mm.
+                    blank_width = raw_w if raw_w > 0 else (width / MM)
+                    blank_height = raw_h if raw_h > 0 else (height / MM)
                     if not 10 <= blank_width <= 2000 or not 10 <= blank_height <= 2000:
                         raise ValueError("blank page dimensions are out of range")
                     output.add_blank_page(page_size=(blank_width * MM, blank_height * MM))
@@ -68,7 +80,7 @@ def main():
                 if input_index < 0 or input_index >= len(sources):
                     raise ValueError("input index is out of range")
                 number = item.get("source")
-                if not isinstance(number, int) or not 1 <= number <= counts[input_index]:
+                if isinstance(number, bool) or not isinstance(number, int) or not 1 <= number <= counts[input_index]:
                     raise ValueError("source page is outside the document")
                 output.pages.append(sources[input_index].pages[number - 1])
                 page = output.pages[-1]
@@ -78,21 +90,21 @@ def main():
                 if angle % 90 != 0 or angle < -270 or angle > 270:
                     raise ValueError("rotation must be a multiple of 90 degrees")
                 if angle:
-                    current = int(page.obj.get("/Rotate", 0) or 0)
+                    current = effective_rotation(page)
                     page.obj["/Rotate"] = (current + angle) % 360
 
                 margins = {}
                 for key in ("left", "bottom", "right", "top"):
-                    value = float(item.get(f"crop_{key}_mm", 0) or 0)
+                    value = finite_float(item.get(f"crop_{key}_mm", 0) or 0)
                     if value < 0 or value > MAX_MARGIN_MM:
                         raise ValueError("crop margin is out of range")
                     margins[key] = value * MM
                 if any(margins.values()):
                     box = page.mediabox
-                    x0 = float(box[0]) + margins["left"]
-                    y0 = float(box[1]) + margins["bottom"]
-                    x1 = float(box[2]) - margins["right"]
-                    y1 = float(box[3]) - margins["top"]
+                    x0 = min(float(box[0]), float(box[2])) + margins["left"]
+                    y0 = min(float(box[1]), float(box[3])) + margins["bottom"]
+                    x1 = max(float(box[0]), float(box[2])) - margins["right"]
+                    y1 = max(float(box[1]), float(box[3])) - margins["top"]
                     if x1 - x0 < 20 or y1 - y0 < 20:
                         raise ValueError("page is too small for the crop margins")
                     page.obj["/CropBox"] = [x0, y0, x1, y1]

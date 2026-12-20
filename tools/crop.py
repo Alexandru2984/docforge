@@ -4,10 +4,10 @@
 Reads JSON from stdin: {"input","output","margin_mm","pages":"1-z"}
 """
 import json
+import math
 import sys
 
 import pikepdf
-from pikepdf import Rectangle
 from page_geometry import visible_box
 
 MM = 72.0 / 25.4
@@ -39,7 +39,10 @@ def parse_pages(spec, count):
 
 def main():
     payload = json.load(sys.stdin)
-    margin = max(0.0, min(200.0, float(payload.get("margin_mm", 0) or 0))) * MM
+    raw_margin = float(payload.get("margin_mm", 0) or 0)
+    if not math.isfinite(raw_margin):
+        raise ValueError("margin must be a finite number")
+    margin = max(0.0, min(200.0, raw_margin)) * MM
     with pikepdf.open(payload["input"]) as pdf:
         if margin <= 0:
             raise ValueError("margin must be greater than zero")
@@ -54,7 +57,21 @@ def main():
             y1 = float(box[3]) - margin
             if x1 - x0 < 20 or y1 - y0 < 20:
                 raise ValueError(f"page {index} is too small for this margin")
-            page.obj["/CropBox"] = [x0, y0, x1, y1]
+            crop = [x0, y0, x1, y1]
+            page.obj["/CropBox"] = crop
+            for box_name in ("/TrimBox", "/BleedBox", "/ArtBox"):
+                if box_name in page.obj:
+                    existing = [float(v) for v in page.obj[box_name]]
+                    clamped = [
+                        max(x0, min(existing[0], existing[2])),
+                        max(y0, min(existing[1], existing[3])),
+                        min(x1, max(existing[0], existing[2])),
+                        min(y1, max(existing[1], existing[3])),
+                    ]
+                    if clamped[2] > clamped[0] and clamped[3] > clamped[1]:
+                        page.obj[box_name] = clamped
+                    else:
+                        page.obj[box_name] = crop
         pdf.save(
             payload["output"],
             object_stream_mode=pikepdf.ObjectStreamMode.generate,

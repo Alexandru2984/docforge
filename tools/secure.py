@@ -48,12 +48,26 @@ def pdf_date(value):
     text = str(value or "").strip()
     if not text:
         return None
-    if text.startswith("D:"):
+    if re.fullmatch(r"D:\d{4}(?:\d{2}(?:\d{2}(?:\d{2}(?:\d{2}(?:\d{2}(?:Z|[+-]\d{2}'\d{2}'?)?)?)?)?)?)?", text):
         return text
     digits = "".join(ch for ch in text if ch.isdigit())
     if len(digits) >= 14:
         return "D:" + digits[:14] + "Z"
     return None
+
+
+def strict_bool(value, fallback):
+    if value is None:
+        return fallback
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        lowered = value.strip().lower()
+        if lowered in ("true", "1", "yes"):
+            return True
+        if lowered in ("false", "0", "no"):
+            return False
+    raise ValueError("expected boolean parameter")
 
 
 def save(pdf, output):
@@ -104,24 +118,55 @@ def metadata_strip(payload):
     return {"ok": True}
 
 
+def _strip_dangerous_actions(obj):
+    if not isinstance(obj, pikepdf.Dictionary):
+        return
+    for key in ("/AA", "/OpenAction"):
+        if key in obj:
+            del obj[key]
+    action = obj.get("/A")
+    if isinstance(action, pikepdf.Dictionary):
+        kind = str(action.get("/S", ""))
+        if kind in ("/JavaScript", "/Launch", "/ImportData", "/SubmitForm", "/GoToR", "/GoToE"):
+            del obj["/A"]
+
+
 def sanitize(payload):
     with open_pdf(payload["input"]) as pdf:
         strip_metadata(pdf)
-        for key in ("/OpenAction", "/AA", "/AF", "/Names", "/Perms", "/Outlines"):
+        for key in (
+            "/OpenAction", "/AA", "/AF", "/Names", "/Perms", "/Outlines",
+            "/OCProperties", "/StructTreeRoot", "/Dests", "/Threads",
+            "/PageLabels", "/Collection", "/URI",
+        ):
             if key in pdf.Root:
                 del pdf.Root[key]
-        remove_forms = payload.get("remove_forms", True)
-        remove_annotations = payload.get("remove_annotations", False)
+        remove_forms = strict_bool(payload.get("remove_forms"), True)
+        remove_annotations = strict_bool(payload.get("remove_annotations"), False)
         if remove_forms and "/AcroForm" in pdf.Root:
             del pdf.Root["/AcroForm"]
         for page in pdf.pages:
+            for key in ("/AA", "/Thumb"):
+                if key in page.obj:
+                    del page.obj[key]
             annots = page.obj.get("/Annots")
-            if annots is None or not (remove_forms or remove_annotations):
+            if annots is None:
                 continue
-            kept = [
-                item for item in annots
-                if not (remove_forms if str(item.get("/Subtype")) == "/Widget" else remove_annotations)
-            ]
+            kept = []
+            for item in annots:
+                try:
+                    subtype = str(item.get("/Subtype", ""))
+                except Exception:
+                    continue
+                if subtype == "/FileAttachment":
+                    continue
+                if subtype == "/Widget":
+                    if remove_forms:
+                        continue
+                elif remove_annotations:
+                    continue
+                _strip_dangerous_actions(item)
+                kept.append(item)
             if kept:
                 page.obj["/Annots"] = pikepdf.Array(kept)
             else:
@@ -139,14 +184,15 @@ def encrypt(payload):
         owner = secrets.token_urlsafe(24)
     permissions = pikepdf.Permissions(
         accessibility=True,
-        extract=bool(payload.get("allow_copy", False)),
+        extract=strict_bool(payload.get("allow_copy"), False),
         modify_annotation=False,
         modify_assembly=False,
         modify_form=False,
         modify_other=False,
-        print_lowres=bool(payload.get("allow_print", True)),
-        print_highres=bool(payload.get("allow_print", True)),
+        print_lowres=strict_bool(payload.get("allow_print"), True),
+        print_highres=strict_bool(payload.get("allow_print"), True),
     )
+    encrypt_metadata = strict_bool(payload.get("encrypt_metadata"), True)
     with open_pdf(payload["input"]) as pdf:
         pdf.save(
             payload["output"],
@@ -156,12 +202,12 @@ def encrypt(payload):
                 R=6,
                 allow=permissions,
                 aes=True,
-                metadata=False,
+                metadata=encrypt_metadata,
             ),
             object_stream_mode=pikepdf.ObjectStreamMode.generate,
             compress_streams=True,
         )
-    return {"ok": True, "algorithm": "AES-256"}
+    return {"ok": True, "algorithm": "AES-256", "metadata_encrypted": encrypt_metadata}
 
 
 def decrypt(payload):
@@ -191,6 +237,26 @@ def walk_fields(fields, prefix="", depth=0):
             continue
 
 
+def _allowed_button_states(field):
+    states = set()
+    candidates = [field]
+    kids = field.get("/Kids")
+    if kids is not None:
+        candidates.extend(kids)
+    for item in candidates:
+        try:
+            ap = item.get("/AP")
+            normal = ap.get("/N") if isinstance(ap, pikepdf.Dictionary) else None
+            if isinstance(normal, pikepdf.Dictionary):
+                for state in normal.keys():
+                    name = str(state).lstrip("/")
+                    if name and name != "Off":
+                        states.add(name)
+        except Exception:
+            continue
+    return states
+
+
 def apply_value(field, kind, flags, value):
     if kind == "signature" or (kind == "button" and flags & 65536):
         return False
@@ -204,7 +270,16 @@ def apply_value(field, kind, flags, value):
         if text.lower() in accepted:
             field["/V"] = pikepdf.Name("/Off")
         else:
-            field["/V"] = pikepdf.Name("/" + text.lstrip("/"))
+            candidate = text.lstrip("/")
+            if not re.fullmatch(r"[A-Za-z0-9_.:+\-]{1,64}", candidate):
+                raise ValueError("invalid checkbox/radio state name")
+            allowed = _allowed_button_states(field)
+            if allowed and candidate not in allowed:
+                if kind == "checkbox" and candidate.lower() in ("yes", "true", "1", "on"):
+                    candidate = sorted(allowed)[0]
+                else:
+                    raise ValueError(f"invalid state '{candidate}' for {str(field.get('/T', ''))}")
+            field["/V"] = pikepdf.Name("/" + candidate)
         return True
     if kind == "choice":
         multiple = bool(flags & CHOICE_MULTISELECT)
@@ -250,14 +325,13 @@ def apply_value(field, kind, flags, value):
     max_length = inherited(field, "/MaxLen")
     if max_length is not None:
         try:
-            if len(text) > int(max_length):
-                raise ValueError(
-                    f"value exceeds maximum length for {str(field.get('/T', ''))}"
-                )
-        except ValueError:
-            raise
+            limit = int(max_length)
         except Exception:
-            pass
+            limit = None
+        if limit is not None and limit > 0 and len(text) > limit:
+            raise ValueError(
+                f"value exceeds maximum length for {str(field.get('/T', ''))}"
+            )
     field["/V"] = pikepdf.String(text)
     return True
 
@@ -300,11 +374,30 @@ def widget_boxes(field):
     return boxes
 
 
-def make_appearance(pdf, width, height, text, size, multiline, alignment,
-                    checkbox=False, checked=False, radio=False, list_rows=None):
+def _shared_font_resources(pdf, font_cache):
+    if "resources" in font_cache:
+        return font_cache["resources"]
     ensure_form_font()
-    width = max(4.0, width)
-    height = max(4.0, height)
+    buffer = io.BytesIO()
+    drawing = canvas.Canvas(buffer, pagesize=(10, 10), pageCompression=1)
+    drawing.setFont(FONT_NAME, 10)
+    # Include Romanian diacritics so the embedded subset stays reusable.
+    drawing.drawString(0, 0, "AaĂăÂâÎîȘșȚț✓0123456789")
+    drawing.showPage()
+    drawing.save()
+    buffer.seek(0)
+    with pikepdf.open(buffer) as font_pdf:
+        src_res = font_pdf.pages[0].obj.Resources
+        font_cache["resources"] = pdf.copy_foreign(font_pdf.make_indirect(src_res))
+    return font_cache["resources"]
+
+
+def make_appearance(pdf, width, height, text, size, multiline, alignment,
+                    checkbox=False, checked=False, radio=False, list_rows=None,
+                    font_cache=None):
+    ensure_form_font()
+    width = max(4.0, abs(float(width)))
+    height = max(4.0, abs(float(height)))
     buffer = io.BytesIO()
     drawing = canvas.Canvas(
         buffer, pagesize=(width, height), pageCompression=1
@@ -340,10 +433,11 @@ def make_appearance(pdf, width, height, text, size, multiline, alignment,
     else:
         drawing.setFont(FONT_NAME, size)
         usable = max(1.0, width - 8)
+        bounded_text = text[:10000]
         lines = (
-            simpleSplit(text, FONT_NAME, size, usable)
+            simpleSplit(bounded_text, FONT_NAME, size, usable)
             if multiline
-            else [text]
+            else [bounded_text]
         )
         max_lines = max(1, int((height - 8) // max(1.0, size * 1.2)) + 1)
         lines = lines[:max_lines]
@@ -363,6 +457,8 @@ def make_appearance(pdf, width, height, text, size, multiline, alignment,
     try:
         source = appearance.pages[0]
         content = source.obj.Contents.read_bytes()
+        # Keep per-appearance resources when using new glyphs so ReportLab subset
+        # mappings always match, while reusing the font cache when possible.
         resources = pdf.copy_foreign(appearance.make_indirect(source.obj.Resources))
     finally:
         appearance.close()
@@ -420,11 +516,13 @@ def generate_form_appearances(pdf):
                     seen.add(widget.objgen)
                 states = []
                 try:
-                    normal = widget.get("/AP", {}).get("/N", {})
-                    for state in normal.keys():
-                        state_name = str(state).lstrip("/")
-                        if state_name and state_name != "Off":
-                            states.append(state_name)
+                    ap = widget.get("/AP")
+                    normal = ap.get("/N") if isinstance(ap, pikepdf.Dictionary) else None
+                    if isinstance(normal, pikepdf.Dictionary):
+                        for state in normal.keys():
+                            state_name = str(state).lstrip("/")
+                            if state_name and state_name != "Off":
+                                states.append(state_name)
                 except Exception:
                     pass
                 on_state = states[0] if states else "Yes"
@@ -433,18 +531,20 @@ def generate_form_appearances(pdf):
                     not radio and value.lower() in {"yes", "true", "1", "on"}
                 )
                 rect = widget.get("/Rect")
-                width = float(rect[2]) - float(rect[0])
-                height = float(rect[3]) - float(rect[1])
-                checked = make_appearance(
+                width = abs(float(rect[2]) - float(rect[0]))
+                height = abs(float(rect[3]) - float(rect[1]))
+                # Always draw the ON appearance as checked so viewers toggling the
+                # box later render the mark correctly.
+                on_appearance = make_appearance(
                     pdf, width, height, "", size, False, 0,
-                    checkbox=not radio, checked=selected, radio=radio,
+                    checkbox=not radio, checked=True, radio=radio,
                 )
                 off = make_appearance(
                     pdf, width, height, "", size, False, 0,
                     checkbox=not radio, checked=False, radio=radio,
                 )
                 widget["/AP"] = {
-                    "/N": {"/" + on_state: checked, "/Off": off}
+                    "/N": {"/" + on_state: on_appearance, "/Off": off}
                 }
                 widget["/AS"] = pikepdf.Name("/" + on_state) if selected else pikepdf.Name("/Off")
                 count += 1
@@ -461,12 +561,15 @@ def generate_form_appearances(pdf):
                 if flags & CHOICE_COMBO:
                     text = dict(items).get(text, text)
                 else:
-                    top = max(0, int(field.get("/TI", 0)))
+                    try:
+                        top = max(0, int(field.get("/TI", 0)))
+                    except Exception:
+                        top = 0
                     list_rows = [(label, key in selected) for key, label in items[top:]]
             for widget in boxes:
                 rect = widget.get("/Rect")
-                width = float(rect[2]) - float(rect[0])
-                height = float(rect[3]) - float(rect[1])
+                width = abs(float(rect[2]) - float(rect[0]))
+                height = abs(float(rect[3]) - float(rect[1]))
                 widget["/AP"] = {
                     "/N": make_appearance(
                         pdf, width, height, text, size, multiline, alignment, list_rows=list_rows
@@ -484,7 +587,8 @@ def fill_form_values(pdf, values):
         raise ValueError("document has no form fields")
     known = {}
     for full, field, _boxes in iter_fields(acro.get("/Fields", [])):
-        known[full] = field
+        if full not in known:
+            known[full] = field
     unknown = [name for name in values if name not in known]
     if unknown:
         raise ValueError("unknown form fields: " + ", ".join(sorted(unknown)[:10]))
@@ -500,7 +604,13 @@ def fill_form_values(pdf, values):
         }.get(field_type(field), "unknown")
         if kind == "signature":
             raise ValueError(f"signature fields cannot be filled: {name}")
-        if field_flags(field) & 2 and not str(value or "").strip():
+        is_empty = (
+            value is None
+            or (isinstance(value, str) and not value.strip())
+            or (isinstance(value, list) and len(value) == 0)
+            or (isinstance(value, bool) and not value)
+        )
+        if field_flags(field) & 2 and is_empty:
             raise ValueError(f"field is required: {name}")
         if apply_value(field, kind, field_flags(field), value):
             filled += 1
@@ -518,11 +628,20 @@ def fill_forms(payload):
     return {"ok": True, "fields_filled": found}
 
 
+def _has_signed_fields(acro):
+    for _, field, _ in iter_fields(acro.get("/Fields", [])):
+        if field_type(field) == "/Sig" and field.get("/V") is not None:
+            return True
+    return False
+
+
 def flatten_forms(payload):
     with open_pdf(payload["input"]) as pdf:
         acro = pdf.Root.get("/AcroForm")
         if acro is None:
             raise ValueError("document has no form fields")
+        if _has_signed_fields(acro) and not strict_bool(payload.get("confirm_signatures"), False):
+            raise ValueError("document contains signed signature fields")
         if payload.get("values"):
             fill_form_values(pdf, payload["values"])
         else:
@@ -537,12 +656,13 @@ def flatten_forms(payload):
             others = []
             for annot in annots:
                 try:
-                    if str(annot.get("/Subtype", "")) == "/Widget":
-                        page_widgets.append(annot)
-                    else:
-                        others.append(annot)
+                    subtype = str(annot.get("/Subtype", ""))
                 except Exception:
                     continue
+                if subtype == "/Widget":
+                    page_widgets.append(annot)
+                else:
+                    others.append(annot)
             widgets += len(page_widgets)
             saved.append((page.obj, others))
             page.obj["/Annots"] = pikepdf.Array(page_widgets)

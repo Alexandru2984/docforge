@@ -16,18 +16,21 @@ def build_tree(pdf, nodes, page_count, parent):
     total = 0
 
     def walk(items, owner, depth):
-        nonlocal first, last, previous, total
         local_first = None
         local_last = None
         local_prev = None
-        count = 0
+        visible_count = 0
         for node in items:
             if depth > 8:
                 raise ValueError("outline nesting is too deep")
             if not isinstance(node, dict):
                 raise ValueError("invalid outline node")
-            title = str(node.get("title", "")).strip()
-            page_number = int(node.get("page", 0))
+            raw_title = str(node.get("title", "")).strip()
+            title = "".join(ch for ch in raw_title if ch == " " or ord(ch) >= 0x20)
+            raw_page = node.get("page")
+            if isinstance(raw_page, bool) or not isinstance(raw_page, int):
+                raise ValueError("outline destination page must be an integer")
+            page_number = raw_page
             if not title:
                 raise ValueError("outline title is required")
             if page_number < 1 or page_number > page_count:
@@ -51,16 +54,19 @@ def build_tree(pdf, nodes, page_count, parent):
                 local_first = item
             local_last = item
             local_prev = item
-            children = node.get("children") or []
+            children = node.get("children")
+            if children is not None and not isinstance(children, list):
+                raise ValueError("outline children must be a list")
+            visible_count += 1
             if children:
-                child_first, child_last, child_count = walk(
+                child_first, child_last, child_visible = walk(
                     children, item, depth + 1
                 )
                 item["/First"] = child_first
                 item["/Last"] = child_last
-                item["/Count"] = child_count
-            count += 1
-        return local_first, local_last, count
+                item["/Count"] = child_visible
+                visible_count += child_visible
+        return local_first, local_last, visible_count
 
     first, last, total = walk(nodes, parent, 0)
     return first, last, total

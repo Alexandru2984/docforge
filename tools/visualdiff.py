@@ -16,19 +16,22 @@ import tempfile
 from PIL import Image, ImageChops, ImageStat
 import pikepdf
 
-from page_geometry import visible_box
+from page_geometry import effective_rotation, visible_box
 
 MAX_PAGES = 40
 DPI = 72
 # Limit the rendered page area to keep browser/CI memory bounded.
 MAX_PIXELS = 3_000_000
+Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
 
 def dimensions(page):
     x0, y0, x1, y1 = visible_box(page)
     unit = float(page.obj.get("/UserUnit", 1))
+    if not math.isfinite(unit) or unit <= 0:
+        raise ValueError("invalid page unit")
     width, height = (x1 - x0) * unit, (y1 - y0) * unit
-    if int(page.obj.get("/Rotate", 0)) % 180:
+    if effective_rotation(page) in (90, 270):
         width, height = height, width
     return width, height
 
@@ -40,7 +43,7 @@ def render(path, page, directory, size):
     result = subprocess.run(
         [
             "pdftoppm", "-f", str(page), "-l", str(page), "-r", str(DPI),
-            "-cropbox", *scaling, "-png", "-singlefile", path, prefix,
+            "-cropbox", *scaling, "-png", "-singlefile", "--", path, prefix,
         ],
         capture_output=True,
         text=True,
@@ -57,7 +60,14 @@ def render(path, page, directory, size):
 
 def compare_page(left, right, tolerance, size_changed):
     if left.size != right.size:
-        right = right.resize(left.size)
+        # Pad on white canvas preserving aspect ratio so rotated pages don't distort.
+        canvas_w = max(left.width, right.width)
+        canvas_h = max(left.height, right.height)
+        l_pad = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
+        r_pad = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
+        l_pad.paste(left, (0, 0))
+        r_pad.paste(right, (0, 0))
+        left, right = l_pad, r_pad
     red, green, blue = ImageChops.difference(left, right).split()
     diff = ImageChops.lighter(ImageChops.lighter(red, green), blue)
     threshold = int(tolerance * 255 / 100)
@@ -116,6 +126,7 @@ def write_html(path, left_name, right_name, pages, summary, tolerance):
     )
     document = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>DocForge visual comparison</title>
 <style>
 body{{font-family:system-ui,sans-serif;max-width:900px;margin:2rem auto;padding:0 1rem;color:#1c1917}}
@@ -144,7 +155,10 @@ def main():
     payload = json.load(sys.stdin)
     left = payload["left_pdf"]
     right = payload["right_pdf"]
-    tolerance = max(0, min(100, float(payload.get("tolerance", 3))))
+    raw_tol = float(payload.get("tolerance", 3))
+    if not math.isfinite(raw_tol):
+        raise ValueError("tolerance must be a finite number")
+    tolerance = max(0.0, min(100.0, raw_tol))
     pages = []
     with (tempfile.TemporaryDirectory(prefix="docforge-visual-") as directory,
           pikepdf.open(left) as left_pdf, pikepdf.open(right) as right_pdf):

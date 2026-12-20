@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Create a PDF containing blank pages of a given size."""
 import json
+import math
 import sys
 
 from reportlab.pdfgen import canvas
@@ -8,8 +9,12 @@ from reportlab.pdfgen import canvas
 
 def main():
     payload = json.load(sys.stdin)
-    width = max(36.0, min(10000.0, float(payload.get("width", 595))))
-    height = max(36.0, min(10000.0, float(payload.get("height", 842))))
+    raw_w = float(payload.get("width", 595))
+    raw_h = float(payload.get("height", 842))
+    if not math.isfinite(raw_w) or not math.isfinite(raw_h):
+        raise ValueError("dimensions must be finite numbers")
+    width = max(36.0, min(10000.0, raw_w))
+    height = max(36.0, min(10000.0, raw_h))
     pages = max(1, min(100, int(payload.get("pages", 1))))
     c = canvas.Canvas(payload["output"], pagesize=(width, height))
     for _ in range(pages):

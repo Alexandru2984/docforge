@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Add, edit and delete selected native PDF annotations."""
+import datetime
 import io
 import json
+import math
 import os
 import re
 import sys
 import uuid
 
 import pikepdf
+from page_geometry import effective_rotation, visible_box
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -29,16 +32,24 @@ def ensure_font():
 
 def color(value):
     text = str(value or "#000000").lstrip("#")
-    if len(text) != 6:
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", text):
         raise ValueError("annotation colour must be #rrggbb")
     return [int(text[index:index + 2], 16) / 255 for index in (0, 2, 4)]
 
 
+def finite_float(value, fallback=0.0):
+    number = float(value if value is not None else fallback)
+    if not math.isfinite(number):
+        raise ValueError("non-finite annotation value")
+    return number
+
+
 def appearance(pdf, width, height, draw, opacity):
     ensure_font()
+    width = max(4.0, width)
+    height = max(4.0, height)
     buffer = io.BytesIO()
-    drawing = canvas.Canvas(buffer, pagesize=(max(4, width), max(4, height)),
-                            pageCompression=1)
+    drawing = canvas.Canvas(buffer, pagesize=(width, height), pageCompression=1)
     drawing.setFillColorRGB(1, 1, 1)
     drawing.setStrokeColorRGB(0, 0, 0)
     drawing.setFillAlpha(opacity)
@@ -75,10 +86,10 @@ def add_annotation(pdf, item):
     rect = item.get("rect")
     if not isinstance(rect, list) or len(rect) != 4:
         raise ValueError("annotation rectangle is required")
-    x0, y0, x1, y1 = [float(value) for value in rect]
+    x0, y0, x1, y1 = [finite_float(value) for value in rect]
     if x1 <= x0 or y1 <= y0:
         raise ValueError("annotation rectangle is invalid")
-    box = page.mediabox
+    box = visible_box(page)
     epsilon = 0.0001  # PDF.js viewport round trips can introduce small rounding errors.
     if (x0 < float(box[0]) - epsilon or y0 < float(box[1]) - epsilon
             or x1 > float(box[2]) + epsilon or y1 > float(box[3]) + epsilon):
@@ -95,6 +106,7 @@ def add_annotation(pdf, item):
         "strikeout": "/StrikeOut", "text": "/Text", "freetext": "/FreeText",
         "ink": "/Ink", "square": "/Square", "line": "/Line", "stamp": "/Stamp",
     }
+    now_stamp = datetime.datetime.now(datetime.timezone.utc).strftime("D:%Y%m%d%H%M%SZ")
     annot = pdf.make_indirect(pikepdf.Dictionary({
         "/Type": "/Annot",
         "/Subtype": subtype_map[kind],
@@ -102,18 +114,18 @@ def add_annotation(pdf, item):
         "/P": page.obj,
         "/F": 4,
         "/NM": str(uuid.uuid4()),
-        "/M": "D:20260101000000Z",
+        "/M": now_stamp,
         "/T": str(item.get("author", "DocForge"))[:200],
         "/Contents": str(item.get("contents", ""))[:4000],
         "/Border": [0, 0, 0],
     }))
     add_color(annot, item.get("color", "#eab308"))
-    opacity = max(0.05, min(1.0, float(item.get("opacity", 1))))
+    opacity = max(0.05, min(1.0, finite_float(item.get("opacity", 1), 1.0)))
     annot["/CA"] = opacity
     width = x1 - x0
     height = y1 - y0
     if kind in ("highlight", "underline", "strikeout"):
-        rotation = int(page.obj.get("/Rotate", 0)) % 360
+        rotation = effective_rotation(page)
         corners = {
             0: [x0, y1, x1, y1, x0, y0, x1, y0],
             90: [x0, y0, x0, y1, x1, y0, x1, y1],
@@ -144,7 +156,7 @@ def add_annotation(pdf, item):
             )
         }
     elif kind == "square":
-        size = max(1.0, min(20.0, float(item.get("border_width", 2))))
+        size = max(1.0, min(20.0, finite_float(item.get("border_width", 2), 2.0)))
         annot["/BS"] = pikepdf.Dictionary({"/W": size, "/S": "/S"})
         annot["/AP"] = {
             "/N": appearance(
@@ -157,7 +169,7 @@ def add_annotation(pdf, item):
             )
         }
     elif kind == "line":
-        size = max(1.0, float(item.get("border_width", 1) or 1))
+        size = max(1.0, min(20.0, finite_float(item.get("border_width", 1) or 1, 1.0)))
         annot["/L"] = [x0, y0, x1, y1]
         annot["/BS"] = pikepdf.Dictionary({"/W": size, "/S": "/S"})
     elif kind == "ink":
@@ -167,7 +179,7 @@ def add_annotation(pdf, item):
         if len(points) > 4000 or any(not isinstance(point, list) or len(point) != 2
                                      for point in points):
             raise ValueError("invalid ink points")
-        annot["/InkList"] = [[float(value) for point in points for value in point]]
+        annot["/InkList"] = [[finite_float(value) for point in points for value in point]]
     elif kind == "stamp":
         text = str(item.get("contents") or "DRAFT")[:40]
         annot["/Name"] = pikepdf.Name("/" + (re.sub(r"[^A-Za-z]", "", text) or "Draft"))
@@ -181,8 +193,15 @@ def add_annotation(pdf, item):
                     drawing.setLineWidth(2),
                     drawing.rect(2, 2, max(1, w - 4), max(1, h - 4), fill=0),
                     drawing.setFillColorRGB(*color(item.get("color", "#eab308"))),
-                    drawing.setFont(FONT_NAME, min(22, max(8, h / 2))),
-                    drawing.drawCentredString(w / 2, h / 2 - 6, text),
+                    drawing.setFont(
+                        FONT_NAME,
+                        min(
+                            22.0,
+                            max(6.0, h / 2.0),
+                            max(6.0, (w - 10.0) / max(1.0, pdfmetrics.stringWidth(text, FONT_NAME, 1.0))),
+                        ),
+                    ),
+                    drawing.drawCentredString(w / 2, h / 2 - 4, text),
                 ), opacity
             )
         }
@@ -221,8 +240,11 @@ def add(payload):
 
 def main():
     payload = json.load(sys.stdin)
-    if len(sys.argv) > 1 and sys.argv[1] == "add":
+    action = sys.argv[1] if len(sys.argv) > 1 else "delete"
+    if action == "add":
         return add(payload)
+    if action != "delete":
+        raise ValueError("unknown annotation action")
     items = payload.get("items")
     if not isinstance(items, list) or not items:
         raise ValueError("no annotations selected")
@@ -231,6 +253,7 @@ def main():
     with pikepdf.open(payload["input"]) as pdf:
         removed = 0
         targets = {(int(item.get("page", 0)), int(item.get("index", -1))) for item in items}
+        popups_to_drop = set()
         for page_number, index in sorted(targets, reverse=True):
             if page_number < 1 or page_number > len(pdf.pages):
                 raise ValueError("annotation page is out of range")
@@ -241,9 +264,23 @@ def main():
             target = annots[index]
             if str(target.get("/Subtype", "")) == "/Widget":
                 raise ValueError("form widgets must be flattened, not deleted as annotations")
+            popup = target.get("/Popup")
+            if popup is not None and getattr(popup, "objgen", (0, 0)) != (0, 0):
+                popups_to_drop.add((page_number, popup.objgen))
             del annots[index]
             removed += 1
             if len(annots) == 0:
+                del page.obj["/Annots"]
+        # Remove orphaned /Popup annotations tied to deleted markups.
+        for page_number, popup_objgen in popups_to_drop:
+            page = pdf.pages[page_number - 1]
+            annots = page.obj.get("/Annots")
+            if annots is None:
+                continue
+            kept = [a for a in annots if getattr(a, "objgen", (0, 0)) != popup_objgen]
+            if kept:
+                page.obj["/Annots"] = pikepdf.Array(kept)
+            else:
                 del page.obj["/Annots"]
         pdf.save(
             payload["output"],
@@ -258,6 +295,6 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as exc:
-        print(json.dumps({"error": "annotation_delete_failed",
-                          "detail": str(exc)[:300]}))
+        code = "annotation_add_failed" if len(sys.argv) > 1 and sys.argv[1] == "add" else "annotation_failed"
+        print(json.dumps({"error": code, "detail": str(exc)[:300]}))
         sys.exit(1)

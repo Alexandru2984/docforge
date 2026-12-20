@@ -6,6 +6,7 @@ Outputs JSON: {"pages":[1,4],"analyzed":n,"truncated":bool}
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,8 @@ import tempfile
 from PIL import Image, ImageStat
 
 MAX_PAGES_DEFAULT = 300
+MAX_RENDER_SIDE = 900
+Image.MAX_IMAGE_PIXELS = 4_000_000
 
 
 def main():
@@ -27,9 +30,8 @@ def main():
     analyzed = 0
     truncated = False
     try:
-        # Discover page count with pdfinfo.
         info = subprocess.run(
-            ["pdfinfo", source],
+            ["pdfinfo", "--", source],
             check=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
@@ -37,10 +39,9 @@ def main():
             timeout=60,
         ).stdout
         total = 0
-        for line in info.splitlines():
-            if line.startswith("Pages:"):
-                total = int(line.split(":", 1)[1].strip())
-                break
+        match = re.search(r"^Pages:\s+(\d+)\s*$", info, re.MULTILINE)
+        if match:
+            total = int(match.group(1))
         if total <= 0:
             raise RuntimeError("no pages")
         if total > limit:
@@ -53,10 +54,11 @@ def main():
                 "1",
                 "-l",
                 str(to_check),
-                "-r",
-                "50",
+                "-scale-to",
+                str(MAX_RENDER_SIDE),
                 "-gray",
                 "-png",
+                "--",
                 source,
                 os.path.join(workdir, "page"),
             ],
@@ -68,17 +70,22 @@ def main():
         files = sorted(
             f for f in os.listdir(workdir) if f.endswith(".png")
         )
-        for index, filename in enumerate(files, start=1):
+        for filename in files:
+            num_match = re.search(r"page-(\d+)\.png$", filename)
+            if not num_match:
+                continue
+            page_number = int(num_match.group(1))
             path = os.path.join(workdir, filename)
             try:
-                image = Image.open(path).convert("L")
+                with Image.open(path) as opened:
+                    image = opened.convert("L")
                 stat = ImageStat.Stat(image)
                 histogram = image.histogram()
                 total_pixels = max(1, image.width * image.height)
                 dark = sum(histogram[:235])
                 ratio = dark / total_pixels
                 if stat.stddev[0] < 3.0 and ratio < 0.002:
-                    blanks.append(index)
+                    blanks.append(page_number)
                 analyzed += 1
             except Exception:
                 continue

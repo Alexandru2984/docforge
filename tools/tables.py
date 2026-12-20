@@ -18,6 +18,9 @@ MAX_PAGES = 500
 MAX_TABLES = 100
 MAX_ROWS = 5000
 MAX_COLUMNS = 80
+MAX_TOTAL_CELLS = 500_000
+ILLEGAL_XML_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+PURE_NUMBER_RE = re.compile(r"^[-+]?\d+(?:\.\d+)?$")
 
 
 def split_columns(line):
@@ -28,7 +31,7 @@ def parse_tables(text, page):
     tables = []
     current = []
     blank_lines = 0
-    for line in text.replace("\r\n", "\n").split("\n"):
+    for line in text.replace("\r\n", "\n").replace("\f", "").split("\n"):
         cells = split_columns(line)
         if len(cells) >= 2:
             blank_lines = 0
@@ -49,13 +52,18 @@ def parse_tables(text, page):
 
 
 def normalize_rows(rows):
-    width = max(len(row) for row in rows)
-    return [row + [""] * (width - len(row)) for row in rows]
+    truncated = [row[:MAX_COLUMNS] for row in rows[:MAX_ROWS]]
+    width = max(len(row) for row in truncated)
+    return [row + [""] * (width - len(row)) for row in truncated]
 
 
 def safe_csv(value):
     text = str(value)
-    if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+    if PURE_NUMBER_RE.match(text):
+        return text
+    if text.startswith(("\n", "\t", "\r")) or text.lstrip(" \t\r\n").startswith(
+        ("=", "+", "-", "@")
+    ):
         text = "'" + text
     return text
 
@@ -68,7 +76,8 @@ def write_csv(path, rows):
 
 
 def cell_xml(value, row, column):
-    text = escape(str(value))
+    clean = ILLEGAL_XML_RE.sub("", str(value))
+    text = escape(clean)
     return (
         f'<c r="{column}{row}" t="inlineStr"><is><t xml:space="preserve">'
         f"{text}</t></is></c>"
@@ -167,6 +176,81 @@ def write_xlsx(path, tables):
             zip_write(archive, f"xl/worksheets/sheet{index}.xml", sheet)
 
 
+def write_json(path, tables):
+    payload = [
+        {"table": index, "page": page, "rows": rows}
+        for index, (page, rows) in enumerate(tables, start=1)
+    ]
+    with open(path, "w", encoding="utf-8") as handle:
+        json.dump(payload, handle, ensure_ascii=False, indent=2)
+
+
+def _md_escape(value):
+    return str(value).replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ")
+
+
+def write_markdown(path, tables):
+    parts = []
+    for index, (page, rows) in enumerate(tables, start=1):
+        parts.append(f"## Table {index} (page {page})\n")
+        if not rows:
+            continue
+        header = [_md_escape(c) for c in rows[0]]
+        parts.append("| " + " | ".join(header) + " |")
+        parts.append("| " + " | ".join("---" for _ in header) + " |")
+        for row in rows[1:]:
+            parts.append("| " + " | ".join(_md_escape(c) for c in row) + " |")
+        parts.append("")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(parts))
+
+
+def parse_pages_spec(spec, page_count):
+    selected = set()
+    for raw in str(spec or "1-z").split(","):
+        token = raw.strip().lower()
+        if not token:
+            continue
+        if "-" in token:
+            first_raw, last_raw = token.split("-", 1)
+            first = page_count if first_raw.strip() == "z" else int(first_raw.strip())
+            last = page_count if last_raw.strip() == "z" else int(last_raw.strip())
+            if first < 1 or last > page_count or first > last:
+                raise ValueError("page range out of bounds")
+            if last - first + 1 > MAX_PAGES or len(selected) + (last - first + 1) > MAX_PAGES:
+                raise ValueError("page selection exceeds the extraction limit")
+            selected.update(range(first, last + 1))
+        else:
+            page = page_count if token == "z" else int(token)
+            if page < 1 or page > page_count:
+                raise ValueError("page number out of bounds")
+            selected.add(page)
+            if len(selected) > MAX_PAGES:
+                raise ValueError("page selection exceeds the extraction limit")
+    if not selected:
+        raise ValueError("no valid pages selected")
+    return sorted(selected)
+
+
+def read_page_count(source):
+    info = subprocess.run(
+        ["pdfinfo", "--", source], capture_output=True, text=True, timeout=60
+    )
+    if info.returncode != 0:
+        raise ValueError("could not inspect PDF page count")
+    match = re.search(r"^Pages:\s+(\d+)\s*$", info.stdout, re.MULTILINE)
+    if not match:
+        raise ValueError("could not determine PDF page count")
+    return int(match.group(1))
+
+
+def bounded_preview(rows):
+    out = []
+    for row in rows[:5]:
+        out.append([str(cell)[:120] for cell in row[:12]])
+    return out
+
+
 def main():
     payload = json.load(sys.stdin)
     source = payload["input"]
@@ -174,56 +258,47 @@ def main():
     os.makedirs(output_dir, mode=0o700, exist_ok=True)
     pages_spec = str(payload.get("pages", "1-z") or "1-z")
     format_name = str(payload.get("format", "csv")).lower()
-    if format_name not in ("csv", "xlsx"):
-        raise ValueError("format must be csv or xlsx")
+    if format_name not in ("csv", "xlsx", "json", "md"):
+        raise ValueError("format must be csv, xlsx, json or md")
     min_rows = max(2, min(50, int(payload.get("min_rows", 2))))
     min_columns = max(2, min(30, int(payload.get("min_columns", 2))))
 
-    page_count = int(
-        subprocess.run(
-            ["pdfinfo", source], capture_output=True, text=True, timeout=60
-        ).stdout.split("Pages:")[1].split()[0]
+    page_count = read_page_count(source)
+    selected = parse_pages_spec(pages_spec, page_count)
+
+    # Run pdftotext once instead of spawning a process per page.
+    result = subprocess.run(
+        [
+            "pdftotext", "-layout", "-f", str(selected[0]),
+            "-l", str(selected[-1]), "--", source, "-",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=180,
     )
-    selected = []
-    for token in pages_spec.split(","):
-        token = token.strip()
-        if not token:
-            continue
-        if "-" in token:
-            first, last = token.split("-", 1)
-            first = page_count if first == "z" else int(first)
-            last = page_count if last == "z" else int(last)
-            selected.extend(range(first, last + 1))
-        else:
-            selected.append(page_count if token == "z" else int(token))
-    selected = sorted({page for page in selected if 1 <= page <= page_count})
-    if not selected:
-        raise ValueError("no valid pages selected")
-    if len(selected) > MAX_PAGES:
-        raise ValueError("page selection exceeds the extraction limit")
+    if result.returncode != 0:
+        raise ValueError("pdftotext failed while extracting tables")
+    all_pages = result.stdout.replace("\r\n", "\n").split("\f")
+    offset = selected[0]
 
     tables = []
+    total_cells = 0
     for page in selected:
-        result = subprocess.run(
-            ["pdftotext", "-layout", "-f", str(page), "-l", str(page), source, "-"],
-            capture_output=True,
-            text=True,
-            timeout=120,
-        )
-        if result.returncode != 0:
-            raise ValueError("pdftotext failed for page " + str(page))
-        for table_page, rows in parse_tables(result.stdout, page):
-            rows = normalize_rows(rows)[:MAX_ROWS]
-            if len(rows) < min_rows:
+        idx = page - offset
+        if idx < 0 or idx >= len(all_pages):
+            continue
+        for table_page, rows in parse_tables(all_pages[idx], page):
+            rows = normalize_rows(rows)
+            if len(rows) < min_rows or len(rows[0]) < min_columns:
                 continue
-            if len(rows[0]) < min_columns:
-                continue
-            if len(rows[0]) > MAX_COLUMNS:
-                rows = [row[:MAX_COLUMNS] for row in rows]
+            cell_count = len(rows) * len(rows[0])
+            if total_cells + cell_count > MAX_TOTAL_CELLS:
+                break
+            total_cells += cell_count
             tables.append((table_page, rows))
             if len(tables) >= MAX_TABLES:
                 break
-        if len(tables) >= MAX_TABLES:
+        if len(tables) >= MAX_TABLES or total_cells >= MAX_TOTAL_CELLS:
             break
     if not tables:
         raise ValueError(
@@ -233,28 +308,31 @@ def main():
     files = []
     summary = []
     if format_name == "csv":
-        if len(tables) == 1:
-            path = os.path.join(output_dir, "table-001.csv")
-            write_csv(path, tables[0][1])
+        for index, (_page, rows) in enumerate(tables, start=1):
+            path = os.path.join(output_dir, f"table-{index:03d}.csv")
+            write_csv(path, rows)
             files.append(path)
-        else:
-            for index, (_page, rows) in enumerate(tables, start=1):
-                path = os.path.join(output_dir, f"table-{index:03d}.csv")
-                write_csv(path, rows)
-                files.append(path)
-    else:
+    elif format_name == "xlsx":
         path = os.path.join(output_dir, "tables.xlsx")
         write_xlsx(path, [rows for _page, rows in tables])
         files.append(path)
+    elif format_name == "json":
+        path = os.path.join(output_dir, "tables.json")
+        write_json(path, tables)
+        files.append(path)
+    else:
+        path = os.path.join(output_dir, "tables.md")
+        write_markdown(path, tables)
+        files.append(path)
 
-    for index, (page, rows) in enumerate(tables, start=1):
+    for index, (page, rows) in enumerate(tables[:30], start=1):
         summary.append(
             {
                 "index": index,
                 "page": page,
                 "rows": len(rows),
                 "columns": len(rows[0]),
-                "preview": rows[:5],
+                "preview": bounded_preview(rows),
             }
         )
     print(

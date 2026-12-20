@@ -12,13 +12,39 @@ uses LibreOffice's Writer PDF import and is explicitly best-effort.
 import html
 import json
 import os
+from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 
 MAX_PAGES = 500
+MAX_DOCX_XML_BYTES = 50 * 1024 * 1024
+
+HARDENED_XCU = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <item oor:path="/org.openoffice.Office.Common/Security/Scripting">
+    <prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>
+    <prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Writer/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>0</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Calc/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>0</value></prop>
+  </item>
+</oor:items>
+"""
+
+
+def write_hardened_profile(profile_dir):
+    user_dir = os.path.join(profile_dir, "user")
+    os.makedirs(user_dir, mode=0o700, exist_ok=True)
+    with open(os.path.join(user_dir, "registrymodifications.xcu"), "w", encoding="utf-8") as handle:
+        handle.write(HARDENED_XCU)
 
 
 def run(argv, timeout=600):
@@ -33,7 +59,7 @@ def run(argv, timeout=600):
 
 
 def extract_pages(path, pages_spec):
-    result = run(["pdftotext", "-layout", path, "-"], timeout=240)
+    result = run(["pdftotext", "-layout", "--", path, "-"], timeout=240)
     pages = result.stdout.replace("\r\n", "\n").split("\f")
     if pages and not pages[-1].strip():
         pages.pop()
@@ -43,17 +69,26 @@ def extract_pages(path, pages_spec):
         selected = []
         count = len(pages)
         for token in pages_spec.split(","):
-            token = token.strip()
+            token = token.strip().lower()
             if not token:
                 continue
             if "-" in token:
-                first, last = token.split("-", 1)
-                first = count if first == "z" else int(first)
-                last = count if last == "z" else int(last)
+                first_raw, last_raw = token.split("-", 1)
+                first = count if first_raw.strip() == "z" else int(first_raw.strip())
+                last = count if last_raw.strip() == "z" else int(last_raw.strip())
+                if first < 1 or last > count or first > last:
+                    raise ValueError("page range out of bounds")
+                if len(selected) + (last - first + 1) > MAX_PAGES:
+                    raise ValueError("page selection exceeds the conversion limit")
                 selected.extend(range(first, last + 1))
             else:
-                selected.append(count if token == "z" else int(token))
-        pages = [pages[index - 1] for index in selected if 1 <= index <= count]
+                page = count if token == "z" else int(token)
+                if page < 1 or page > count:
+                    raise ValueError("page number out of bounds")
+                selected.append(page)
+                if len(selected) > MAX_PAGES:
+                    raise ValueError("page selection exceeds the conversion limit")
+        pages = [pages[index - 1] for index in selected]
     if len(pages) > MAX_PAGES:
         raise ValueError("page selection exceeds the conversion limit")
     return pages
@@ -80,9 +115,11 @@ def text_mode_html(pages):
 
 
 def convert_html(html_path, output_dir, profile):
+    uri = Path(profile).resolve().as_uri()
     run(
         [
-            "soffice", "--headless", f"-env:UserInstallation=file://{profile}",
+            "soffice", "--headless", "--norestore", "--nolockcheck", "--nodefault",
+            "--nofirststartwizard", f"-env:UserInstallation={uri}",
             "--convert-to", "docx:MS Word 2007 XML", "--outdir", output_dir,
             html_path,
         ],
@@ -91,9 +128,11 @@ def convert_html(html_path, output_dir, profile):
 
 
 def convert_layout(pdf_path, output_dir, profile):
+    uri = Path(profile).resolve().as_uri()
     run(
         [
-            "soffice", "--headless", f"-env:UserInstallation=file://{profile}",
+            "soffice", "--headless", "--norestore", "--nolockcheck", "--nodefault",
+            "--nofirststartwizard", f"-env:UserInstallation={uri}",
             "--infilter=writer_pdf_import",
             "--convert-to", "docx:MS Word 2007 XML", "--outdir", output_dir,
             pdf_path,
@@ -106,12 +145,23 @@ def validate_docx(path):
     if not os.path.exists(path) or os.path.getsize(path) < 1000:
         raise ValueError("LibreOffice did not produce a DOCX file")
     with zipfile.ZipFile(path) as archive:
-        names = set(archive.namelist())
-        if "word/document.xml" not in names or "[Content_Types].xml" not in names:
+        infos = {info.filename: info for info in archive.infolist()}
+        if "word/document.xml" not in infos or "[Content_Types].xml" not in infos:
             raise ValueError("the generated file is not a valid DOCX package")
-        xml = archive.read("word/document.xml").decode("utf-8", "replace")
-        text = "".join(ch for ch in xml if ch in "\n\t" or ord(ch) >= 0x20)
-        if len(text) < 200:
+        doc_info = infos["word/document.xml"]
+        if doc_info.file_size > MAX_DOCX_XML_BYTES:
+            raise ValueError("the generated DOCX XML exceeds the size limit")
+        raw = archive.read("word/document.xml")
+        xml = raw.decode("utf-8", "replace")
+        if re.search(r"<!DOCTYPE|<!ENTITY", xml, re.IGNORECASE):
+            raise ValueError("unexpected XML declaration in DOCX")
+        root = ET.fromstring(raw)
+        has_content = any(
+            (elem.text or "").strip()
+            for elem in root.iter()
+            if elem.tag.endswith("}t")
+        )
+        if not has_content:
             raise ValueError("the generated DOCX contains no usable text")
 
 
@@ -124,14 +174,14 @@ def main():
     output = payload["output"]
     with tempfile.TemporaryDirectory(prefix="docforge-docx-") as work:
         profile = os.path.join(work, "profile")
-        os.makedirs(profile, mode=0o700)
+        write_hardened_profile(profile)
         source_path = source
         if mode == "ocr":
             ocr_path = os.path.join(work, "ocr.pdf")
             run(
                 [
                     "ocrmypdf", "--skip-text", "--optimize", "1", "--jobs", "1",
-                    source, ocr_path,
+                    "--language", "ron+eng", source, ocr_path,
                 ],
                 timeout=600,
             )

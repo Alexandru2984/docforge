@@ -10,6 +10,8 @@ import sys
 
 MAX_LINES = 2000
 MAX_LINE_LENGTH = 500
+MAX_INPUT_BYTES = 8 * 1024 * 1024
+MAX_INPUT_LINES = 50_000
 
 
 def excerpt(line):
@@ -18,15 +20,28 @@ def excerpt(line):
     return line
 
 
+def read_lines(path):
+    lines = []
+    total_bytes = 0
+    truncated = False
+    with open(path, "r", encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            total_bytes += len(line.encode("utf-8", "ignore"))
+            if total_bytes > MAX_INPUT_BYTES or len(lines) >= MAX_INPUT_LINES:
+                truncated = True
+                break
+            lines.append(line.rstrip("\n\r")[:MAX_LINE_LENGTH * 2])
+    return lines, truncated
+
+
 def main():
     if len(sys.argv) not in (3, 4):
         print(json.dumps({"error": "usage"}))
         return 2
-    with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as handle:
-        left = [line.rstrip("\n\r") for line in handle]
-    with open(sys.argv[2], "r", encoding="utf-8", errors="replace") as handle:
-        right = [line.rstrip("\n\r") for line in handle]
-    matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=False)
+    left, left_trunc = read_lines(sys.argv[1])
+    right, right_trunc = read_lines(sys.argv[2])
+    use_autojunk = max(len(left), len(right)) > 4000
+    matcher = difflib.SequenceMatcher(a=left, b=right, autojunk=use_autojunk)
     added = removed = changed = 0
     entries = []
     for tag, i1, i2, j1, j2 in matcher.get_opcodes():
@@ -63,9 +78,9 @@ def main():
         "added": added,
         "removed": removed,
         "changed": changed,
-        "identical": added == 0 and removed == 0 and changed == 0,
+        "identical": added == 0 and removed == 0 and changed == 0 and not (left_trunc or right_trunc),
         "entries": entries,
-        "truncated": added + removed + changed > len(entries),
+        "truncated": added + removed + changed > len(entries) or left_trunc or right_trunc,
     }
     if len(sys.argv) == 4:
         with open(sys.argv[3], "w", encoding="utf-8") as handle:
