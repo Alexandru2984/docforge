@@ -101,9 +101,15 @@ void check_job_inputs(AppState &state, const AuthContext &ctx,
              kind == "delete_annotations" || kind == "pdf_to_docx" ||
              kind == "extract_tables" || kind == "repair_pdf" ||
              kind == "linearize_pdf" || kind == "pdfa" ||
-             kind == "add_annotations" || kind == "set_outline") &&
+             kind == "add_annotations" || kind == "set_outline" ||
+             kind == "split_bookmarks" || kind == "split_size" ||
+             kind == "redact_search") &&
             doc.mime != "application/pdf")
             throw ApiError(400, "not_pdf", "This operation requires a PDF");
+        if (kind == "scan_cleanup" && doc.mime != "application/pdf" &&
+            !is_image_mime(doc.mime))
+            throw ApiError(400, "not_scannable",
+                           "Scan cleanup accepts PDFs and images");
     }
     (void)state;
 }

@@ -35,6 +35,7 @@ const std::vector<WorkflowStepCapability> kCapabilities = {
     {"linearize_pdf", true, false, 1, 1, "pdf"},
     {"pdfa", true, false, 1, 1, "pdf"},
     {"organize", true, false, 1, 1, "pdf"},
+    {"scan_cleanup", true, false, 1, 1, "pdf"},
     {"office_to_pdf", true, false, 1, 1, "office"},
 };
 

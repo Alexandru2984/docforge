@@ -19,7 +19,8 @@ std::vector<drogon::internal::HttpConstraint> constraints(
 bool signature_sensitive(const std::string &kind)
 {
     static const std::set<std::string> exempt = {
-        "analyze", "compare", "pdf_to_text", "pdf_to_images", "extract_images"};
+        "analyze", "compare", "pdf_to_text", "pdf_to_images", "extract_images",
+        "redact_search"};
     return !exempt.count(kind);
 }
 

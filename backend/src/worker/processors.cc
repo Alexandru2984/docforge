@@ -136,7 +136,8 @@ std::string zip_outputs(ProcessorContext &ctx, const std::string &zip_path,
 bool signature_warning_required(const std::string &kind)
 {
     static const std::set<std::string> exempt = {
-        "analyze", "compare", "pdf_to_text", "pdf_to_images", "extract_images"};
+        "analyze", "compare", "pdf_to_text", "pdf_to_images", "extract_images",
+        "redact_search"};
     return !exempt.count(kind);
 }
 
@@ -1152,6 +1153,8 @@ void do_watermark(ProcessorContext &ctx)
     object["rotation"] = static_cast<double>(json_int(ctx.params, "rotation", 45));
     object["fontSize"] = std::clamp(static_cast<double>(json_int(ctx.params, "fontSize", 58)), 8.0, 200.0);
     object["color"] = safe_hex_color(json_str(ctx.params, "color", "#6b7280"), "#6b7280");
+    object["tiled"] = json_bool(ctx.params, "tiled", false);
+    object["fontFamily"] = json_str(ctx.params, "fontFamily", "sans");
 
     auto flattened = ctx.work_path("flat.pdf");
     run_tool(ctx, {"qpdf", "--flatten-rotation", ctx.input_path(0), "--",
@@ -1160,6 +1163,10 @@ void do_watermark(ProcessorContext &ctx)
     Json::Value payload(Json::objectValue);
     payload["input"] = flattened;
     payload["output"] = ctx.work_path("watermarked.pdf");
+    payload["target_pages"] = json_str(ctx.params, "target_pages", "all");
+    payload["skip_first"] = json_bool(ctx.params, "skip_first", false);
+    payload["underlay"] = json_bool(ctx.params, "underlay", false);
+    payload["filename"] = doc.name;
     payload["all"] = Json::Value(Json::arrayValue);
     payload["all"].append(object);
     run_helper(ctx, "overlay.py", payload, 180);
@@ -1213,6 +1220,7 @@ void do_page_numbers(ProcessorContext &ctx)
         align = "right";
     }
     auto object = text_object(x, y, w, text, font_size, color, align);
+    object["fontFamily"] = json_str(ctx.params, "fontFamily", "sans");
 
     auto flattened = ctx.work_path("flat.pdf");
     run_tool(ctx, {"qpdf", "--flatten-rotation", ctx.input_path(0), "--",
@@ -1221,8 +1229,12 @@ void do_page_numbers(ProcessorContext &ctx)
     Json::Value payload(Json::objectValue);
     payload["input"] = flattened;
     payload["output"] = ctx.work_path("numbered.pdf");
+    payload["target_pages"] = json_str(ctx.params, "target_pages", "all");
+    payload["filename"] = doc.name;
     payload["sequence"] = Json::Value(Json::objectValue);
     payload["sequence"]["start"] = start;
+    payload["sequence"]["skip_first"] = json_bool(ctx.params, "skip_first", false);
+    payload["sequence"]["mirror_even"] = json_bool(ctx.params, "mirror_even", false);
     payload["sequence"]["objects"] = Json::Value(Json::arrayValue);
     payload["sequence"]["objects"].append(object);
     run_helper(ctx, "overlay.py", payload, 180);
@@ -2512,6 +2524,100 @@ void process_job(ProcessorContext &ctx)
         do_crop(ctx);
     else if (kind == "extract_attachments")
         do_extract_attachments(ctx);
+    else if (kind == "split_bookmarks" || kind == "split_size")
+    {
+        if (ctx.inputs.size() != 1)
+            throw ApiError(400, "one_input", "Select exactly one PDF");
+        const auto &doc = ctx.inputs[0];
+        require_pdf(doc);
+        auto outdir = ctx.work_path("smart-split");
+        fs::create_directories(outdir);
+        ::chmod(outdir.c_str(), 0700);
+        Json::Value payload(Json::objectValue);
+        payload["input"] = ctx.input_path(0);
+        payload["output_dir"] = outdir;
+        std::string mode = kind == "split_bookmarks" ? "bookmarks" : "size";
+        if (kind == "split_bookmarks")
+            payload["level"] = static_cast<int>(json_int(ctx.params, "level", 1));
+        else
+            payload["target_bytes"] = Json::Value::Int64(json_int(ctx.params, "target_bytes", 10LL * 1024 * 1024));
+        auto output = run_helper(ctx, "split_smart.py", payload, 300, {mode});
+        Json::Value parsed = json_parse(output);
+        std::error_code dir_ec;
+        auto canonical_dir = fs::canonical(outdir, dir_ec);
+        int produced = 0;
+        if (parsed.isMember("files") && parsed["files"].isArray() && !dir_ec)
+        {
+            for (const auto &item : parsed["files"])
+            {
+                auto raw_path = json_str(item, "path");
+                auto name = sanitize_filename(json_str(item, "name", "part.pdf"));
+                std::error_code st_ec;
+                auto st = fs::symlink_status(raw_path, st_ec);
+                if (st_ec || !fs::is_regular_file(st))
+                    continue;
+                auto resolved = fs::canonical(raw_path, st_ec);
+                if (st_ec || resolved.parent_path() != canonical_dir)
+                    continue;
+                validate_pdf_output(ctx, resolved.string());
+                ctx.add_output(resolved.string(), name, "application/pdf");
+                ++produced;
+            }
+        }
+        if (produced == 0)
+            throw ApiError(422, "split_failed", "No PDF parts were created");
+        parsed.removeMember("files");
+        ctx.result = parsed;
+    }
+    else if (kind == "scan_cleanup")
+    {
+        if (ctx.inputs.size() != 1)
+            throw ApiError(400, "one_input", "Select exactly one document");
+        const auto &doc = ctx.inputs[0];
+        if (!is_pdf_mime(doc.mime) && !is_image_mime(doc.mime))
+            throw ApiError(400, "not_scannable", "Scan cleanup accepts PDFs and images");
+        Json::Value payload(Json::objectValue);
+        payload["input"] = ctx.input_path(0);
+        payload["output"] = ctx.work_path("cleaned.pdf");
+        payload["is_image"] = is_image_mime(doc.mime);
+        payload["mode"] = lower(json_str(ctx.params, "mode", "grayscale"));
+        payload["auto_crop"] = json_bool(ctx.params, "auto_crop", false);
+        payload["ocr"] = json_bool(ctx.params, "ocr", false);
+        payload["dpi"] = static_cast<int>(json_int(ctx.params, "dpi", 200));
+        auto output = run_helper(ctx, "scan_cleanup.py", payload, 480);
+        validate_pdf_output(ctx, payload["output"].asString());
+        ctx.add_output(payload["output"].asString(),
+                       stem_of(doc.name) + "-cleaned.pdf", "application/pdf");
+        try
+        {
+            ctx.result = json_parse(output);
+        }
+        catch (...)
+        {
+        }
+    }
+    else if (kind == "redact_search")
+    {
+        if (ctx.inputs.size() != 1)
+            throw ApiError(400, "one_input", "Select exactly one PDF");
+        const auto &doc = ctx.inputs[0];
+        require_pdf(doc);
+        Json::Value payload(Json::objectValue);
+        payload["input"] = ctx.input_path(0);
+        if (ctx.params.isMember("terms") && ctx.params["terms"].isArray())
+            payload["terms"] = ctx.params["terms"];
+        if (ctx.params.isMember("patterns") && ctx.params["patterns"].isArray())
+            payload["patterns"] = ctx.params["patterns"];
+        auto output = run_helper(ctx, "pii_search.py", payload, 180);
+        try
+        {
+            ctx.result = json_parse(output);
+        }
+        catch (...)
+        {
+            throw ApiError(422, "redact_search_failed", "Search returned invalid data");
+        }
+    }
     else
         throw ApiError(400, "unknown_job", "Unknown job type");
     ctx.check_cancel();

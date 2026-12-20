@@ -151,7 +151,9 @@ Row resolve_public(AppState &state, const HttpRequestPtr &req,
         throw ApiError(404, "share_not_found", "This link is not available");
     auto rows = state.db.query(
         "SELECT s.id, s.user_id, s.password_hash, s.max_downloads, "
-        "s.download_count, " + iso("s.expires_at", "expires_at") +
+        "s.download_count, s.failed_attempts, "
+        "s.locked_until IS NOT NULL AND s.locked_until > now() AS locked, " +
+            iso("s.expires_at", "expires_at") +
             ", s.expires_at <= now() AS expired, "
         "d.id AS document_id, d.name, d.mime, d.size_bytes, d.page_count, "
         "d.storage_key FROM share_links s "
@@ -171,17 +173,33 @@ Row resolve_public(AppState &state, const HttpRequestPtr &req,
                        "This link has reached its download limit");
     if (!row.is_null("password_hash"))
     {
+        if (row.as_bool("locked"))
+            throw ApiError(429, "share_locked",
+                           "Too many wrong passwords. Try again later.");
         if (password.empty())
             throw ApiError(401, "share_password_required",
                            "This link is protected by a password");
-        // Argon2 verification is expensive: bound attempts per link and per IP.
-        // A successful download uses two (lookup, then download). The password
-        // only adds protection on top of the unguessable 256-bit link token.
+        // Argon2 verification is expensive: bound attempts per link and per IP,
+        // plus durable per-link lockout across distributed IPs.
         enforce_rate(state, "share-pass:" + row["id"], 20, 900);
         enforce_rate(state, "share-pass-ip:" + client_ip(req), 40, 900);
         if (password.size() > 200 ||
             !state.auth.verify_password(password, row["password_hash"]))
+        {
+            state.db.execute(
+                "UPDATE share_links SET "
+                "failed_attempts = failed_attempts + 1, "
+                "locked_until = CASE WHEN failed_attempts + 1 >= 10 "
+                "  THEN now() + interval '15 minutes' ELSE locked_until END "
+                "WHERE id=$1",
+                pqxx::params{row["id"]});
             throw ApiError(401, "invalid_password", "The password is not correct");
+        }
+        if (row.as_i64("failed_attempts") > 0)
+            state.db.execute(
+                "UPDATE share_links SET failed_attempts = 0, locked_until = NULL "
+                "WHERE id=$1",
+                pqxx::params{row["id"]});
     }
     return row;
 }
