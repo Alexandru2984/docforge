@@ -534,7 +534,12 @@ void do_page_operation(ProcessorContext &ctx)
             if (value.isInt())
                 page = value.asInt();
             else if (value.isString())
-                page = std::stoi(value.asString());
+            {
+                auto parsed = parse_page_selection(value.asString(), pages);
+                if (parsed.size() != 1)
+                    throw ApiError(400, "invalid_order", "Page order out of range");
+                page = parsed[0];
+            }
             if (page < 1 || page > pages)
                 throw ApiError(400, "invalid_order", "Page order out of range");
             order.push_back(page);
@@ -986,7 +991,27 @@ void do_office_to_pdf(ProcessorContext &ctx)
     auto input = ctx.work_path("input" + ext);
     copy_file(ctx.input_path(0), input);
     auto profile = ctx.work_path("lo-profile");
-    fs::create_directories(profile);
+    auto profile_user = profile + "/user";
+    fs::create_directories(profile_user);
+    // Block macros and external/local link updates inside headless LibreOffice.
+    {
+        std::ofstream xcu(profile_user + "/registrymodifications.xcu",
+                          std::ios::binary | std::ios::trunc);
+        xcu << R"(<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <item oor:path="/org.openoffice.Office.Common/Security/Scripting">
+    <prop oor:name="MacroSecurityLevel" oor:op="fuse"><value>3</value></prop>
+    <prop oor:name="DisableMacrosExecution" oor:op="fuse"><value>true</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Writer/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>0</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Calc/Content/Update">
+    <prop oor:name="Link" oor:op="fuse"><value>0</value></prop>
+  </item>
+</oor:items>
+)";
+    }
     auto outdir = ctx.work_path("lo-out");
     fs::create_directories(outdir);
     run_tool(
@@ -1126,7 +1151,7 @@ void do_watermark(ProcessorContext &ctx)
     object["opacity"] = std::clamp(static_cast<double>(json_int(ctx.params, "opacity", 18)), 1.0, 100.0) / 100.0;
     object["rotation"] = static_cast<double>(json_int(ctx.params, "rotation", 45));
     object["fontSize"] = std::clamp(static_cast<double>(json_int(ctx.params, "fontSize", 58)), 8.0, 200.0);
-    object["color"] = json_str(ctx.params, "color", "#6b7280");
+    object["color"] = safe_hex_color(json_str(ctx.params, "color", "#6b7280"), "#6b7280");
 
     auto flattened = ctx.work_path("flat.pdf");
     run_tool(ctx, {"qpdf", "--flatten-rotation", ctx.input_path(0), "--",
@@ -1155,7 +1180,7 @@ void do_page_numbers(ProcessorContext &ctx)
     int font_size = std::clamp(static_cast<int>(json_int(ctx.params, "fontSize", 10)), 6, 72);
     int start = std::clamp(static_cast<int>(json_int(ctx.params, "start", 1)), 0, 1000000);
     std::string position = json_str(ctx.params, "position", "bottom-center");
-    std::string color = json_str(ctx.params, "color", "#374151");
+    std::string color = safe_hex_color(json_str(ctx.params, "color", "#374151"), "#374151");
 
     double x = 0.1, y = 0.94, w = 0.8;
     std::string align = "center";
@@ -1346,6 +1371,9 @@ void do_extract_images(ProcessorContext &ctx)
     }
     if (files.empty())
         throw ApiError(422, "no_images", "No embedded images were found");
+    if (files.size() > 500)
+        throw ApiError(422, "too_many_images",
+                       "PDF contains more than 500 embedded images");
     std::sort(files.begin(), files.end());
     auto archive = ctx.work_path("images.zip");
     zip_outputs(ctx, archive, files);
@@ -1689,8 +1717,9 @@ void do_extract_tables(ProcessorContext &ctx)
     const auto &doc = ctx.inputs[0];
     require_pdf(doc);
     auto format = lower(json_str(ctx.params, "format", "csv"));
-    if (format != "csv" && format != "xlsx")
-        throw ApiError(400, "invalid_format", "Format must be csv or xlsx");
+    if (format != "csv" && format != "xlsx" && format != "json" && format != "md")
+        throw ApiError(400, "invalid_format",
+                       "Format must be csv, xlsx, json or md");
     auto output_dir = ctx.work_path("tables");
     fs::create_directories(output_dir);
     ::chmod(output_dir.c_str(), 0700);
@@ -1706,15 +1735,26 @@ void do_extract_tables(ProcessorContext &ctx)
     Json::Value parsed = json_parse(output);
     auto mime = format == "xlsx"
                     ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-                    : "text/csv";
+                : format == "json" ? "application/json"
+                : format == "md"   ? "text/markdown"
+                                   : "text/csv";
     Json::Value names(Json::arrayValue);
-    if (parsed.isMember("files") && parsed["files"].isArray())
+    std::error_code dir_ec;
+    auto canonical_dir = fs::canonical(output_dir, dir_ec);
+    if (parsed.isMember("files") && parsed["files"].isArray() && !dir_ec)
     {
         for (const auto &file : parsed["files"])
         {
-            auto path = file.asString();
-            auto name = fs::path(path).filename().string();
-            ctx.add_output(path, name, mime);
+            auto raw_path = file.asString();
+            std::error_code st_ec;
+            auto st = fs::symlink_status(raw_path, st_ec);
+            if (st_ec || !fs::is_regular_file(st))
+                continue;
+            auto resolved = fs::canonical(raw_path, st_ec);
+            if (st_ec || resolved.parent_path() != canonical_dir)
+                continue;
+            auto name = resolved.filename().string();
+            ctx.add_output(resolved.string(), name, mime);
             names.append(name);
         }
     }
@@ -1923,9 +1963,26 @@ void do_extract_attachments(ProcessorContext &ctx)
     {
     }
     std::vector<std::string> files;
-    if (parsed.isMember("files") && parsed["files"].isArray())
+    std::error_code dir_ec;
+    auto canonical_dir = fs::canonical(directory, dir_ec);
+    if (parsed.isMember("files") && parsed["files"].isArray() && !dir_ec)
+    {
         for (const auto &file : parsed["files"])
-            files.push_back(directory + "/" + file.asString());
+        {
+            auto leaf = fs::path(file.asString()).filename().string();
+            if (leaf.empty() || leaf == "." || leaf == "..")
+                continue;
+            auto candidate = directory + "/" + leaf;
+            std::error_code st_ec;
+            auto st = fs::symlink_status(candidate, st_ec);
+            if (st_ec || !fs::is_regular_file(st))
+                continue;
+            auto resolved = fs::canonical(candidate, st_ec);
+            if (st_ec || resolved.parent_path() != canonical_dir)
+                continue;
+            files.push_back(resolved.string());
+        }
+    }
     if (files.empty())
         throw ApiError(422, "no_attachments",
                        "No embedded attachments were found");
@@ -2320,10 +2377,36 @@ void do_batch(ProcessorContext &ctx)
                        "No document in the batch could be processed");
 }
 
+void enforce_worker_feature(ProcessorContext &ctx, const std::string &kind)
+{
+    std::string flag;
+    if (kind == "ocr" || kind == "scan_cleanup")
+        flag = "ocr";
+    else if (kind == "office_to_pdf" || kind == "pdf_to_docx")
+        flag = "office_convert";
+    else if (kind == "redact" || kind == "redact_search")
+        flag = "redaction";
+    else if (kind == "encrypt" || kind == "decrypt")
+        flag = "encryption";
+    else if (kind == "editor_export")
+        flag = "editor";
+    else if (kind == "compare")
+        flag = "comparison";
+    if (flag.empty())
+        return;
+    auto features =
+        ctx.settings.get_json("features", Json::Value(Json::objectValue));
+    if (features.isObject() && features[flag].isBool() &&
+        !features[flag].asBool())
+        throw ApiError(403, "feature_disabled",
+                       "This feature is disabled on this server");
+}
+
 void process_job(ProcessorContext &ctx)
 {
     if (ctx.job.kind != "analyze")
     {
+        enforce_worker_feature(ctx, ctx.job.kind);
         for (const auto &doc : ctx.inputs)
         {
             if (ctx.job.kind == "repair_pdf" && is_pdf_mime(doc.mime) && doc.status == "error")

@@ -255,6 +255,8 @@ bool Jobs::cancel(const std::string &owner_id, const std::string &id,
 
 void Jobs::cancel_internal(const std::string &id)
 {
+    if (!is_uuid(id))
+        return;
     db_.execute(
         "UPDATE jobs SET cancel_requested=true, status=CASE WHEN status='queued' "
         "THEN 'canceled' ELSE status END, finished_at=CASE WHEN status='queued' "
@@ -311,19 +313,23 @@ bool Jobs::succeed(pqxx::work &tx, const std::string &id, const std::string &lea
                    const std::vector<std::string> &output_ids,
                    const Json::Value &result)
 {
-    return tx.exec(
+    auto ok = tx.exec(
                "UPDATE jobs SET status='succeeded', progress=100, finished_at=now(), "
                "output_ids=CASE WHEN $3='' THEN '{}'::uuid[] ELSE string_to_array($3,',')::uuid[] END, "
                "result=$4::jsonb, error=NULL, error_code=NULL, lease_id=NULL "
                "WHERE id=$1 AND status='running' AND lease_id=$2::uuid AND NOT cancel_requested",
                pqxx::params{id, lease_id, id_list(output_ids), json_dump(result)}).affected_rows() > 0;
+    if (ok)
+        tx.exec("DELETE FROM job_secrets WHERE job_id=$1", pqxx::params{id});
+    return ok;
 }
 
 bool Jobs::fail(const std::string &id, const std::string &lease_id,
                 const std::string &code, const std::string &message,
                 bool retryable)
 {
-    return db_.execute(
+    return db_.run([&](pqxx::work &tx) {
+        auto rows = tx.exec(
                "UPDATE jobs SET status=CASE WHEN cancel_requested THEN 'canceled' "
                "WHEN $5 AND attempt < max_attempts THEN 'queued' ELSE 'failed' END, "
                "error=CASE WHEN NOT cancel_requested THEN $3 END, "
@@ -331,17 +337,30 @@ bool Jobs::fail(const std::string &id, const std::string &lease_id,
                "progress=CASE WHEN NOT cancel_requested AND $5 AND attempt < max_attempts THEN 0 ELSE progress END, "
                "worker_id=NULL, heartbeat_at=NULL, "
                "finished_at=CASE WHEN cancel_requested OR NOT $5 OR attempt >= max_attempts THEN now() END, "
-               "lease_id=NULL WHERE id=$1 AND status='running' AND lease_id=$2::uuid",
-               pqxx::params{id, lease_id, printable_error(message), code, retryable}) > 0;
+               "lease_id=NULL WHERE id=$1 AND status='running' AND lease_id=$2::uuid "
+               "RETURNING status",
+               pqxx::params{id, lease_id, printable_error(message), code, retryable});
+        if (rows.empty())
+            return false;
+        auto status = rows[0][0].as<std::string>();
+        if (status == "failed" || status == "canceled")
+            tx.exec("DELETE FROM job_secrets WHERE job_id=$1", pqxx::params{id});
+        return true;
+    });
 }
 
 bool Jobs::mark_canceled(const std::string &id, const std::string &lease_id)
 {
-    return db_.execute(
+    return db_.run([&](pqxx::work &tx) {
+        auto changed = tx.exec(
                "UPDATE jobs SET status='canceled', finished_at=now(), error=NULL, "
                "error_code=NULL, lease_id=NULL "
                "WHERE id=$1 AND status='running' AND lease_id=$2::uuid",
-               pqxx::params{id, lease_id}) > 0;
+               pqxx::params{id, lease_id}).affected_rows();
+        if (changed > 0)
+            tx.exec("DELETE FROM job_secrets WHERE job_id=$1", pqxx::params{id});
+        return changed > 0;
+    });
 }
 
 void Jobs::recover_stale(int timeout_seconds)

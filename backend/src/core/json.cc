@@ -106,7 +106,7 @@ std::string request_user_agent(const HttpRequestPtr &req)
         return {};
     auto value = req->getHeader("user-agent");
     if (value.size() > 300)
-        value.resize(300);
+        value = utf8_prefix(value, 300);
     return printable_error(value);
 }
 

@@ -53,6 +53,10 @@ std::string query_string(const HttpRequestPtr &req, const std::string &name,
 void enqueue_analysis(AppState &state, const Document &doc);
 bool document_has_signatures(const Document &doc);
 bool requires_signature_confirmation(const std::string &kind);
+void enforce_feature_enabled(AppState &state, const std::string &kind);
+std::string validate_overlay_payload(AppState &state, const Json::Value &payload);
+void apply_download_headers(const HttpResponsePtr &response,
+                            const std::string &mime);
 std::string public_link(AppState &state, const std::string &path);
 // ZIP bundles are built synchronously on an API thread: bound their total size
 // and frequency per account so the temporary volume cannot be exhausted.

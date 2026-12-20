@@ -55,7 +55,10 @@ Json::Value validate_organizer_payload(AppState &state, const AuthContext &ctx,
         if (!source.isString() || !is_uuid(source.asString()))
             throw ApiError(400, "invalid_organizer_draft",
                            "Invalid organizer source");
-        state.documents.get(ctx.user.id, source.asString());
+        auto doc = state.documents.get(ctx.user.id, source.asString());
+        if (!doc.trashed_at.empty() || !is_pdf_mime(doc.mime))
+            throw ApiError(400, "invalid_organizer_draft",
+                           "Organizer sources must be active PDFs");
     }
     for (const auto &page : pages)
     {
@@ -71,7 +74,10 @@ Json::Value validate_organizer_payload(AppState &state, const AuthContext &ctx,
             if (!is_uuid(document_id))
                 throw ApiError(400, "invalid_organizer_draft",
                                "Invalid organizer document");
-            state.documents.get(ctx.user.id, document_id);
+            auto doc = state.documents.get(ctx.user.id, document_id);
+            if (!doc.trashed_at.empty() || !is_pdf_mime(doc.mime))
+                throw ApiError(400, "invalid_organizer_draft",
+                               "Organizer pages must reference active PDFs");
         }
         if (page.isMember("source") && !page["source"].isNull())
         {
@@ -134,7 +140,7 @@ void register_document_routes(AppState &state)
                                      "The file is no longer available");
                   auto response = drogon::HttpResponse::newFileResponse(
                       path, docs[0].name, drogon::CT_CUSTOM, docs[0].mime, req);
-                  response->addHeader("Cache-Control", "no-store, max-age=0");
+                  apply_download_headers(response, docs[0].mime);
                   return response;
               }
               check_bundle_budget(state, *ctx, docs);
@@ -373,6 +379,7 @@ void register_document_routes(AppState &state)
                state.documents.update_metadata(ctx->user.id, id, name, folder,
                                                favorite, tags, version_name,
                                                version_note);
+               audit(state, &*ctx, "document_updated", "document", id);
                auto doc = state.documents.get(ctx->user.id, id);
                return json_response(state.documents.to_json(doc));
            });
@@ -598,6 +605,8 @@ void register_document_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:write"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:write");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
                state.documents.restore(ctx->user.id, id);
                audit(state, &*ctx, "document_restored", "document", id);
                return json_response(Json::Value(Json::objectValue));
@@ -612,6 +621,8 @@ void register_document_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:write"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:write");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
                state.documents.purge(ctx->user.id, id);
                audit(state, &*ctx, "document_permanently_deleted", "document", id);
                return empty_response(204);
@@ -652,7 +663,7 @@ void register_document_routes(AppState &state)
                                   "The file is no longer available");
                auto response = drogon::HttpResponse::newFileResponse(
                    path, doc.name, drogon::CT_CUSTOM, doc.mime, req);
-               response->addHeader("Cache-Control", "no-store, max-age=0");
+               apply_download_headers(response, doc.mime);
                return response;
            });
 
@@ -691,6 +702,8 @@ void register_document_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:read"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, id);
                if (!doc.trashed_at.empty())
                    throw ApiError(404, "document_missing", "Document not found");
@@ -730,14 +743,20 @@ void register_document_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:read"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, id);
                if (!doc.trashed_at.empty())
                    throw ApiError(404, "document_missing", "Document not found");
                if (doc.mime != "text/plain")
                    throw ApiError(400, "not_text",
                                   "This document is not a text file");
+               auto text = document_text(state, doc);
+               bool valid = is_valid_utf8(text);
                Json::Value out(Json::objectValue);
-               out["text"] = document_text(state, doc);
+               out["text"] = valid ? text : sanitize_utf8(text);
+               if (!valid)
+                   out["encoding"] = "lossy";
                return json_response(out);
            });
 
@@ -752,11 +771,14 @@ void register_document_routes(AppState &state)
                                  "Token lacks documents:read");
               Json::Value out(Json::objectValue);
               auto totals = state.db.query(
-                  "SELECT count(*)::text AS documents, "
+                  "SELECT count(*) FILTER (WHERE trashed_at IS NULL)::text AS documents, "
+                  "count(*) FILTER (WHERE trashed_at IS NOT NULL)::text AS trashed, "
                   "COALESCE(sum(size_bytes),0)::text AS bytes FROM documents WHERE owner_id=$1",
                   pqxx::params{ctx->user.id});
               out["document_count"] = Json::Value::Int64(
                   totals.empty() ? 0 : totals[0].as_i64("documents"));
+              out["trashed_count"] = Json::Value::Int64(
+                  totals.empty() ? 0 : totals[0].as_i64("trashed"));
               out["storage_used"] = Json::Value::Int64(
                   totals.empty() ? 0 : totals[0].as_i64("bytes"));
               out["storage_quota"] =
@@ -770,7 +792,7 @@ void register_document_routes(AppState &state)
                   out["jobs"][row["status"]] = Json::Value::Int64(row.as_i64("n"));
               auto activity = state.db.query(
                   "SELECT to_char(day::date,'YYYY-MM-DD') AS day, "
-                  "(SELECT count(*) FROM documents d WHERE d.owner_id=$1 "
+                  "(SELECT count(*) FROM documents d WHERE d.owner_id=$1 AND d.trashed_at IS NULL "
                   " AND d.created_at >= day AND d.created_at < day + interval '1 day')::text AS documents, "
                   "(SELECT count(*) FROM jobs j WHERE j.owner_id=$1 "
                   " AND j.created_at >= day AND j.created_at < day + interval '1 day')::text AS jobs "
@@ -794,7 +816,7 @@ void register_document_routes(AppState &state)
                   " WHEN mime LIKE 'text/%' OR mime='application/rtf' THEN 'text' "
                   " ELSE 'office' END AS kind, "
                   "count(*)::text AS count, COALESCE(sum(size_bytes),0)::text AS bytes "
-                  "FROM documents WHERE owner_id=$1 GROUP BY 1 ORDER BY 1",
+                  "FROM documents WHERE owner_id=$1 AND trashed_at IS NULL GROUP BY 1 ORDER BY 1",
                   pqxx::params{ctx->user.id});
               out["types"] = Json::Value(Json::objectValue);
               for (const auto &row : types)
@@ -825,7 +847,7 @@ void register_document_routes(AppState &state)
                       "to_char(f.created_at AT TIME ZONE 'UTC',"
                       "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at, "
                       "count(d.id)::text AS document_count "
-                      "FROM folders f LEFT JOIN documents d ON d.folder_id=f.id "
+                      "FROM folders f LEFT JOIN documents d ON d.folder_id=f.id AND d.trashed_at IS NULL "
                       "WHERE f.owner_id=$1 GROUP BY f.id ORDER BY lower(f.name)",
                       pqxx::params{ctx->user.id});
                   Json::Value folders(Json::arrayValue);
@@ -844,10 +866,9 @@ void register_document_routes(AppState &state)
                   return json_response(out);
               }
               auto body = request_json(req);
-              auto name = trim(json_str(body, "name"));
-              if (name.empty() || name.size() > 64)
+              auto name = sanitize_label(json_str(body, "name"), 64);
+              if (name.empty())
                   throw ApiError(400, "invalid_name", "Folder name is invalid");
-              name = sanitize_filename(name);
               try
               {
                   auto rows = state.db.query(
@@ -889,8 +910,8 @@ void register_document_routes(AppState &state)
                    return empty_response(204);
                }
                auto body = request_json(req);
-               auto name = sanitize_filename(trim(json_str(body, "name")));
-               if (name.empty() || name.size() > 64)
+               auto name = sanitize_label(json_str(body, "name"), 64);
+               if (name.empty())
                    throw ApiError(400, "invalid_name", "Folder name is invalid");
                try
                {

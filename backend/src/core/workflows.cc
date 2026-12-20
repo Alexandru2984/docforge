@@ -76,6 +76,8 @@ Workflow Workflows::create(const std::string &owner_id,
 Workflow Workflows::get(const std::string &owner_id,
                         const std::string &id) const
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "workflow_missing", "Workflow not found");
     auto rows = db_.query(
         std::string("SELECT ") + kColumns +
             " FROM workflows WHERE id=$1 AND owner_id=$2",
@@ -148,9 +150,7 @@ Workflow Workflows::duplicate(const std::string &owner_id,
     auto steps = json_parse(source.steps_json);
     parse_workflow(steps, 20, max_steps);
     auto copy_id = uuid4();
-    auto name = source.name + " copy";
-    if (name.size() > 120)
-        name.resize(117), name += "...";
+    auto name = utf8_prefix(source.name, 110) + " copy";
     db_.execute(
         "INSERT INTO workflows(id, owner_id, name, description, steps) "
         "VALUES ($1,$2,$3,$4,$5::jsonb)",

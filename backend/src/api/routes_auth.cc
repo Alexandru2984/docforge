@@ -134,8 +134,13 @@ void register_auth_routes(AppState &state)
 
               std::string invite_id;
               bool verified = false;
+              std::string user_id;
+              auto display_name =
+                  display.empty() ? email.substr(0, email.find('@')) : display;
               if (!invite.empty())
               {
+                  // Consume the invitation atomically with user lookup to avoid
+                  // double-use races.
                   auto rows = state.db.query(
                       "SELECT id::text AS id, email::text AS email FROM invitations "
                       "WHERE token_hash=$1 AND used_at IS NULL AND expires_at > now()",
@@ -153,15 +158,23 @@ void register_auth_routes(AppState &state)
                   throw ApiError(403, "invite_required",
                                  "An invitation is required to register");
 
-              auto user_id = state.auth.create_user(
-                  email, password, display.empty() ? email.substr(0, email.find('@'))
-                                                   : display,
-                  "user", verified,
+              user_id = state.auth.create_user(
+                  email, password, display_name, "user", verified,
                   state.settings.get_int("user_quota_bytes", 2147483648LL));
               if (!invite_id.empty())
-                  state.db.execute(
-                      "UPDATE invitations SET used_at=now(), used_by=$2 WHERE id=$1",
+              {
+                  auto consumed = state.db.execute(
+                      "UPDATE invitations SET used_at=now(), used_by=$2 "
+                      "WHERE id=$1 AND used_at IS NULL AND expires_at > now()",
                       pqxx::params{invite_id, user_id});
+                  if (consumed == 0)
+                  {
+                      state.db.execute("DELETE FROM users WHERE id=$1",
+                                       pqxx::params{user_id});
+                      throw ApiError(400, "invalid_invite",
+                                     "This invitation is invalid or expired");
+                  }
+              }
 
               bool require_verification =
                   state.settings.get_bool("require_email_verification", false);
@@ -207,8 +220,11 @@ void register_auth_routes(AppState &state)
               auto email = normalized_email(body);
               auto password = json_str(body, "password");
               auto code = trim(json_str(body, "totp"));
-              enforce_rate(state, "login-email:" + email, 15, 900);
-              if (!Auth::valid_email(email) || password.empty())
+              // Limit tightly per (email, ip) and generously per email so a single
+              // remote IP cannot easily lock out another user's account.
+              enforce_rate(state, "login-email-ip:" + email + ":" + ip, 15, 900);
+              enforce_rate(state, "login-email:" + email, 60, 900);
+              if (!Auth::valid_email(email) || password.empty() || password.size() > 1024)
                   throw ApiError(401, "invalid_credentials",
                                  "Invalid email or password");
 
@@ -285,7 +301,7 @@ void register_auth_routes(AppState &state)
               check_origin(state, req);
               enforce_rate(state, "totp:" + client_ip(req), 15, 900);
               HttpResponsePtr error;
-              auto ctx = state.auth.authenticate_session_only(req, error, true);
+              auto ctx = state.auth.authenticate_session_only(req, error, true, true);
               if (!ctx)
                   return error;
               if (!ctx->mfa_pending)
@@ -313,9 +329,15 @@ void register_auth_routes(AppState &state)
                   throw ApiError(401, "invalid_code",
                                  "The verification code is invalid");
               }
-              // Rotate the session token when the second factor completes so
-              // a token observed before verification never gains full access.
-              state.auth.revoke_session(ctx->session_id);
+              // Rotate the session atomically so concurrent requests cannot
+              // mint two full sessions from one MFA-pending token.
+              auto revoked = state.db.execute(
+                  "UPDATE sessions SET revoked_at=now() WHERE id=$1 "
+                  "AND revoked_at IS NULL AND mfa_pending=true",
+                  pqxx::params{ctx->session_id});
+              if (revoked == 0)
+                  throw ApiError(401, "session_expired",
+                                 "Session is invalid or expired");
               auto session = state.auth.create_session(
                   ctx->user.id, client_ip(req), request_user_agent(req), false);
               ctx->session_id = session.id;
@@ -474,6 +496,11 @@ void register_auth_routes(AppState &state)
                   "UPDATE users SET password_hash=$2, updated_at=now() WHERE id=$1",
                   pqxx::params{ctx->user.id, state.auth.hash_password(next)});
               state.auth.revoke_all_sessions(ctx->user.id, ctx->session_id);
+              if (json_bool(body, "revoke_api_tokens", false))
+                  state.db.execute(
+                      "UPDATE api_tokens SET revoked_at=now() WHERE user_id=$1 "
+                      "AND revoked_at IS NULL",
+                      pqxx::params{ctx->user.id});
               state.auth.log_event(ctx->user.id, "password_changed",
                                    client_ip(req), request_user_agent(req));
               return json_response(Json::Value(Json::objectValue));
@@ -896,13 +923,13 @@ void register_auth_routes(AppState &state)
                   throw ApiError(403, "forbidden",
                                  "Profile changes require a browser session");
               auto body = request_json(req);
-              auto name = trim(json_str(body, "display_name"));
-              if (name.empty() || name.size() > 80)
+              auto name = sanitize_label(json_str(body, "display_name"), 80);
+              if (name.empty())
                   throw ApiError(400, "invalid_name",
                                  "Display name must be 1-80 characters");
               state.db.execute(
                   "UPDATE users SET display_name=$2, updated_at=now() WHERE id=$1",
-                  pqxx::params{ctx->user.id, sanitize_filename(name)});
+                  pqxx::params{ctx->user.id, name});
               auto user = state.auth.load_user(ctx->user.id);
               Json::Value out(Json::objectValue);
               out["user"] = state.auth.user_json(user);

@@ -32,11 +32,11 @@ Draft from_row(const Row &row)
 
 std::string draft_name(const std::string &name, const std::string &fallback)
 {
-    auto value = sanitize_filename(trim(name));
+    auto value = sanitize_label(name, 120);
     if (value.empty())
-        value = sanitize_filename(fallback);
-    if (value.size() > 120)
-        value.resize(120);
+        value = sanitize_label(fallback, 120);
+    if (value.empty())
+        value = "Draft";
     return value;
 }
 
@@ -46,6 +46,8 @@ Draft Drafts::create(const std::string &owner_id,
                      const std::string &document_id, const std::string &name,
                      const Json::Value &payload, int page_count, int max_drafts)
 {
+    if (!is_uuid(document_id))
+        throw ApiError(404, "document_missing", "Document not found");
     auto document = db_.query(
         "SELECT name FROM documents WHERE id=$1 AND owner_id=$2",
         pqxx::params{document_id, owner_id});
@@ -70,6 +72,8 @@ Draft Drafts::create(const std::string &owner_id,
 
 Draft Drafts::get(const std::string &owner_id, const std::string &id) const
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "draft_missing", "Draft not found");
     auto rows = db_.query(
         std::string("SELECT ") + kColumns +
             " FROM editor_drafts d JOIN documents doc ON doc.id=d.document_id "
@@ -148,6 +152,8 @@ Draft Drafts::duplicate(const std::string &owner_id, const std::string &id,
 
 void Drafts::remove(const std::string &owner_id, const std::string &id)
 {
+    if (!is_uuid(id))
+        throw ApiError(404, "draft_missing", "Draft not found");
     auto changed = db_.execute(
         "DELETE FROM editor_drafts WHERE id=$1 AND owner_id=$2",
         pqxx::params{id, owner_id});

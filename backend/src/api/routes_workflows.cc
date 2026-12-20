@@ -39,6 +39,8 @@ void check_folder(AppState &state, const AuthContext &ctx,
 {
     if (folder.empty())
         return;
+    if (!is_uuid(folder))
+        throw ApiError(404, "folder_missing", "Folder not found");
     auto rows = state.db.query(
         "SELECT 1 FROM folders WHERE id=$1 AND owner_id=$2",
         pqxx::params{folder, ctx.user.id});
@@ -219,6 +221,8 @@ void register_workflow_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:write"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:write");
+               if (!is_uuid(id))
+                   throw ApiError(404, "workflow_missing", "Workflow not found");
                auto max = static_cast<int>(
                    state.settings.get_int("max_workflows", 30));
                auto copy = state.workflows.duplicate(ctx->user.id, id, max);
@@ -239,11 +243,15 @@ void register_workflow_routes(AppState &state)
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks jobs:write");
                enforce_rate(state, "workflow-run:" + ctx->user.id, 60, 3600);
+               if (!is_uuid(id))
+                   throw ApiError(404, "workflow_missing", "Workflow not found");
                auto workflow = state.workflows.get(ctx->user.id, id);
                auto body = request_json(req);
                auto inputs = load_inputs(state, *ctx, body);
                auto steps = json_parse(workflow.steps_json);
                auto plan = parse_workflow(steps, static_cast<int>(inputs.size()));
+               for (const auto &step : plan.steps)
+                   enforce_feature_enabled(state, step.kind);
                require_signature_confirmation(body, inputs);
                auto folder = json_str(body, "folder_id");
                check_folder(state, *ctx, folder);
@@ -281,6 +289,8 @@ void register_workflow_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "jobs:read"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks jobs:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "workflow_missing", "Workflow not found");
                state.workflows.get(ctx->user.id, id);
                auto limit = query_int(req, "limit", 20, 1, 100);
                auto page = query_int(req, "page", 1, 1, 1000000);
@@ -314,6 +324,7 @@ void register_workflow_routes(AppState &state)
               if (!workflow_supports_batch(kind))
                   throw ApiError(400, "unsupported_batch",
                                  "This tool does not support independent batch processing");
+              enforce_feature_enabled(state, kind);
               auto inputs = load_inputs(state, *ctx, body);
               if (inputs.size() > 10)
                   throw ApiError(400, "too_many_inputs",

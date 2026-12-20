@@ -380,3 +380,79 @@ TEST(RateLimiter, BoundsMemoryAndKeepsActiveKeys)
         short_lived.allow_at("late" + std::to_string(i), 5, 1, later);
     EXPECT_LE(short_lived.size(), RateLimiter::kCleanupThreshold / 4 + 1);
 }
+
+TEST(SecurityHelpers, StripsBidiAndValidatesLabelsColorsAndDataUrls)
+{
+    EXPECT_EQ(sanitize_filename("invoice" "\xe2\x80\xae" "fdp.exe"), "invoicefdp.exe");
+    EXPECT_EQ(sanitize_filename("a;b.pdf"), "ab.pdf");
+    EXPECT_EQ(sanitize_label("Ștefan: Proiect Q4\xe2\x80\xae\x01"), "Ștefan: Proiect Q4");
+    EXPECT_EQ(escape_like("50%_\\x"), "50\\%\\_\\\\x");
+    EXPECT_TRUE(is_valid_utf8("Română ăâîșț"));
+    EXPECT_FALSE(is_valid_utf8(std::string("\xC0\xAF", 2)));
+    EXPECT_FALSE(is_valid_utf8(std::string("\xED\xA0\x80", 3)));
+    EXPECT_EQ(sanitize_utf8("ok\xFF!"), "ok\xEF\xBF\xBD!");
+    EXPECT_TRUE(is_safe_image_data_url("data:image/png;base64,iVBORw0KGgo="));
+    EXPECT_FALSE(is_safe_image_data_url("data:image/svg+xml;base64,PHN2Zz4="));
+    EXPECT_FALSE(is_safe_image_data_url("https://evil.example/pixel.png"));
+    EXPECT_EQ(safe_hex_color("#ff00aa", "#000000"), "#ff00aa");
+    EXPECT_EQ(safe_hex_color("red", "#000000"), "#000000");
+    EXPECT_THROW(parse_page_selection("1abc", 10), ApiError);
+    EXPECT_THROW(parse_page_selection("99999999999", 10), ApiError);
+}
+
+TEST(Zip, SanitizesEntryNames)
+{
+    auto dir = std::filesystem::temp_directory_path() / ("docforge-zip-sec-" + uuid4());
+    std::filesystem::create_directories(dir);
+    auto file = dir / "a.txt";
+    {
+        std::ofstream out(file);
+        out << "ok";
+    }
+    auto archive = dir / "safe.zip";
+    create_zip(archive.string(), {{"../../etc/passwd", file.string()}});
+    std::string command = "unzip -Z1 '" + archive.string() + "'";
+    FILE *pipe = ::popen(command.c_str(), "r");
+    ASSERT_NE(pipe, nullptr);
+    char buf[256] = {};
+    std::string listing;
+    while (std::fgets(buf, sizeof(buf), pipe))
+        listing += buf;
+    ::pclose(pipe);
+    EXPECT_EQ(listing, "etcpasswd\n");
+    std::filesystem::remove_all(dir);
+}
+
+TEST(ImageDimensions, ParsesTiffAndRejectsOverflowPng)
+{
+    auto dir = std::filesystem::temp_directory_path() / ("docforge-img-" + uuid4());
+    std::filesystem::create_directories(dir);
+    auto png = dir / "overflow.png";
+    {
+        std::ofstream out(png, std::ios::binary);
+        const unsigned char bytes[] = {
+            0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n',
+            0, 0, 0, 13, 'I', 'H', 'D', 'R',
+            0x80, 0, 0, 1, 0, 0, 0, 10, 8, 2, 0, 0, 0
+        };
+        out.write(reinterpret_cast<const char *>(bytes), sizeof(bytes));
+    }
+    EXPECT_FALSE(image_dimensions(png.string()).has_value());
+
+    auto tiff = dir / "sample.tiff";
+    {
+        std::ofstream out(tiff, std::ios::binary);
+        const unsigned char bytes[] = {
+            'I', 'I', 42, 0, 8, 0, 0, 0,
+            2, 0,
+            0x00, 0x01, 3, 0, 1, 0, 0, 0, 0x40, 0x01, 0, 0,
+            0x01, 0x01, 3, 0, 1, 0, 0, 0, 0xE0, 0x01, 0, 0,
+        };
+        out.write(reinterpret_cast<const char *>(bytes), sizeof(bytes));
+    }
+    auto dims = image_dimensions(tiff.string());
+    ASSERT_TRUE(dims.has_value());
+    EXPECT_EQ(dims->first, 320);
+    EXPECT_EQ(dims->second, 480);
+    std::filesystem::remove_all(dir);
+}

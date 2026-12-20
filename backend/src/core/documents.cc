@@ -537,14 +537,7 @@ DocumentList Documents::list(const std::string &owner_id,
     if (!query.empty())
     {
         auto needle = utf8_prefix(trim(query), 100);
-        // Search is literal: escape LIKE metacharacters in user input.
-        std::string escaped;
-        for (char c : needle)
-        {
-            if (c == '\\' || c == '%' || c == '_')
-                escaped.push_back('\\');
-            escaped.push_back(c);
-        }
+        auto escaped = escape_like(needle);
         where += " AND name ILIKE $" + std::to_string(++index) + " ESCAPE '\\'";
         params.append("%" + escaped + "%");
     }
@@ -557,6 +550,8 @@ DocumentList Documents::list(const std::string &owner_id,
             where += " AND folder_id=$" + std::to_string(++index);
             params.append(folder);
         }
+        else
+            return DocumentList{};
     }
     if (!tag.empty())
     {
@@ -631,6 +626,8 @@ void Documents::update_metadata(const std::string &owner_id,
     {
         if (!folder_id->empty())
         {
+            if (!is_uuid(*folder_id))
+                throw ApiError(404, "folder_missing", "Folder not found");
             auto rows = db_.query(
                 "SELECT 1 FROM folders WHERE id=$1 AND owner_id=$2",
                 pqxx::params{*folder_id, owner_id});

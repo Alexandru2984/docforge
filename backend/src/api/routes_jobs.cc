@@ -178,6 +178,7 @@ void register_job_routes(AppState &state)
               if (kind == "workflow" || kind == "batch")
                   throw ApiError(400, "dedicated_endpoint",
                                  "Use the workflow or batch endpoint for this operation");
+              enforce_feature_enabled(state, kind);
               const auto &id_values = body["document_ids"];
               if (!id_values.isArray() || id_values.empty())
                   throw ApiError(400, "no_input",
@@ -208,6 +209,7 @@ void register_job_routes(AppState &state)
                              json_bool(params, "confirm_signatures", false);
               params["temporary"] = temporary;
               params["confirm_signatures"] = confirm;
+              params.removeMember("timeout_seconds");
 
               auto password = json_str(body, "password");
               if (password.empty())
@@ -243,11 +245,14 @@ void register_job_routes(AppState &state)
                    params["pages"].empty()))
                   throw ApiError(400, "invalid_redaction",
                                  "Add at least one redaction area");
-              if (kind == "editor_export" &&
-                  (!params.isMember("overlay") ||
-                   !params["overlay"].isObject()))
-                  throw ApiError(400, "invalid_overlay",
-                                 "Editor overlay data is missing");
+              if (kind == "editor_export")
+              {
+                  if (!params.isMember("overlay") ||
+                      !params["overlay"].isObject())
+                      throw ApiError(400, "invalid_overlay",
+                                     "Editor overlay data is missing");
+                  validate_overlay_payload(state, params["overlay"]);
+              }
 
               std::vector<std::string> ids;
               ids.reserve(inputs.size());
@@ -310,6 +315,8 @@ void register_job_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "jobs:read"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks jobs:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "job_missing", "Job not found");
                auto job = state.jobs.get(ctx->user.id, id, true);
                auto ids = json_parse(job.output_ids_json);
                Json::Value docs(Json::arrayValue);
@@ -342,6 +349,8 @@ void register_job_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "jobs:read"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks jobs:read");
+               if (!is_uuid(id))
+                   throw ApiError(404, "job_missing", "Job not found");
                auto job = state.jobs.get(ctx->user.id, id, true);
                if (job.status != "succeeded")
                    throw ApiError(409, "job_not_ready",
@@ -374,7 +383,7 @@ void register_job_routes(AppState &state)
                                       "The output file is no longer available");
                    auto response = drogon::HttpResponse::newFileResponse(
                        path, docs[0].name, drogon::CT_CUSTOM, docs[0].mime, req);
-                   response->addHeader("Cache-Control", "no-store, max-age=0");
+                   apply_download_headers(response, docs[0].mime);
                    return response;
                }
 

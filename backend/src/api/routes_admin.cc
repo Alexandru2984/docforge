@@ -101,6 +101,10 @@ Json::Value validate_setting(const std::string &key, const Json::Value &value)
         {"temporary_upload_ttl_hours", {1, 720}},
         {"temporary_output_ttl_hours", {1, 2160}},
         {"version_retention_count", {1, 500}},
+        {"trash_retention_days", {1, 365}},
+        {"max_draft_bytes", {65536, 33554432}},
+        {"max_editor_drafts", {1, 200}},
+        {"max_workflows", {1, 200}},
     };
     auto range = ranges.find(key);
     if (range == ranges.end())
@@ -190,7 +194,8 @@ void register_admin_routes(AppState &state)
                   return error;
               auto limit = query_int(req, "limit", 30, 1, 100);
               auto page = query_int(req, "page", 1, 1, 1000000);
-              auto q = "%" + query_string(req, "q") + "%";
+              auto needle = query_string(req, "q");
+              auto q = "%" + escape_like(needle) + "%";
               auto rows = state.db.query(
                   "SELECT u.id::text AS id, u.email::text AS email, u.display_name, "
                   "u.role, u.status, u.email_verified, u.totp_enabled, "
@@ -202,13 +207,13 @@ void register_admin_routes(AppState &state)
                   "COALESCE(to_char(u.last_login_at AT TIME ZONE 'UTC',"
                   "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'),'') AS last_login_at "
                   "FROM users u LEFT JOIN documents d ON d.owner_id=u.id "
-                  "WHERE ($1='%%' OR u.email ILIKE $1 OR u.display_name ILIKE $1) "
+                  "WHERE ($1='%%' OR u.email ILIKE $1 ESCAPE '\\' OR u.display_name ILIKE $1 ESCAPE '\\') "
                   "GROUP BY u.id ORDER BY u.created_at DESC LIMIT $2::int OFFSET $3::int",
                   pqxx::params{q, std::to_string(limit),
                                std::to_string((page - 1) * limit)});
               auto total_rows = state.db.query(
                   "SELECT count(*)::text AS n FROM users "
-                  "WHERE ($1='%%' OR email ILIKE $1 OR display_name ILIKE $1)",
+                  "WHERE ($1='%%' OR email ILIKE $1 ESCAPE '\\' OR display_name ILIKE $1 ESCAPE '\\')",
                   pqxx::params{q});
               Json::Value list(Json::arrayValue);
               for (const auto &row : rows)
@@ -321,6 +326,8 @@ void register_admin_routes(AppState &state)
                require_browser_admin(state, req, error, ctx);
                if (error)
                    return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "user_missing", "User not found");
                auto changed = state.db.execute(
                    "UPDATE users SET email_verified=true, updated_at=now() WHERE id=$1",
                    pqxx::params{id});
@@ -337,6 +344,8 @@ void register_admin_routes(AppState &state)
                require_browser_admin(state, req, error, ctx);
                if (error)
                    return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "user_missing", "User not found");
                auto rows = state.db.query(
                    "SELECT id::text AS id, email::text AS email FROM users WHERE id=$1",
                    pqxx::params{id});
@@ -392,6 +401,7 @@ void register_admin_routes(AppState &state)
                   out["invitations"] = list;
                   return json_response(out);
               }
+              enforce_rate(state, "invite:" + ctx.user.id, 60, 3600);
               auto body = request_json(req);
               auto email = lower(trim(json_str(body, "email")));
               if (!Auth::valid_email(email))
@@ -431,6 +441,8 @@ void register_admin_routes(AppState &state)
                require_browser_admin(state, req, error, ctx);
                if (error)
                    return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "invitation_missing", "Invitation not found");
                state.db.execute("DELETE FROM invitations WHERE id=$1 AND used_at IS NULL",
                                 pqxx::params{id});
                audit(state, &ctx, "admin_invitation_deleted", "invitation", id);
@@ -493,6 +505,8 @@ void register_admin_routes(AppState &state)
                require_browser_admin(state, req, error, ctx);
                if (error)
                    return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "job_missing", "Job not found");
                state.jobs.cancel_internal(id);
                audit(state, &ctx, "admin_job_canceled", "job", id);
                return json_response(Json::Value(Json::objectValue));
@@ -507,6 +521,7 @@ void register_admin_routes(AppState &state)
                   return error;
               if (req->method() == drogon::Get)
                   return json_response(state.settings.all());
+              enforce_rate(state, "invite:" + ctx.user.id, 60, 3600);
               auto body = request_json(req);
               auto names = body.getMemberNames();
               if (names.empty())
@@ -532,6 +547,8 @@ void register_admin_routes(AppState &state)
               auto rows = state.db.query(
                   "SELECT a.id::text AS id, a.action, a.target_type, "
                   "COALESCE(a.target_id,'') AS target_id, "
+                  "COALESCE(host(a.ip),'') AS ip, "
+                  "COALESCE(a.detail::text,'{}') AS detail, "
                   "COALESCE(u.email::text,'system') AS actor, "
                   "to_char(a.created_at AT TIME ZONE 'UTC',"
                   "'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"') AS created_at "
@@ -546,6 +563,15 @@ void register_admin_routes(AppState &state)
                   entry["action"] = row["action"];
                   entry["target_type"] = row["target_type"];
                   entry["target_id"] = row["target_id"];
+                  entry["ip"] = row["ip"];
+                  try
+                  {
+                      entry["detail"] = json_parse(row["detail"]);
+                  }
+                  catch (...)
+                  {
+                      entry["detail"] = Json::Value(Json::objectValue);
+                  }
                   entry["actor"] = row["actor"];
                   entry["created_at"] = row["created_at"];
                   list.append(entry);

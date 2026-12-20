@@ -48,6 +48,14 @@ std::string join(const std::vector<std::string> &parts, std::string_view sep);
 std::string replace_all(std::string value, std::string_view from,
                         std::string_view to);
 std::string sanitize_filename(std::string_view name);
+// Sanitizes human-readable labels (display names, folders, token names):
+// strips control/BiDi chars and trims while preserving punctuation & diacritics.
+std::string sanitize_label(std::string_view value, size_t max_bytes = 120);
+std::string escape_like(std::string_view value);
+bool is_valid_utf8(std::string_view text);
+std::string sanitize_utf8(std::string_view text);
+bool is_safe_image_data_url(std::string_view url);
+std::string safe_hex_color(std::string_view value, std::string_view fallback);
 std::string url_encode(std::string_view value);
 std::string html_escape(std::string_view value);
 std::string printable_error(std::string_view value);

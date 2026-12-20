@@ -322,7 +322,7 @@ std::optional<AuthContext> Auth::authenticate(const drogon::HttpRequestPtr &req,
 
 std::optional<AuthContext> Auth::authenticate_session_only(
     const drogon::HttpRequestPtr &req, drogon::HttpResponsePtr &error,
-    bool allow_mfa_pending)
+    bool allow_mfa_pending, bool require_csrf)
 {
     auto cookie = req->getCookie(cookie_name(config_));
     if (cookie.empty())
@@ -332,7 +332,7 @@ std::optional<AuthContext> Auth::authenticate_session_only(
         return std::nullopt;
     }
     auto rows = db_.query(
-        "SELECT s.id AS session_id, s.mfa_pending, "
+        "SELECT s.id AS session_id, s.csrf_hash, s.mfa_pending, "
         "u.id, u.email, u.display_name, u.role, u.status, u.email_verified, "
         "u.totp_enabled, u.storage_quota_bytes "
         "FROM sessions s JOIN users u ON u.id=s.user_id "
@@ -346,11 +346,28 @@ std::optional<AuthContext> Auth::authenticate_session_only(
                                      "Session is invalid or expired")));
         return std::nullopt;
     }
+    if (rows[0]["status"] != "active")
+    {
+        clear_session_cookie(error = api_error_response(
+                                 ApiError(403, "account_disabled", "Account is disabled")));
+        return std::nullopt;
+    }
     if (rows[0].as_bool("mfa_pending") && !allow_mfa_pending)
     {
         error = api_error_response(ApiError(403, "mfa_required",
                                             "Two-factor authentication required"));
         return std::nullopt;
+    }
+    if (require_csrf && !safe_method(req))
+    {
+        auto header = req->getHeader("x-csrf-token");
+        if (header.empty() ||
+            !constant_time_equal(sha256_hex(header), rows[0]["csrf_hash"]))
+        {
+            error = api_error_response(
+                ApiError(403, "csrf_failed", "CSRF validation failed"));
+            return std::nullopt;
+        }
     }
     AuthContext ctx;
     ctx.user = load_user(rows[0]["id"]);
@@ -440,8 +457,8 @@ std::string Auth::create_user(const std::string &email,
             "INSERT INTO users(id, email, password_hash, display_name, role, "
             "email_verified, storage_quota_bytes) VALUES ($1,$2,$3,$4,$5,$6,$7)",
             pqxx::params{id, normalized, hash_password(password),
-                         sanitize_filename(display_name.empty() ? "User"
-                                                               : display_name),
+                         sanitize_label(display_name.empty() ? "User"
+                                                             : display_name, 80),
                          role == "admin" ? "admin" : "user", verified, quota});
     }
     catch (const pqxx::unique_violation &)
@@ -520,7 +537,7 @@ std::string Auth::create_api_token(const std::string &user_id,
     db_.execute(
         "INSERT INTO api_tokens(user_id, name, prefix, token_hash, scopes) "
         "VALUES ($1,$2,$3,$4, string_to_array($5, ',')::text[])",
-        pqxx::params{user_id, sanitize_filename(name), shown_prefix,
+        pqxx::params{user_id, sanitize_label(name, 80), shown_prefix,
                      sha256_hex(token), scope_sql});
     if (prefix)
         *prefix = shown_prefix;

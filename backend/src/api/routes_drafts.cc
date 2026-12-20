@@ -8,91 +8,13 @@
 namespace df {
 namespace {
 
-constexpr size_t kMaxObjects = 2000;
-
-std::string validate_payload(AppState &state, const Json::Value &payload)
-{
-    if (!payload.isObject())
-        throw ApiError(400, "invalid_draft", "Draft payload must be an object");
-    const auto &pages = payload["pages"];
-    if (!pages.isObject())
-        throw ApiError(400, "invalid_draft", "Draft must contain a pages object");
-    size_t objects = 0;
-    for (const auto &name : pages.getMemberNames())
-    {
-        int page = 0;
-        try
-        {
-            page = std::stoi(name);
-        }
-        catch (...)
-        {
-            throw ApiError(400, "invalid_draft", "Invalid page key");
-        }
-        if (page < 1 || page > 5000 || !pages[name].isArray())
-            throw ApiError(400, "invalid_draft", "Invalid page entry");
-        for (const auto &object : pages[name])
-        {
-            if (!object.isObject())
-                throw ApiError(400, "invalid_draft", "Invalid editor object");
-            auto type = json_str(object, "type");
-            static const std::set<std::string> allowed = {
-                "text", "image", "rect", "ellipse", "line", "highlight",
-                "ink", "signature", "watermark", "signature-text"};
-            if (!allowed.count(type))
-                throw ApiError(400, "invalid_draft", "Unsupported editor object");
-            for (const auto &key : {"x", "y", "w", "h", "opacity", "rotation",
-                                    "fontSize", "strokeWidth", "x2", "y2"})
-            {
-                if (object.isMember(key) && !object[key].isNumeric())
-                    throw ApiError(400, "invalid_draft", "Invalid object geometry");
-            }
-            for (const auto &key : {"x", "y", "w", "h"})
-            {
-                if (object.isMember(key))
-                {
-                    double value = object[key].asDouble();
-                    if (!(value >= -0.001 && value <= 1.001))
-                        throw ApiError(400, "invalid_draft",
-                                       "Object coordinates out of bounds");
-                }
-            }
-            if (type == "text" || type == "signature-text")
-            {
-                if (json_str(object, "text").size() > 10000)
-                    throw ApiError(413, "draft_too_large", "Text object is too large");
-            }
-            if (type == "image" || type == "signature")
-            {
-                auto data = json_str(object, "dataUrl");
-                if (data.size() > 6 * 1024 * 1024)
-                    throw ApiError(413, "draft_too_large", "Image object is too large");
-                if (!data.empty() && !starts_with(data, "data:image/"))
-                    throw ApiError(400, "invalid_draft", "Image must be a data URL");
-            }
-            if (type == "ink" && object.isMember("points"))
-            {
-                if (!object["points"].isArray() || object["points"].size() > 20000)
-                    throw ApiError(413, "draft_too_large", "Ink path is too large");
-            }
-            ++objects;
-            if (objects > kMaxObjects)
-                throw ApiError(413, "draft_too_large",
-                               "Draft contains too many objects");
-        }
-    }
-    auto serialized = json_dump(payload);
-    auto max_bytes = state.settings.get_int("max_draft_bytes", 8388608);
-    if (static_cast<long long>(serialized.size()) > max_bytes)
-        throw ApiError(413, "draft_too_large", "Draft exceeds the size limit");
-    return serialized;
-}
-
 void check_draft_quota(AppState &state, const AuthContext &ctx,
-                       const std::string &serialized)
+                       const std::string &serialized,
+                       long long replace_bytes = 0)
 {
-    auto used = state.documents.usage(ctx.user.id) +
-                state.drafts.payload_bytes(ctx.user.id) +
+    auto existing = std::max(0LL, state.drafts.payload_bytes(ctx.user.id) -
+                                      std::max(0LL, replace_bytes));
+    auto used = state.documents.usage(ctx.user.id) + existing +
                 static_cast<long long>(serialized.size());
     if (used > ctx.user.storage_quota_bytes)
         throw ApiError(413, "quota_exceeded", "Storage quota exceeded");
@@ -128,6 +50,8 @@ void register_draft_routes(AppState &state)
                auto ctx = require_auth(state, req, error);
                if (!ctx)
                    return error;
+               if (!is_uuid(document_id))
+                   throw ApiError(404, "document_missing", "Document not found");
                auto doc = state.documents.get(ctx->user.id, document_id);
                if (!doc.trashed_at.empty())
                    throw ApiError(404, "document_missing", "Document not found");
@@ -150,7 +74,7 @@ void register_draft_routes(AppState &state)
                                   "Token lacks documents:write");
                auto body = request_json(req);
                auto payload = body["payload"];
-               auto serialized = validate_payload(state, payload);
+               auto serialized = validate_overlay_payload(state, payload);
                check_draft_quota(state, *ctx, serialized);
                int pages = static_cast<int>(json_int(body, "page_count",
                                                      doc.page_count));
@@ -172,6 +96,8 @@ void register_draft_routes(AppState &state)
                auto ctx = require_auth(state, req, error);
                if (!ctx)
                    return error;
+               if (!is_uuid(id))
+                   throw ApiError(404, "draft_missing", "Draft not found");
                if (req->method() == drogon::Get)
                {
                    if (!state.auth.has_scope(*ctx, "documents:read"))
@@ -194,13 +120,16 @@ void register_draft_routes(AppState &state)
                }
                auto body = request_json(req);
                auto current = state.drafts.get(ctx->user.id, id);
+               auto doc = state.documents.get(ctx->user.id, current.document_id);
                std::optional<Json::Value> payload;
                std::optional<std::string> name;
                std::optional<int> page_count;
                if (body.isMember("payload"))
                {
-                   auto serialized = validate_payload(state, body["payload"]);
-                   check_draft_quota(state, *ctx, serialized);
+                   auto serialized = validate_overlay_payload(state, body["payload"]);
+                   check_draft_quota(
+                       state, *ctx, serialized,
+                       static_cast<long long>(current.payload_json.size()));
                    payload = body["payload"];
                }
                if (body.isMember("name"))
@@ -210,8 +139,10 @@ void register_draft_routes(AppState &state)
                    name = body["name"].asString();
                }
                if (body.isMember("page_count"))
-                   page_count = static_cast<int>(json_int(body, "page_count",
-                                                          current.page_count));
+                   page_count = std::clamp(
+                       static_cast<int>(json_int(body, "page_count",
+                                                 current.page_count)),
+                       1, std::max(1, doc.page_count));
                auto expected = static_cast<int>(json_int(body, "version", -1));
                if (expected < 0)
                    throw ApiError(400, "version_required",
@@ -233,6 +164,10 @@ void register_draft_routes(AppState &state)
                if (!state.auth.has_scope(*ctx, "documents:write"))
                    throw ApiError(403, "insufficient_scope",
                                   "Token lacks documents:write");
+               if (!is_uuid(id))
+                   throw ApiError(404, "draft_missing", "Draft not found");
+               auto source = state.drafts.get(ctx->user.id, id);
+               check_draft_quota(state, *ctx, source.payload_json);
                auto draft = state.drafts.duplicate(
                    ctx->user.id, id,
                    static_cast<int>(state.settings.get_int("max_editor_drafts", 20)));

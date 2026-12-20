@@ -41,27 +41,45 @@ bool is_utf8(std::string_view text)
     while (i < text.size())
     {
         unsigned char c = static_cast<unsigned char>(text[i]);
-        size_t extra = 0;
         if (c < 0x80)
-            extra = 0;
-        else if ((c & 0xE0) == 0xC0)
+        {
+            ++i;
+            continue;
+        }
+        size_t extra = 0;
+        uint32_t code = 0;
+        uint32_t min_code = 0;
+        if ((c & 0xE0) == 0xC0)
+        {
             extra = 1;
+            code = c & 0x1F;
+            min_code = 0x80;
+        }
         else if ((c & 0xF0) == 0xE0)
+        {
             extra = 2;
+            code = c & 0x0F;
+            min_code = 0x800;
+        }
         else if ((c & 0xF8) == 0xF0)
+        {
             extra = 3;
+            code = c & 0x07;
+            min_code = 0x10000;
+        }
         else
             return false;
-        if (i + extra >= text.size() + (extra == 0 ? 1 : 0))
+        if (i + extra >= text.size())
+            return false;
+        for (size_t j = 1; j <= extra; ++j)
         {
-            if (extra != 0)
+            unsigned char cont = static_cast<unsigned char>(text[i + j]);
+            if ((cont & 0xC0) != 0x80)
                 return false;
+            code = (code << 6) | (cont & 0x3F);
         }
-        for (size_t j = 1; j <= extra && i + j < text.size(); ++j)
-        {
-            if ((static_cast<unsigned char>(text[i + j]) & 0xC0) != 0x80)
-                return false;
-        }
+        if (code < min_code || code > 0x10FFFFu || (code >= 0xD800u && code <= 0xDFFFu))
+            return false;
         i += extra + 1;
     }
     return true;
@@ -369,17 +387,107 @@ std::string replace_all(std::string value, std::string_view from,
     return value;
 }
 
-std::string sanitize_filename(std::string_view name)
+namespace {
+
+std::string strip_bidi_controls(std::string_view input)
 {
     std::string out;
-    out.reserve(name.size());
-    for (char c : name)
+    out.reserve(input.size());
+    for (size_t i = 0; i < input.size();)
+    {
+        unsigned char b0 = static_cast<unsigned char>(input[i]);
+        if (b0 == 0xE2 && i + 2 < input.size())
+        {
+            unsigned char b1 = static_cast<unsigned char>(input[i + 1]);
+            unsigned char b2 = static_cast<unsigned char>(input[i + 2]);
+            if ((b1 == 0x80 && (b2 == 0x8E || b2 == 0x8F || (b2 >= 0xAA && b2 <= 0xAE))) ||
+                (b1 == 0x81 && b2 >= 0xA6 && b2 <= 0xA9))
+            {
+                i += 3;
+                continue;
+            }
+        }
+        out.push_back(input[i]);
+        ++i;
+    }
+    return out;
+}
+
+int parse_strict_positive(std::string_view token)
+{
+    if (token.empty() || token.size() > 9)
+        throw ApiError(400, "invalid_pages", "Invalid page number");
+    long long value = 0;
+    for (char c : token)
+    {
+        if (c < '0' || c > '9')
+            throw ApiError(400, "invalid_pages", "Invalid page number");
+        value = value * 10 + (c - '0');
+    }
+    if (value < 1 || value > 1000000)
+        throw ApiError(400, "invalid_pages", "Page number out of range");
+    return static_cast<int>(value);
+}
+
+std::optional<std::pair<int, int>> tiff_size(const std::string &data)
+{
+    if (data.size() < 8)
+        return std::nullopt;
+    bool le = (data[0] == 'I' && data[1] == 'I');
+    bool be = (data[0] == 'M' && data[1] == 'M');
+    if (!le && !be)
+        return std::nullopt;
+    auto u16 = [&](size_t pos) -> uint16_t {
+        auto b0 = static_cast<uint16_t>(static_cast<unsigned char>(data[pos]));
+        auto b1 = static_cast<uint16_t>(static_cast<unsigned char>(data[pos + 1]));
+        return le ? static_cast<uint16_t>(b0 | (b1 << 8))
+                  : static_cast<uint16_t>((b0 << 8) | b1);
+    };
+    auto u32 = [&](size_t pos) -> uint32_t {
+        auto b0 = static_cast<uint32_t>(static_cast<unsigned char>(data[pos]));
+        auto b1 = static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 1]));
+        auto b2 = static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 2]));
+        auto b3 = static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 3]));
+        return le ? (b0 | (b1 << 8) | (b2 << 16) | (b3 << 24))
+                  : ((b0 << 24) | (b1 << 16) | (b2 << 8) | b3);
+    };
+    if (u16(2) != 42)
+        return std::nullopt;
+    size_t offset = u32(4);
+    if (offset + 2 > data.size())
+        return std::nullopt;
+    uint16_t entries = u16(offset);
+    offset += 2;
+    uint32_t w = 0, h = 0;
+    for (uint16_t i = 0; i < entries && offset + 12 <= data.size(); ++i, offset += 12)
+    {
+        uint16_t tag = u16(offset);
+        uint16_t type = u16(offset + 2);
+        uint32_t val = (type == 3) ? u16(offset + 8) : u32(offset + 8);
+        if (tag == 256)
+            w = val;
+        else if (tag == 257)
+            h = val;
+    }
+    if (w == 0 || h == 0 || w > 0x7FFFFFFFu || h > 0x7FFFFFFFu)
+        return std::nullopt;
+    return std::make_pair(static_cast<int>(w), static_cast<int>(h));
+}
+
+}  // namespace
+
+std::string sanitize_filename(std::string_view name)
+{
+    auto clean_bidi = strip_bidi_controls(name);
+    std::string out;
+    out.reserve(clean_bidi.size());
+    for (char c : clean_bidi)
     {
         unsigned char u = static_cast<unsigned char>(c);
         if (u < 0x20 || u == 0x7F)
             continue;
-        if (c == '/' || c == '\\' || c == ':' || c == '"' || c == '<' ||
-            c == '>' || c == '|' || c == '?' || c == '*')
+        if (c == '/' || c == '\\' || c == ':' || c == ';' || c == '"' ||
+            c == '<' || c == '>' || c == '|' || c == '?' || c == '*')
             continue;
         out.push_back(c);
     }
@@ -405,6 +513,110 @@ std::string sanitize_filename(std::string_view name)
     if (out.size() > 180)
         out = truncate_utf8(out, 180);
     return out;
+}
+
+std::string sanitize_label(std::string_view value, size_t max_bytes)
+{
+    auto clean_bidi = strip_bidi_controls(value);
+    std::string out;
+    out.reserve(clean_bidi.size());
+    for (char c : clean_bidi)
+    {
+        unsigned char u = static_cast<unsigned char>(c);
+        if (u < 0x20 || u == 0x7F)
+            continue;
+        out.push_back(c);
+    }
+    out = trim(out);
+    while (out.find("  ") != std::string::npos)
+        out = replace_all(out, "  ", " ");
+    return truncate_utf8(out, max_bytes);
+}
+
+std::string escape_like(std::string_view value)
+{
+    std::string escaped;
+    escaped.reserve(value.size());
+    for (char c : value)
+    {
+        if (c == '\\' || c == '%' || c == '_')
+            escaped.push_back('\\');
+        escaped.push_back(c);
+    }
+    return escaped;
+}
+
+bool is_valid_utf8(std::string_view text)
+{
+    return is_utf8(text);
+}
+
+std::string sanitize_utf8(std::string_view text)
+{
+    if (is_utf8(text))
+        return std::string(text);
+    std::string out;
+    out.reserve(text.size());
+    size_t i = 0;
+    while (i < text.size())
+    {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c < 0x80)
+        {
+            out.push_back(static_cast<char>(c));
+            ++i;
+            continue;
+        }
+        size_t len = ((c & 0xE0) == 0xC0) ? 2 : ((c & 0xF0) == 0xE0) ? 3 : ((c & 0xF8) == 0xF0) ? 4 : 0;
+        if (len >= 2 && i + len <= text.size() && is_utf8(text.substr(i, len)))
+        {
+            out.append(text.substr(i, len));
+            i += len;
+        }
+        else
+        {
+            out.append("\xEF\xBF\xBD");
+            ++i;
+        }
+    }
+    return out;
+}
+
+bool is_safe_image_data_url(std::string_view url)
+{
+    static constexpr std::string_view prefixes[] = {
+        "data:image/png;base64,",
+        "data:image/jpeg;base64,",
+        "data:image/jpg;base64,",
+        "data:image/webp;base64,",
+    };
+    auto head = lower(url.substr(0, 32));
+    for (auto prefix : prefixes)
+    {
+        if (starts_with(head, prefix))
+            return url.size() > prefix.size();
+    }
+    return false;
+}
+
+std::string safe_hex_color(std::string_view value, std::string_view fallback)
+{
+    auto trimmed = trim(value);
+    if ((trimmed.size() == 4 || trimmed.size() == 7) && trimmed[0] == '#')
+    {
+        bool ok = true;
+        for (size_t i = 1; i < trimmed.size(); ++i)
+        {
+            if (!std::isxdigit(static_cast<unsigned char>(trimmed[i])))
+            {
+                ok = false;
+                break;
+            }
+        }
+        if (ok)
+            return trimmed;
+    }
+    return std::string(fallback);
 }
 
 std::string url_encode(std::string_view value)
@@ -901,14 +1113,21 @@ std::optional<std::pair<int, int>> image_dimensions(const std::string &path)
     std::string data = read_head(path, 65536);
     if (data.size() > 24 && data.compare(0, 8, "\x89PNG\r\n\x1a\n", 8) == 0)
     {
-        auto be32 = [&](size_t pos) {
-            return (static_cast<unsigned char>(data[pos]) << 24) |
-                   (static_cast<unsigned char>(data[pos + 1]) << 16) |
-                   (static_cast<unsigned char>(data[pos + 2]) << 8) |
-                   static_cast<unsigned char>(data[pos + 3]);
+        auto be32 = [&](size_t pos) -> uint32_t {
+            return (static_cast<uint32_t>(static_cast<unsigned char>(data[pos])) << 24) |
+                   (static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 1])) << 16) |
+                   (static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 2])) << 8) |
+                   static_cast<uint32_t>(static_cast<unsigned char>(data[pos + 3]));
         };
-        return std::make_pair(be32(16), be32(20));
+        uint32_t w = be32(16);
+        uint32_t h = be32(20);
+        if (w == 0 || h == 0 || w > 0x7FFFFFFFu || h > 0x7FFFFFFFu)
+            return std::nullopt;
+        return std::make_pair(static_cast<int>(w), static_cast<int>(h));
     }
+    if (data.size() > 8 &&
+        ((data[0] == 'I' && data[1] == 'I') || (data[0] == 'M' && data[1] == 'M')))
+        return tiff_size(data);
     if (data.size() > 4 && static_cast<unsigned char>(data[0]) == 0xFF &&
         static_cast<unsigned char>(data[1]) == 0xD8)
         return jpeg_size(data);
@@ -973,7 +1192,7 @@ std::vector<int> parse_page_selection(std::string_view spec, int page_count)
                 pages.push_back(page_count);
             else
             {
-                int n = std::stoi(token);
+                int n = parse_strict_positive(token);
                 if (n < 1 || n > page_count)
                     throw ApiError(400, "invalid_pages",
                                    "Page number out of range");
@@ -982,10 +1201,10 @@ std::vector<int> parse_page_selection(std::string_view spec, int page_count)
             continue;
         }
         auto dash = token.find('-');
-        std::string a = token.substr(0, dash);
-        std::string b = token.substr(dash + 1);
-        int first = (a == "z") ? page_count : std::stoi(a);
-        int last = (b == "z") ? page_count : std::stoi(b);
+        std::string a = trim(token.substr(0, dash));
+        std::string b = trim(token.substr(dash + 1));
+        int first = (a == "z") ? page_count : parse_strict_positive(a);
+        int last = (b == "z") ? page_count : parse_strict_positive(b);
         if (first < 1 || last > page_count || first > last)
             throw ApiError(400, "invalid_pages", "Page range out of bounds");
         for (int i = first; i <= last; ++i)

@@ -1,6 +1,7 @@
 #include "api/helpers.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace df {
@@ -247,6 +248,155 @@ bool document_has_signatures(const Document &doc)
 bool requires_signature_confirmation(const std::string &kind)
 {
     return signature_sensitive(kind);
+}
+
+void enforce_feature_enabled(AppState &state, const std::string &kind)
+{
+    std::string flag;
+    if (kind == "ocr" || kind == "scan_cleanup")
+        flag = "ocr";
+    else if (kind == "office_to_pdf" || kind == "pdf_to_docx")
+        flag = "office_convert";
+    else if (kind == "redact" || kind == "redact_search")
+        flag = "redaction";
+    else if (kind == "encrypt" || kind == "decrypt")
+        flag = "encryption";
+    else if (kind == "editor_export")
+        flag = "editor";
+    else if (kind == "compare")
+        flag = "comparison";
+    if (flag.empty())
+        return;
+    auto features =
+        state.settings.get_json("features", Json::Value(Json::objectValue));
+    if (features.isObject() && features[flag].isBool() &&
+        !features[flag].asBool())
+        throw ApiError(403, "feature_disabled",
+                       "This feature is disabled on this server");
+}
+
+std::string validate_overlay_payload(AppState &state, const Json::Value &payload)
+{
+    constexpr size_t kMaxObjects = 2000;
+    if (!payload.isObject())
+        throw ApiError(400, "invalid_draft", "Draft payload must be an object");
+    const auto &pages = payload["pages"];
+    if (!pages.isObject())
+        throw ApiError(400, "invalid_draft", "Draft must contain a pages object");
+    size_t objects = 0;
+    for (const auto &name : pages.getMemberNames())
+    {
+        if (name.empty() || name.size() > 5 ||
+            !std::all_of(name.begin(), name.end(), [](unsigned char c) {
+                return c >= '0' && c <= '9';
+            }))
+            throw ApiError(400, "invalid_draft", "Invalid page key");
+        int page = std::stoi(name);
+        if (page < 1 || page > 5000 || !pages[name].isArray())
+            throw ApiError(400, "invalid_draft", "Invalid page entry");
+        for (const auto &object : pages[name])
+        {
+            if (!object.isObject())
+                throw ApiError(400, "invalid_draft", "Invalid editor object");
+            auto type = json_str(object, "type");
+            static const std::set<std::string> allowed = {
+                "text", "image", "rect", "ellipse", "line", "highlight",
+                "ink", "signature", "watermark", "signature-text"};
+            if (!allowed.count(type))
+                throw ApiError(400, "invalid_draft", "Unsupported editor object");
+            for (const auto &key : {"x", "y", "w", "h", "opacity", "rotation",
+                                    "fontSize", "strokeWidth", "borderWidth",
+                                    "lineHeight", "x2", "y2"})
+            {
+                if (object.isMember(key))
+                {
+                    if (!object[key].isNumeric() ||
+                        !std::isfinite(object[key].asDouble()))
+                        throw ApiError(400, "invalid_draft",
+                                       "Invalid object geometry");
+                }
+            }
+            for (const auto &key : {"x", "y", "w", "h", "x2", "y2"})
+            {
+                if (object.isMember(key))
+                {
+                    double value = object[key].asDouble();
+                    if (value < -0.5 || value > 1.5)
+                        throw ApiError(400, "invalid_draft",
+                                       "Object coordinates out of bounds");
+                }
+            }
+            if (object.isMember("opacity") &&
+                (object["opacity"].asDouble() < 0.0 ||
+                 object["opacity"].asDouble() > 1.0))
+                throw ApiError(400, "invalid_draft", "Invalid opacity");
+            if (object.isMember("rotation") &&
+                std::abs(object["rotation"].asDouble()) > 360.0)
+                throw ApiError(400, "invalid_draft", "Invalid rotation");
+            if (object.isMember("fontSize") &&
+                (object["fontSize"].asDouble() < 4.0 ||
+                 object["fontSize"].asDouble() > 300.0))
+                throw ApiError(400, "invalid_draft", "Invalid font size");
+            if (object.isMember("strokeWidth") &&
+                (object["strokeWidth"].asDouble() < 0.1 ||
+                 object["strokeWidth"].asDouble() > 40.0))
+                throw ApiError(400, "invalid_draft", "Invalid stroke width");
+            if (object.isMember("borderWidth") &&
+                (object["borderWidth"].asDouble() < 0.0 ||
+                 object["borderWidth"].asDouble() > 40.0))
+                throw ApiError(400, "invalid_draft", "Invalid border width");
+            if (object.isMember("lineHeight") &&
+                (object["lineHeight"].asDouble() < 0.8 ||
+                 object["lineHeight"].asDouble() > 4.0))
+                throw ApiError(400, "invalid_draft", "Invalid line height");
+            if (type == "text" || type == "signature-text")
+            {
+                if (json_str(object, "text").size() > 10000)
+                    throw ApiError(413, "draft_too_large", "Text object is too large");
+            }
+            if (type == "image" || type == "signature")
+            {
+                auto data = json_str(object, "dataUrl");
+                if (data.size() > 6 * 1024 * 1024)
+                    throw ApiError(413, "draft_too_large", "Image object is too large");
+                if (!data.empty() && !is_safe_image_data_url(data))
+                    throw ApiError(400, "invalid_draft",
+                                   "Image must be a base64 PNG, JPEG or WebP data URL");
+            }
+            if (type == "ink" && object.isMember("points"))
+            {
+                if (!object["points"].isArray() || object["points"].size() > 20000)
+                    throw ApiError(413, "draft_too_large", "Ink path is too large");
+                for (const auto &pt : object["points"])
+                {
+                    if (!pt.isArray() || pt.size() != 2 || !pt[0].isNumeric() ||
+                        !pt[1].isNumeric() || !std::isfinite(pt[0].asDouble()) ||
+                        !std::isfinite(pt[1].asDouble()))
+                        throw ApiError(400, "invalid_draft", "Invalid ink point");
+                }
+            }
+            ++objects;
+            if (objects > kMaxObjects)
+                throw ApiError(413, "draft_too_large",
+                               "Draft contains too many objects");
+        }
+    }
+    auto serialized = json_dump(payload);
+    auto max_bytes = state.settings.get_int("max_draft_bytes", 8388608);
+    if (static_cast<long long>(serialized.size()) > max_bytes)
+        throw ApiError(413, "draft_too_large", "Draft exceeds the size limit");
+    return serialized;
+}
+
+void apply_download_headers(const HttpResponsePtr &response,
+                            const std::string &mime)
+{
+    response->addHeader("Cache-Control", "no-store, max-age=0");
+    response->addHeader("X-Content-Type-Options", "nosniff");
+    if (mime == "text/html" || mime == "application/xhtml+xml" ||
+        mime == "image/svg+xml")
+        response->addHeader("Content-Security-Policy",
+                            "sandbox; default-src 'none'");
 }
 
 void check_bundle_budget(AppState &state, const AuthContext &ctx,

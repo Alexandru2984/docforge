@@ -76,13 +76,69 @@ std::string share_columns(const std::string &name_expr)
            iso("s.last_downloaded_at", "last_downloaded_at");
 }
 
-// Body fields come from JSON (fetch) or form encoding (native form download).
+// Parse strictly from the HTTP POST body (never URL query parameters, so
+// link tokens and passwords cannot leak into access logs).
+std::string form_body_param(const HttpRequestPtr &req, const std::string &name)
+{
+    std::string_view body = req->body();
+    size_t start = 0;
+    auto decode = [](std::string_view encoded) {
+        std::string out;
+        out.reserve(encoded.size());
+        auto hex_val = [](char c) -> int {
+            if (c >= '0' && c <= '9')
+                return c - '0';
+            if (c >= 'a' && c <= 'f')
+                return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F')
+                return c - 'A' + 10;
+            return -1;
+        };
+        for (size_t i = 0; i < encoded.size(); ++i)
+        {
+            if (encoded[i] == '+')
+                out.push_back(' ');
+            else if (encoded[i] == '%' && i + 2 < encoded.size())
+            {
+                int hi = hex_val(encoded[i + 1]);
+                int lo = hex_val(encoded[i + 2]);
+                if (hi >= 0 && lo >= 0)
+                {
+                    out.push_back(static_cast<char>((hi << 4) | lo));
+                    i += 2;
+                    continue;
+                }
+                out.push_back(encoded[i]);
+            }
+            else
+                out.push_back(encoded[i]);
+        }
+        return out;
+    };
+    while (start <= body.size())
+    {
+        size_t amp = body.find('&', start);
+        auto pair = body.substr(start, amp == std::string_view::npos
+                                           ? body.size() - start
+                                           : amp - start);
+        size_t eq = pair.find('=');
+        auto key = decode(eq == std::string_view::npos ? pair : pair.substr(0, eq));
+        if (key == name)
+            return eq == std::string_view::npos ? std::string{} : decode(pair.substr(eq + 1));
+        if (amp == std::string_view::npos)
+            break;
+        start = amp + 1;
+    }
+    return {};
+}
+
+// Body fields come from JSON (fetch) or URL-encoded POST body (native form download).
 std::string body_field(const HttpRequestPtr &req, const Json::Value &json,
                        const std::string &name)
 {
     if (json.isObject() && json[name].isString())
         return json[name].asString();
-    return req->getParameter(name);
+    return form_body_param(req, name);
 }
 
 // Resolves a public token to a live share. Unknown, revoked and disabled links
@@ -253,6 +309,8 @@ void register_share_routes(AppState &state)
                if (changed == 0)
                    throw ApiError(404, "share_not_found", "Link not found");
                audit(state, &*ctx, "share_revoked", "share", id);
+               state.auth.log_event(ctx->user.id, "share_revoked", ctx->ip,
+                                    request_user_agent(req));
                return empty_response();
            });
 
@@ -306,8 +364,8 @@ void register_share_routes(AppState &state)
                   throw ApiError(410, "share_exhausted",
                                  "This link has reached its download limit");
               auto response = drogon::HttpResponse::newFileResponse(
-                  path, row["name"], drogon::CT_CUSTOM, row["mime"]);
-              response->addHeader("Cache-Control", "no-store, max-age=0");
+                  path, row["name"], drogon::CT_CUSTOM, row["mime"], req);
+              apply_download_headers(response, row["mime"]);
               response->addHeader("X-Robots-Tag", "noindex, nofollow");
               return response;
           });

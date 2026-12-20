@@ -1,4 +1,5 @@
 #include "core/zip.h"
+#include "core/util.h"
 
 #include <sys/stat.h>
 
@@ -90,8 +91,11 @@ void create_zip(const std::string &output,
         in.clear();
         in.seekg(0);
 
-        auto offset = static_cast<uint32_t>(out.tellp());
-        auto name = entry.name;
+        auto pos = out.tellp();
+        if (pos < 0 || static_cast<uint64_t>(pos) > 0xFFFFFFFFull - size - 1024)
+            throw std::runtime_error("zip archive exceeds 4 GiB limit");
+        auto offset = static_cast<uint32_t>(pos);
+        auto name = sanitize_filename(entry.name);
         if (name.size() > 60000)
             name.resize(60000);
         write32(out, 0x04034b50);

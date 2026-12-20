@@ -71,7 +71,7 @@ class Auth
                                             bool allow_mfa_pending = false);
     std::optional<AuthContext> authenticate_session_only(
         const drogon::HttpRequestPtr &req, drogon::HttpResponsePtr &error,
-        bool allow_mfa_pending = false);
+        bool allow_mfa_pending = false, bool require_csrf = false);
 
     void revoke_session(const std::string &session_id);
     void revoke_session_by_token(const std::string &token);
