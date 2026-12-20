@@ -1,11 +1,14 @@
 User-agent: *
 Allow: /$
+Allow: /ro$
 Allow: /tools
 Allow: /tools/
 Allow: /ro/tools
 Allow: /ro/tools/
 Allow: /help
+Allow: /ro/help
 Allow: /privacy
+Allow: /ro/privacy
 Disallow: /app/
 Disallow: /login
 Disallow: /api/
@@ -13,6 +16,6 @@ Disallow: /register
 Disallow: /reset-password
 Disallow: /verify-email
 Disallow: /forgot-password
-Disallow: /s$
+Disallow: /s
 
 Sitemap: https://docforge.micutu.com/sitemap.xml

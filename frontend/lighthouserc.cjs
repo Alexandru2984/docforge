@@ -10,7 +10,7 @@ module.exports = {
         'http://localhost/tools/merge-pdf',
       ],
       settings: {
-        onlyCategories: ['performance'],
+        onlyCategories: ['performance', 'accessibility', 'best-practices', 'seo'],
         chromeFlags: '--headless --no-sandbox',
       },
     },
@@ -20,6 +20,9 @@ module.exports = {
         'cumulative-layout-shift': ['error', { maxNumericValue: 0.1, aggregationMethod: 'median' }],
         'total-blocking-time': ['warn', { maxNumericValue: 350, aggregationMethod: 'median' }],
         'total-byte-weight': ['error', { maxNumericValue: 220000, aggregationMethod: 'median' }],
+        'categories:accessibility': ['warn', { minScore: 0.9 }],
+        'categories:best-practices': ['warn', { minScore: 0.9 }],
+        'categories:seo': ['error', { minScore: 0.9 }],
       },
     },
     upload: {

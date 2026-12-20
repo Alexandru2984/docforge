@@ -316,17 +316,30 @@ const notFound = {
 };
 await writeFile(path.join(dist, '404.html'), injectNoscript(injectHead(template, notFound), notFound));
 
+const today = new Date().toISOString().slice(0, 10);
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls
-  .map(
-    (route) =>
-      `  <url><loc>${origin}${route.path}</loc><priority>${route.priority}</priority></url>`,
-  )
+  .map((route) => {
+    const romanian = route.path === '/ro' || route.path.startsWith('/ro/');
+    const enPath = romanian ? route.path.slice(3) || '/' : route.path;
+    const roPath = enPath === '/' ? '/ro' : `/ro${enPath}`;
+    return [
+      '  <url>',
+      `    <loc>${origin}${route.path}</loc>`,
+      `    <lastmod>${today}</lastmod>`,
+      `    <priority>${route.priority}</priority>`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${origin}${enPath}" />`,
+      `    <xhtml:link rel="alternate" hreflang="ro" href="${origin}${roPath}" />`,
+      `    <xhtml:link rel="alternate" hreflang="x-default" href="${origin}${enPath}" />`,
+      '  </url>',
+    ].join('\n');
+  })
   .join('\n')}
 </urlset>
 `;
 await writeFile(path.join(dist, 'sitemap.xml'), sitemap);
+await writeFile(path.join(root, 'public/sitemap.xml'), sitemap);
 
 console.log(
   `Generated ${urls.length} SEO routes and sitemap.xml (${Object.keys(tools).length * 2} tool pages).`,

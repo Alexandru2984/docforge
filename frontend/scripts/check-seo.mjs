@@ -20,6 +20,15 @@ const fail = (message) => failures.push(message);
 const read = (file) => readFile(file, 'utf8');
 
 const sitemap = await read(path.join(dist, 'sitemap.xml'));
+if (!sitemap.includes('xmlns:xhtml="http://www.w3.org/1999/xhtml"')) {
+  fail('sitemap is missing xhtml namespace for hreflang alternates');
+}
+if (!sitemap.includes('<xhtml:link rel="alternate" hreflang="ro"')) {
+  fail('sitemap is missing reciprocal xhtml:link hreflang alternates');
+}
+if (!sitemap.includes('<lastmod>')) {
+  fail('sitemap is missing lastmod dates');
+}
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
 
 if (locs.length !== new Set(locs).size) fail('sitemap contains duplicate URLs');
@@ -133,6 +142,9 @@ for (const url of locs) {
       if (!html.includes(`hreflang="en" href="${origin}/tools/`)) {
         fail(`${url} is missing the English hreflang`);
       }
+      if (!html.includes(`"${origin}/ro/tools"`)) {
+        fail(`${url} BreadcrumbList is missing localized /ro/tools`);
+      }
     } else if (!html.includes('<html lang="en"')) {
       fail(`${url} is missing lang="en"`);
     }
@@ -151,9 +163,10 @@ for (const url of locs) {
 }
 
 const robots = await read(path.join(root, 'public/robots.txt'));
-for (const rule of ['Disallow: /app/', 'Disallow: /api/', 'Sitemap:']) {
+for (const rule of ['Allow: /ro$', 'Allow: /ro/help', 'Allow: /ro/privacy', 'Disallow: /app/', 'Disallow: /api/', 'Disallow: /s', 'Sitemap:']) {
   if (!robots.includes(rule)) fail(`robots.txt is missing ${rule}`);
 }
+if (robots.includes('Disallow: /s$')) fail('robots.txt should disallow /s prefix, not /s$');
 if (!robots.includes('Allow: /tools')) fail('robots.txt does not allow /tools');
 
 // Installability and social preview assets referenced by every page.

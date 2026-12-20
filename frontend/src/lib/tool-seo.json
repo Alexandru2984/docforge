@@ -812,5 +812,71 @@
         "answer": "No. Rewriting the PDF invalidates existing signatures; DocForge asks for confirmation before processing signed documents."
       }
     ]
+  },
+  "split-by-bookmarks": {
+    "kind": "split_bookmarks",
+    "slug": "split-by-bookmarks",
+    "title": "Split PDF by bookmarks",
+    "description": "Split a PDF automatically into separate chapters or sections using its table of contents bookmarks.",
+    "intro": "Break long manuals, contracts or reports into cleanly named PDF files along their existing bookmark outline. Choose the maximum bookmark depth and download every part together as a ZIP archive.",
+    "benefits": [
+      "Creates one PDF per bookmark section using sanitized bookmark titles.",
+      "Configurable bookmark depth (levels 1 to 4) and bounded output count.",
+      "Downloads every resulting document in a single ZIP archive."
+    ],
+    "faq": [
+      {
+        "question": "What if my PDF has no bookmarks?",
+        "answer": "If no outline bookmarks exist at the requested depth, DocForge reports an error so you can fall back to range-based splitting or add bookmarks first."
+      },
+      {
+        "question": "Are digital signatures preserved?",
+        "answer": "No. Splitting produces new unsigned PDF files, and DocForge asks for explicit confirmation before processing signed inputs."
+      }
+    ]
+  },
+  "split-by-size": {
+    "kind": "split_size",
+    "slug": "split-by-size",
+    "title": "Split PDF by file size",
+    "description": "Divide a large PDF into smaller parts that stay under your target megabyte limit for email or portals.",
+    "intro": "Many portals and mail servers enforce strict attachment size limits. DocForge partitions pages sequentially into chunks targeting your chosen MB ceiling without downsampling text or images.",
+    "benefits": [
+      "Set a target megabyte cap per output file (0.5 to 100 MB).",
+      "Preserves original page quality without destructive recompression.",
+      "Downloads all generated parts together in one ZIP archive."
+    ],
+    "faq": [
+      {
+        "question": "What if a single page exceeds my size limit?",
+        "answer": "A single page cannot be split further without recompression, so that page is placed in its own output PDF and flagged."
+      },
+      {
+        "question": "Is there a maximum number of parts?",
+        "answer": "Yes. Outputs are capped per job to keep processing fast and bounded; increase the target size for very large documents."
+      }
+    ]
+  },
+  "scan-cleanup": {
+    "kind": "scan_cleanup",
+    "slug": "scan-cleanup",
+    "title": "Clean up scanned PDFs",
+    "description": "Enhance contrast, remove dark borders, convert to grayscale or black & white, deskew and optionally run OCR.",
+    "intro": "Turn messy mobile photos and uneven flatbed scans into crisp, legible PDFs. DocForge applies auto-contrast, optional border trimming, color mode conversion, deskewing and Romanian/English OCR entirely on your private server.",
+    "benefits": [
+      "Choose grayscale, crisp black & white or enhanced color output.",
+      "Optional auto-crop to trim dark scanner margins and background edges.",
+      "Optional deskew and Tesseract OCR (ron+eng) in the same pass."
+    ],
+    "faq": [
+      {
+        "question": "Does scan cleanup overwrite my original document?",
+        "answer": "No. The cleaned result is saved as a new PDF so your original scan stays untouched in your library."
+      },
+      {
+        "question": "Should I use black & white or grayscale?",
+        "answer": "Black & white shrinks text-heavy forms dramatically, while grayscale preserves stamps, signatures and subtle pencil notes better."
+      }
+    ]
   }
 }

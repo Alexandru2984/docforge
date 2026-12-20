@@ -21,5 +21,13 @@
     { "name": "Library", "url": "/app/library", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Upload", "url": "/app/library?upload=1", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Tools", "url": "/app/tools", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "file_handlers": [
+    {
+      "action": "/app/library?upload=1",
+      "accept": {
+        "application/pdf": [".pdf"]
+      }
+    }
   ]
 }

@@ -1,82 +1,707 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://docforge.micutu.com/</loc><priority>1.0</priority></url>
-  <url><loc>https://docforge.micutu.com/tools</loc><priority>0.9</priority></url>
-  <url><loc>https://docforge.micutu.com/help</loc><priority>0.6</priority></url>
-  <url><loc>https://docforge.micutu.com/privacy</loc><priority>0.5</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools</loc><priority>0.9</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/merge-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/split-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/compress-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/ocr-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/images-to-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/pdf-to-images</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/pdf-to-text</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/office-to-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/extract-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/remove-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/reorder-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/rotate-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/reverse-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/separate-odd-even-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/insert-blank-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/n-up-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/pdf-booklet</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/crop-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/extract-pdf-attachments</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/watermark-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/add-page-numbers</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/edit-pdf-metadata</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/remove-pdf-metadata</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/sanitize-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/protect-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/remove-pdf-password</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/redact-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/extract-images</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/remove-blank-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/compare-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/fill-pdf-forms</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/flatten-pdf-form</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/pdf-to-word</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/extract-pdf-tables</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/repair-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/linearize-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/tools/pdfa-conversion</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/merge-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/split-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/compress-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/ocr-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/images-to-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-images</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-text</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/office-to-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/extract-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/remove-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/reorder-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/rotate-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/reverse-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/separate-odd-even-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/insert-blank-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/n-up-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/pdf-booklet</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/crop-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/extract-pdf-attachments</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/watermark-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/add-page-numbers</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/edit-pdf-metadata</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/remove-pdf-metadata</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/sanitize-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/protect-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/remove-pdf-password</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/redact-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/extract-images</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/remove-blank-pages</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/compare-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/fill-pdf-forms</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/flatten-pdf-form</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/pdf-to-word</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/extract-pdf-tables</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/repair-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/linearize-pdf</loc><priority>0.8</priority></url>
-  <url><loc>https://docforge.micutu.com/ro/tools/pdfa-conversion</loc><priority>0.8</priority></url>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://docforge.micutu.com/</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.9</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/help</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/help" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/help" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/help" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/help</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/help" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/help" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/help" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/privacy</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/privacy" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/privacy" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/privacy</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.5</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/privacy" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/privacy" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/privacy" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/merge-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/merge-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/merge-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/merge-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/split-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/compress-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/compress-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/compress-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/compress-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/ocr-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/ocr-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/ocr-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/ocr-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/images-to-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/images-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/images-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/images-to-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/pdf-to-images</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-images" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-images" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-images" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/pdf-to-text</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-text" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-text" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-text" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/office-to-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/office-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/office-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/office-to-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/extract-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/remove-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/reorder-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/reorder-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/reorder-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/reorder-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/rotate-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/rotate-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/rotate-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/rotate-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/reverse-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/reverse-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/reverse-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/reverse-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/separate-odd-even-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/separate-odd-even-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/separate-odd-even-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/separate-odd-even-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/insert-blank-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/insert-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/insert-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/insert-blank-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/n-up-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/n-up-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/n-up-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/n-up-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/pdf-booklet</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-booklet" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-booklet" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-booklet" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/crop-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/crop-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/crop-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/crop-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/extract-pdf-attachments</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pdf-attachments" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pdf-attachments" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pdf-attachments" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/watermark-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/watermark-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/watermark-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/watermark-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/add-page-numbers</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/add-page-numbers" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/add-page-numbers" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/add-page-numbers" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/edit-pdf-metadata</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/edit-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/edit-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/edit-pdf-metadata" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/remove-pdf-metadata</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pdf-metadata" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/sanitize-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/sanitize-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/sanitize-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/sanitize-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/protect-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/protect-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/protect-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/protect-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/remove-pdf-password</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pdf-password" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pdf-password" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pdf-password" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/redact-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/redact-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/redact-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/redact-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/extract-images</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-images" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-images" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-images" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/remove-blank-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-blank-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/compare-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/compare-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/compare-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/compare-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/fill-pdf-forms</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/fill-pdf-forms" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/fill-pdf-forms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/fill-pdf-forms" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/flatten-pdf-form</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/flatten-pdf-form" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/flatten-pdf-form" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/flatten-pdf-form" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/pdf-to-word</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-word" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-word" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-word" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/extract-pdf-tables</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pdf-tables" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pdf-tables" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pdf-tables" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/repair-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/repair-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/repair-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/repair-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/linearize-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/linearize-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/linearize-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/linearize-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/pdfa-conversion</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdfa-conversion" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdfa-conversion" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdfa-conversion" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/split-by-bookmarks</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-by-bookmarks" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-by-bookmarks" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-by-bookmarks" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/split-by-size</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-by-size" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-by-size" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-by-size" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/tools/scan-cleanup</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/scan-cleanup" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/scan-cleanup" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/scan-cleanup" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/merge-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/merge-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/merge-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/merge-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/split-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/compress-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/compress-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/compress-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/compress-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/ocr-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/ocr-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/ocr-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/ocr-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/images-to-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/images-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/images-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/images-to-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/pdf-to-images</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-images" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-images" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-images" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/pdf-to-text</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-text" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-text" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-text" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/office-to-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/office-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/office-to-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/office-to-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/extract-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/remove-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/reorder-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/reorder-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/reorder-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/reorder-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/rotate-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/rotate-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/rotate-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/rotate-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/reverse-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/reverse-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/reverse-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/reverse-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/separate-odd-even-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/separate-odd-even-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/separate-odd-even-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/separate-odd-even-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/insert-blank-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/insert-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/insert-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/insert-blank-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/n-up-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/n-up-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/n-up-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/n-up-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/pdf-booklet</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-booklet" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-booklet" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-booklet" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/crop-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/crop-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/crop-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/crop-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/extract-pdf-attachments</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pdf-attachments" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pdf-attachments" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pdf-attachments" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/watermark-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/watermark-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/watermark-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/watermark-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/add-page-numbers</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/add-page-numbers" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/add-page-numbers" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/add-page-numbers" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/edit-pdf-metadata</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/edit-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/edit-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/edit-pdf-metadata" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/remove-pdf-metadata</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pdf-metadata" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pdf-metadata" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/sanitize-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/sanitize-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/sanitize-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/sanitize-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/protect-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/protect-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/protect-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/protect-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/remove-pdf-password</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-pdf-password" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-pdf-password" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-pdf-password" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/redact-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/redact-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/redact-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/redact-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/extract-images</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-images" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-images" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-images" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/remove-blank-pages</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/remove-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/remove-blank-pages" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/remove-blank-pages" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/compare-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/compare-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/compare-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/compare-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/fill-pdf-forms</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/fill-pdf-forms" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/fill-pdf-forms" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/fill-pdf-forms" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/flatten-pdf-form</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/flatten-pdf-form" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/flatten-pdf-form" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/flatten-pdf-form" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/pdf-to-word</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdf-to-word" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdf-to-word" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdf-to-word" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/extract-pdf-tables</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/extract-pdf-tables" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/extract-pdf-tables" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/extract-pdf-tables" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/repair-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/repair-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/repair-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/repair-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/linearize-pdf</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/linearize-pdf" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/linearize-pdf" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/linearize-pdf" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/pdfa-conversion</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/pdfa-conversion" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/pdfa-conversion" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/pdfa-conversion" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/split-by-bookmarks</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-by-bookmarks" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-by-bookmarks" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-by-bookmarks" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/split-by-size</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/split-by-size" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/split-by-size" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/split-by-size" />
+  </url>
+  <url>
+    <loc>https://docforge.micutu.com/ro/tools/scan-cleanup</loc>
+    <lastmod>2026-12-20</lastmod>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://docforge.micutu.com/tools/scan-cleanup" />
+    <xhtml:link rel="alternate" hreflang="ro" href="https://docforge.micutu.com/ro/tools/scan-cleanup" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://docforge.micutu.com/tools/scan-cleanup" />
+  </url>
 </urlset>

@@ -812,5 +812,71 @@
         "answer": "Nu. Rescrierea PDF-ului invalidează semnăturile existente; DocForge cere confirmare."
       }
     ]
+  },
+  "split-by-bookmarks": {
+    "kind": "split_bookmarks",
+    "slug": "split-by-bookmarks",
+    "title": "Împarte PDF după marcaje",
+    "description": "Separă automat un PDF în capitole sau secțiuni pe baza marcajelor (cuprinsului) existente.",
+    "intro": "Desparte manuale lungi, contracte sau rapoarte în fișiere PDF separate folosind structura de marcaje a documentului. Poți alege adâncimea dorită și descărca toate părțile într-o arhivă ZIP.",
+    "benefits": [
+      "Generează câte un PDF pentru fiecare secțiune, cu nume curățate din titlul marcajului.",
+      "Permite selectarea nivelului de marcaje (1–4) cu limită sigură de ieșiri.",
+      "Descarcă toate fișierele rezultate într-o singură arhivă ZIP."
+    ],
+    "faq": [
+      {
+        "question": "Ce se întâmplă dacă PDF-ul nu are marcaje?",
+        "answer": "DocForge afișează o eroare clară dacă nu găsește marcaje la adâncimea aleasă; poți folosi separarea pe intervale sau adăuga marcaje."
+      },
+      {
+        "question": "Sunt păstrate semnăturile digitale?",
+        "answer": "Nu. Separarea produce fișiere noi nesemnate, iar DocForge cere confirmare înainte de procesare."
+      }
+    ]
+  },
+  "split-by-size": {
+    "kind": "split_size",
+    "slug": "split-by-size",
+    "title": "Împarte PDF după dimensiune",
+    "description": "Împarte un PDF mare în părți mai mici sub limita în MB cerută de email sau portaluri.",
+    "intro": "Multe portaluri și servere de email au limite stricte pentru atașamente. DocForge grupează paginile secvențial în fișiere PDF sub pragul în MB ales, fără recompresia distructivă a textului.",
+    "benefits": [
+      "Setează pragul maxim în MB per fișier (între 0,5 și 100 MB).",
+      "Păstrează calitatea originală a paginilor.",
+      "Descarcă toate părțile rezultate într-o singură arhivă ZIP."
+    ],
+    "faq": [
+      {
+        "question": "Ce se întâmplă dacă o singură pagină depășește limita?",
+        "answer": "O singură pagină nu poate fi divizată fără recompresie, așa că este salvată într-un fișier propriu și marcată."
+      },
+      {
+        "question": "Există o limită maximă de fișiere?",
+        "answer": "Da. Numărul de părți per job este limitat pentru a menține procesarea rapidă și previzibilă."
+      }
+    ]
+  },
+  "scan-cleanup": {
+    "kind": "scan_cleanup",
+    "slug": "scan-cleanup",
+    "title": "Curăță PDF-uri scanate",
+    "description": "Îmbunătățește contrastul, elimină marginile negre, convertește gri sau alb-negru, îndreaptă și adaugă OCR.",
+    "intro": "Transformă pozele documentelor și scanările neuniforme în PDF-uri clare și ușor de citit. DocForge aplică auto-contrast, decuparea marginilor închise, conversie gri/alb-negru, îndreptare și OCR română/engleză local.",
+    "benefits": [
+      "Moduri alb-negru, tonuri de gri sau color optimizat.",
+      "Decupare opțională a marginilor negre ale scanerului.",
+      "Îndreptare și OCR Tesseract (ron+eng) opționale în aceeași rulare."
+    ],
+    "faq": [
+      {
+        "question": "Curățarea suprascrie fișierul original?",
+        "answer": "Nu. Rezultatul este salvat ca un document PDF nou; scanarea originală rămâne intactă în bibliotecă."
+      },
+      {
+        "question": "Să aleg alb-negru sau tonuri de gri?",
+        "answer": "Alb-negru reduce puternic dimensiunea formularelor, iar tonurile de gri păstrează mai bine ștampilele și semnăturile olografe."
+      }
+    ]
   }
 }

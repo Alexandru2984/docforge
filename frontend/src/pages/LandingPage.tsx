@@ -41,6 +41,17 @@ export function LandingPage() {
         url: SITE_ORIGIN,
         logo: `${SITE_ORIGIN}/favicon.svg`,
       },
+      {
+        '@context': 'https://schema.org',
+        '@type': 'SoftwareApplication',
+        name: 'DocForge',
+        url: SITE_ORIGIN,
+        applicationCategory: 'BusinessApplication',
+        operatingSystem: 'Web',
+        inLanguage: language,
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'EUR' },
+      },
     ],
   });
 
