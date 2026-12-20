@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, FileSearch, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ExternalLink, FileSearch, ShieldCheck } from 'lucide-react';
 import { api } from '@/lib/api';
 import { usePageMeta } from '@/lib/hooks';
 import { errorMessage, useI18n } from '@/lib/i18n';
 import type { Doc } from '@/lib/types';
 import { Alert, Badge, Button, ButtonLink, Card, Spinner } from '@/components/ui';
+import { formatBytes } from '@/lib/utils';
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
@@ -18,7 +19,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 export function InspectPage() {
   const { id = '' } = useParams();
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [doc, setDoc] = useState<Doc | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -45,6 +46,11 @@ export function InspectPage() {
   const analysis = doc.analysis;
   const pages = analysis.pages ?? [];
   const fonts = analysis.fonts ?? [];
+  const links = analysis.links ?? [];
+  const signatures = analysis.signatures ?? [];
+  const breakdown = analysis.space_breakdown ?? {};
+  const breakdownEntries = Object.entries(breakdown).filter(([, value]) => value > 0);
+  const breakdownTotal = Math.max(1, breakdownEntries.reduce((sum, [, value]) => sum + value, 0));
   const download = () => {
     const blob = new Blob([JSON.stringify(analysis, null, 2)], {
       type: 'application/json',
@@ -110,6 +116,11 @@ export function InspectPage() {
           <Badge tone={analysis.transparency ? 'warning' : 'neutral'}>
             {analysis.transparency ? t('inspect.transparency') : t('inspect.noTransparency')}
           </Badge>
+          {analysis.linearized && <Badge tone="success">Fast Web View</Badge>}
+          {analysis.has_javascript && <Badge tone="danger">JavaScript</Badge>}
+          {analysis.has_open_action && <Badge tone="warning">OpenAction</Badge>}
+          {analysis.has_additional_actions && <Badge tone="warning">Additional Actions</Badge>}
+          {analysis.has_xfa && <Badge tone="warning">XFA Forms</Badge>}
           {analysis.declared_pdfa?.map((value) => (
             <Badge key={value} tone="info">{value} · declared</Badge>
           ))}
@@ -118,6 +129,112 @@ export function InspectPage() {
           ))}
         </div>
       </Card>
+
+      {breakdownEntries.length > 0 && (
+        <Card className="p-4">
+          <h2 className="font-serif text-lg font-semibold">
+            {language === 'ro' ? 'Distribuția spațiului' : 'Space breakdown'}
+          </h2>
+          <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-surface-2">
+            {breakdownEntries.map(([key, bytes]) => {
+              const palette: Record<string, string> = {
+                images: 'var(--accent)',
+                fonts: '#6366f1',
+                attachments: '#b45309',
+                metadata: '#0891b2',
+                streams: '#64748b',
+              };
+              return (
+                <span
+                  key={key}
+                  style={{ width: `${(bytes / breakdownTotal) * 100}%`, background: palette[key] ?? '#94a3b8' }}
+                  title={`${key}: ${formatBytes(bytes, language)}`}
+                />
+              );
+            })}
+          </div>
+          <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
+            {breakdownEntries.map(([key, bytes]) => (
+              <span key={key} className="inline-flex items-center gap-1.5">
+                <strong className="capitalize text-ink">{key}:</strong> {formatBytes(bytes, language)} ({Math.round((bytes / breakdownTotal) * 100)}%)
+              </span>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      {signatures.length > 0 && (
+        <Card className="p-4">
+          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold">
+            <ShieldCheck className="size-4 text-accent" />
+            {t('inspect.signatures')}
+          </h2>
+          <ul className="mt-3 space-y-2 text-xs">
+            {signatures.map((sig, index) => (
+              <li key={`${sig.field}-${index}`} className="rounded-lg border border-line bg-surface-2/30 p-3 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium text-ink">{sig.field || `Signature #${index + 1}`}</span>
+                  <Badge tone={sig.covers_whole_file ? 'success' : 'warning'}>
+                    {sig.covers_whole_file
+                      ? (language === 'ro' ? 'Acoperă tot fișierul' : 'Covers whole file')
+                      : (language === 'ro' ? 'Modificat / parțial' : 'Incremental / trailing bytes')}
+                  </Badge>
+                  {sig.self_signed && <Badge tone="warning">Self-signed</Badge>}
+                  {sig.cert_expired && <Badge tone="danger">Expired cert</Badge>}
+                </div>
+                {sig.signer_subject && <p className="break-all text-muted"><strong>Signer:</strong> {sig.signer_subject}</p>}
+                {sig.signer_issuer && <p className="break-all text-muted"><strong>Issuer:</strong> {sig.signer_issuer}</p>}
+                {sig.valid_until && (
+                  <p className="text-muted">
+                    <strong>{language === 'ro' ? 'Valid până la' : 'Valid until'}:</strong> {sig.valid_until.slice(0, 10)}
+                    {sig.signing_time ? ` · Signed: ${sig.signing_time}` : ''}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {links.length > 0 && (
+        <Card className="p-4">
+          <h2 className="flex items-center gap-2 font-serif text-lg font-semibold">
+            <ExternalLink className="size-4 text-accent" />
+            {language === 'ro' ? 'Linkuri și acțiuni' : 'Links & actions'} ({links.length})
+          </h2>
+          <div className="mt-3 max-h-72 overflow-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-line text-muted">
+                  <th className="px-2 py-1.5">{t('common.page')}</th>
+                  <th className="px-2 py-1.5">Type</th>
+                  <th className="px-2 py-1.5">Target</th>
+                </tr>
+              </thead>
+              <tbody>
+                {links.map((link, index) => (
+                  <tr key={index} className="border-b border-line/60">
+                    <td className="px-2 py-1.5">{link.page}</td>
+                    <td className="px-2 py-1.5">
+                      {link.suspicious ? (
+                        <Badge tone="danger">
+                          <AlertTriangle className="size-3" />
+                          {link.kind}
+                        </Badge>
+                      ) : (
+                        <Badge>{link.kind}</Badge>
+                      )}
+                    </td>
+                    <td className="max-w-md break-all px-2 py-1.5 font-mono text-[10px] text-muted">
+                      {link.target}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <Card className="p-4">
         <h2 className="font-serif text-lg font-semibold">{t('inspect.pageGeometry')}</h2>

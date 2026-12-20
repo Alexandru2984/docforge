@@ -19,6 +19,9 @@ export const LOCAL_TOOL_KINDS = [
   'reorder_pages',
   'odd_even',
   'images_to_pdf',
+  'watermark',
+  'page_numbers',
+  'metadata_strip',
 ] as const;
 
 export type LocalToolKind = (typeof LOCAL_TOOL_KINDS)[number];
@@ -120,6 +123,67 @@ export async function countPages(bytes: Uint8Array): Promise<number> {
   return (await loadPdf(bytes)).getPageCount();
 }
 
+export interface LocalPdfInspection {
+  pageCount: number;
+  encrypted: boolean;
+  title?: string;
+  author?: string;
+  subject?: string;
+  keywords?: string;
+  creator?: string;
+  producer?: string;
+  firstPageSize?: { widthPt: number; heightPt: number };
+}
+
+export async function inspectLocalPdf(bytes: Uint8Array): Promise<LocalPdfInspection> {
+  try {
+    const doc = await loadPdf(bytes);
+    const pageCount = doc.getPageCount();
+    const first = pageCount > 0 ? doc.getPage(0).getSize() : undefined;
+    return {
+      pageCount,
+      encrypted: false,
+      title: doc.getTitle() || undefined,
+      author: doc.getAuthor() || undefined,
+      subject: doc.getSubject() || undefined,
+      keywords: doc.getKeywords() || undefined,
+      creator: doc.getCreator() || undefined,
+      producer: doc.getProducer() || undefined,
+      firstPageSize: first ? { widthPt: Math.round(first.width), heightPt: Math.round(first.height) } : undefined,
+    };
+  } catch (error) {
+    if (error instanceof LocalToolError && error.code === 'encrypted') {
+      return { pageCount: 0, encrypted: true };
+    }
+    throw error;
+  }
+}
+
+function parseHexRgb(hex: string | undefined, fallback: [number, number, number]): [number, number, number] {
+  if (!hex || !/^#?[0-9a-fA-F]{6}$/.test(hex.trim())) return fallback;
+  const clean = hex.trim().replace(/^#/, '');
+  return [
+    parseInt(clean.slice(0, 2), 16) / 255,
+    parseInt(clean.slice(2, 4), 16) / 255,
+    parseInt(clean.slice(4, 6), 16) / 255,
+  ];
+}
+
+function sanitizePdfWinAnsi(text: string): string {
+  // Standard PDF Helvetica supports WinAnsi/Latin-1; transliterate Romanian
+  // diacritics so browser-side stamping never throws encoding errors.
+  return text
+    .replace(/[ăâ]/g, 'a')
+    .replace(/[ĂÂ]/g, 'A')
+    .replace(/î/g, 'i')
+    .replace(/Î/g, 'I')
+    .replace(/[șş]/g, 's')
+    .replace(/[ȘŞ]/g, 'S')
+    .replace(/[țţ]/g, 't')
+    .replace(/[ȚŢ]/g, 'T')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '');
+}
+
 async function createOutput(): Promise<PDFDocument> {
   const lib = await loadLib();
   const doc = await lib.PDFDocument.create();
@@ -152,6 +216,14 @@ export interface PageToolOptions {
   pages?: string;
   angle?: 90 | 180 | 270;
   parity?: 'odd' | 'even';
+  text?: string;
+  opacity?: number;
+  rotation?: number;
+  fontSize?: number;
+  color?: string;
+  position?: 'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-center' | 'top-left' | 'top-right';
+  start?: number;
+  skipFirst?: boolean;
 }
 
 export async function runPageTool(
@@ -191,6 +263,86 @@ export async function runPageTool(
         const target = source.getPage(page - 1);
         const current = ((target.getRotation().angle % 360) + 360) % 360;
         target.setRotation(lib.degrees((current + delta) % 360));
+      }
+      return source.save();
+    }
+    case 'watermark': {
+      const lib = await loadLib();
+      const font = await source.embedFont(lib.StandardFonts.HelveticaBold);
+      const text = sanitizePdfWinAnsi((options.text ?? 'CONFIDENTIAL').trim() || 'CONFIDENTIAL');
+      const fontSize = Math.min(200, Math.max(8, Number(options.fontSize ?? 48)));
+      const opacity = Math.min(1, Math.max(0.05, Number(options.opacity ?? 20) / 100));
+      const angleDeg = Math.min(90, Math.max(-90, Number(options.rotation ?? 45)));
+      const [r, g, b] = parseHexRgb(options.color, [0.42, 0.45, 0.5]);
+      const targets = parsePageSpec(options.pages ?? '', count);
+      for (const pageNumber of targets) {
+        if (options.skipFirst && pageNumber === 1) continue;
+        const page = source.getPage(pageNumber - 1);
+        const { width, height } = page.getSize();
+        const textWidth = font.widthOfTextAtSize(text, fontSize);
+        const rad = (angleDeg * Math.PI) / 180;
+        const x = width / 2 - (textWidth / 2) * Math.cos(rad);
+        const y = height / 2 - (textWidth / 2) * Math.sin(rad);
+        page.drawText(text, {
+          x,
+          y,
+          size: fontSize,
+          font,
+          color: lib.rgb(r, g, b),
+          opacity,
+          rotate: lib.degrees(angleDeg),
+        });
+      }
+      return source.save();
+    }
+    case 'page_numbers': {
+      const lib = await loadLib();
+      const font = await source.embedFont(lib.StandardFonts.Helvetica);
+      const template = (options.text ?? 'Page {n} of {total}').trim() || '{n} / {total}';
+      const fontSize = Math.min(72, Math.max(6, Number(options.fontSize ?? 10)));
+      const start = Math.max(0, Math.round(Number(options.start ?? 1)));
+      const position = options.position ?? 'bottom-center';
+      const [r, g, b] = parseHexRgb(options.color, [0.22, 0.25, 0.32]);
+      const targets = parsePageSpec(options.pages ?? '', count);
+      const margin = 24;
+      for (const pageNumber of targets) {
+        if (options.skipFirst && pageNumber === 1) continue;
+        const page = source.getPage(pageNumber - 1);
+        const { width, height } = page.getSize();
+        const label = sanitizePdfWinAnsi(
+          template
+            .replaceAll('{n}', String(start + pageNumber - 1))
+            .replaceAll('{total}', String(start + count - 1)),
+        );
+        const tw = font.widthOfTextAtSize(label, fontSize);
+        const x = position.endsWith('left')
+          ? margin
+          : position.endsWith('right')
+            ? Math.max(margin, width - tw - margin)
+            : Math.max(margin, (width - tw) / 2);
+        const y = position.startsWith('top') ? height - margin - fontSize : margin;
+        page.drawText(label, {
+          x,
+          y,
+          size: fontSize,
+          font,
+          color: lib.rgb(r, g, b),
+        });
+      }
+      return source.save();
+    }
+    case 'metadata_strip': {
+      source.setTitle('');
+      source.setAuthor('');
+      source.setSubject('');
+      source.setKeywords([]);
+      source.setCreator('');
+      source.setProducer('');
+      try {
+        const lib = await loadLib();
+        source.catalog.delete(lib.PDFName.of('Metadata'));
+      } catch {
+        // Best-effort XMP removal.
       }
       return source.save();
     }
@@ -303,6 +455,9 @@ export function outputName(kind: LocalToolKind, firstName: string): string {
     reorder_pages: 'reordered',
     odd_even: 'pages',
     images_to_pdf: 'images',
+    watermark: 'watermarked',
+    page_numbers: 'numbered',
+    metadata_strip: 'clean-metadata',
   };
   return `${base}-${suffix[kind]}.pdf`;
 }

@@ -9,6 +9,7 @@ import type { Workflow } from '@/lib/types';
 import { defaultParams, workflowTemplates } from '@/lib/workflows';
 import {
   Alert,
+  Badge,
   Button,
   ButtonLink,
   Card,
@@ -188,6 +189,21 @@ export function WorkflowsPage() {
                   {workflow.steps.length} {t('workflows.steps')}
                 </span>
               </div>
+              {workflow.steps.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1 text-[11px]">
+                  {workflow.steps.slice(0, 6).map((step, index) => (
+                    <span key={`${step.kind}-${index}`} className="inline-flex items-center gap-1">
+                      <Badge>{t(`tool.${step.kind}`)}</Badge>
+                      {index < Math.min(5, workflow.steps.length - 1) && (
+                        <ArrowRight className="size-3 text-muted" />
+                      )}
+                    </span>
+                  ))}
+                  {workflow.steps.length > 6 && (
+                    <span className="text-muted">+{workflow.steps.length - 6}</span>
+                  )}
+                </div>
+              )}
               <div className="mt-4 flex flex-wrap items-center gap-1.5">
                 <ButtonLink to={`/app/workflows/${workflow.id}`} size="sm" variant="outline">
                   {t('common.edit')}

@@ -418,6 +418,10 @@ export function ToolRunnerPage() {
   const [formValues, setFormValues] = useState<Record<string, string | string[]>>({});
   const [formFields, setFormFields] = useState<FormField[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [piiPatterns, setPiiPatterns] = useState<string[]>(['email', 'iban', 'cnp', 'card', 'phone']);
+  const [piiSearching, setPiiSearching] = useState(false);
+  const [piiMatches, setPiiMatches] = useState<Array<{ page: number; label: string; match: string; x: number; y: number; w: number; h: number }>>([]);
+  const [piiSelected, setPiiSelected] = useState<Set<number>>(new Set());
   const uploadRef = useRef<HTMLInputElement>(null);
   usePageMeta({ title: `${tool ? t(tool.titleKey) : 'Tool'} — DocForge`, noindex: true });
 
@@ -545,6 +549,68 @@ export function ToolRunnerPage() {
       if (current.length >= tool.maxInputs) return [...current.slice(1), id];
       return [...current, id];
     });
+  };
+
+  const runPiiSearch = async () => {
+    if (!primary) return;
+    setPiiSearching(true);
+    setError('');
+    setPiiMatches([]);
+    setPiiSelected(new Set());
+    try {
+      const terms = options.terms
+        ? String(options.terms).split(',').map((item) => item.trim()).filter(Boolean)
+        : [];
+      const created = await api<{ job: Job }>('/jobs', {
+        method: 'POST',
+        json: {
+          kind: 'redact_search',
+          document_ids: [primary.id],
+          params: { patterns: piiPatterns, terms },
+          temporary: true,
+        },
+      });
+      let finished: Job | null = null;
+      for (let attempt = 0; attempt < 45; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 1000));
+        const polled = await api<{ job: Job }>(`/jobs/${created.job.id}`);
+        if (['succeeded', 'failed', 'canceled'].includes(polled.job.status)) {
+          finished = polled.job;
+          break;
+        }
+      }
+      if (!finished) {
+        setError('PII search is still running; check Jobs for results.');
+        return;
+      }
+      if (finished.status !== 'succeeded') {
+        setError(finished.error || 'PII search failed.');
+        return;
+      }
+      const rawMatches = Array.isArray((finished.result as { matches?: unknown[] })?.matches)
+        ? ((finished.result as { matches: typeof piiMatches }).matches)
+        : [];
+      setPiiMatches(rawMatches);
+      setPiiSelected(new Set(rawMatches.map((_, idx) => idx)));
+      if (rawMatches.length === 0) toast.info('No sensitive data matches found.');
+      else toast.success(`Found ${rawMatches.length} potential matches.`);
+    } catch (reason) {
+      setError(errorMessage(t, reason));
+    } finally {
+      setPiiSearching(false);
+    }
+  };
+
+  const applyPiiMatches = () => {
+    const next: Record<number, Array<{ x: number; y: number; w: number; h: number }>> = { ...redactions };
+    for (const [idx, match] of piiMatches.entries()) {
+      if (!piiSelected.has(idx)) continue;
+      const list = [...(next[match.page] ?? [])];
+      list.push({ x: match.x, y: match.y, w: match.w, h: match.h });
+      next[match.page] = list;
+    }
+    setRedactions(next);
+    toast.success(`Added ${piiSelected.size} redaction boxes.`);
   };
 
   const upload = async (files: FileList | File[]) => {
@@ -1717,21 +1783,85 @@ export function ToolRunnerPage() {
               )}
               {tool.kind === 'redact' && primary && (
                 <>
+                  <div className="space-y-2 rounded-lg border border-line bg-surface-2/40 p-3">
+                    <p className="text-xs font-semibold text-ink">
+                      {language === 'ro' ? 'Detectare automată date sensibile (PII)' : 'Auto-detect sensitive data (PII)'}
+                    </p>
+                    <div className="flex flex-wrap gap-2 text-xs">
+                      {(['email', 'iban', 'cnp', 'card', 'phone'] as const).map((pattern) => {
+                        const checked = piiPatterns.includes(pattern);
+                        return (
+                          <label key={pattern} className="inline-flex items-center gap-1.5 rounded border border-line bg-surface px-2 py-1">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(event) =>
+                                setPiiPatterns((current) =>
+                                  event.target.checked
+                                    ? [...new Set([...current, pattern])]
+                                    : current.filter((item) => item !== pattern),
+                                )
+                              }
+                              className="size-3.5 accent-[var(--accent)]"
+                            />
+                            <span className="uppercase">{pattern}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <Field
+                      label={t('tool.redactionTerms')}
+                      hint={t('tool.redactionTermsHint')}
+                    >
+                      <Input
+                        value={String(options.terms ?? '')}
+                        onChange={(event) => setOptions({ ...options, terms: event.target.value })}
+                        placeholder="SECRET, classified"
+                      />
+                    </Field>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={piiSearching}
+                      onClick={() => void runPiiSearch()}
+                    >
+                      {language === 'ro' ? 'Scanează documentul' : 'Scan document'}
+                    </Button>
+                    {piiMatches.length > 0 && (
+                      <div className="space-y-2 pt-2">
+                        <ul className="max-h-40 space-y-1 overflow-y-auto rounded border border-line bg-surface p-2 text-[11px]">
+                          {piiMatches.map((match, idx) => (
+                            <li key={idx} className="flex items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={piiSelected.has(idx)}
+                                onChange={(event) =>
+                                  setPiiSelected((current) => {
+                                    const next = new Set(current);
+                                    if (event.target.checked) next.add(idx);
+                                    else next.delete(idx);
+                                    return next;
+                                  })
+                                }
+                                className="size-3.5 accent-[var(--accent)]"
+                              />
+                              <span className="rounded bg-surface-2 px-1 font-mono uppercase">{match.label}</span>
+                              <span className="text-muted">p.{match.page}</span>
+                              <span className="min-w-0 flex-1 truncate font-mono">{match.match}</span>
+                            </li>
+                          ))}
+                        </ul>
+                        <Button size="sm" disabled={piiSelected.size === 0} onClick={applyPiiMatches}>
+                          {language === 'ro' ? `Aplică ${piiSelected.size} selecții` : `Apply ${piiSelected.size} boxes`}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
                   <RedactionPanel
                     doc={primary}
                     pages={redactions}
                     onChange={setRedactions}
                   />
-                  <Field
-                    label={t('tool.redactionTerms')}
-                    hint={t('tool.redactionTermsHint')}
-                  >
-                    <Input
-                      value={String(options.terms ?? '')}
-                      onChange={(event) => setOptions({ ...options, terms: event.target.value })}
-                      placeholder="SECRET, classified"
-                    />
-                  </Field>
                 </>
               )}
               {tool.kind === 'fill_forms' && primary && (

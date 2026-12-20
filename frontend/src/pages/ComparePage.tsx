@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Columns2, Layers, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Columns2, Contrast, Layers, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import { api } from '@/lib/api';
 import { useI18n, errorMessage } from '@/lib/i18n';
@@ -162,17 +162,25 @@ function OverlayCompare({
   page,
   width,
   opacity,
+  mode,
+  split,
+  onSplitChange,
 }: {
   left: Doc;
   right: Doc;
   page: number;
   width: number;
   opacity: number;
+  mode: 'overlay' | 'slider' | 'diff';
+  split: number;
+  onSplitChange: (value: number) => void;
 }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [leftPdf, setLeftPdf] = useState<PDFDocumentProxy | null>(null);
   const [rightPdf, setRightPdf] = useState<PDFDocumentProxy | null>(null);
   const [overlayError, setOverlayError] = useState('');
+  const frameRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
   useEffect(() => {
     let active = true;
     setOverlayError('');
@@ -204,26 +212,83 @@ function OverlayCompare({
   if (page > pageCount) {
     return (
       <Alert tone="info">
-        Overlay is available for pages present in both documents (1–{pageCount}).
+        {language === 'ro'
+          ? `Suprapunerea este disponibilă pentru paginile prezente în ambele documente (1–${pageCount}).`
+          : `Overlay is available for pages present in both documents (1–${pageCount}).`}
       </Alert>
     );
   }
+  const renderWidth = Math.max(240, Math.min(960, width - 40));
+  const moveSplit = (clientX: number) => {
+    const rect = frameRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return;
+    onSplitChange(Math.round(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100))));
+  };
   return (
     <div className="rounded-xl border border-line bg-surface p-3">
-      <div className="relative mx-auto max-w-full" style={{ width: Math.max(200, width - 40) }}>
-        <ComparePageCanvas
-          pdf={leftPdf}
-          pageNumber={page}
-          width={Math.max(200, width - 40)}
-        />
-        <div className="pointer-events-none absolute inset-0" style={{ opacity }}>
-          <ComparePageCanvas
-            pdf={rightPdf}
-            pageNumber={page}
-            width={Math.max(200, width - 40)}
-          />
-        </div>
+      <div
+        ref={frameRef}
+        className={cn(
+          'relative mx-auto max-w-full overflow-hidden rounded border border-line bg-white shadow-sm',
+          mode === 'slider' && 'cursor-ew-resize touch-none select-none',
+        )}
+        style={{ width: renderWidth }}
+        onPointerDown={(event) => {
+          if (mode !== 'slider') return;
+          draggingRef.current = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          moveSplit(event.clientX);
+        }}
+        onPointerMove={(event) => {
+          if (mode === 'slider' && draggingRef.current) moveSplit(event.clientX);
+        }}
+        onPointerUp={() => {
+          draggingRef.current = false;
+        }}
+      >
+        <ComparePageCanvas pdf={leftPdf} pageNumber={page} width={renderWidth} />
+        {mode === 'slider' ? (
+          <>
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{ clipPath: `inset(0 0 0 ${split}%)` }}
+            >
+              <ComparePageCanvas pdf={rightPdf} pageNumber={page} width={renderWidth} />
+            </div>
+            <div
+              className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-accent shadow"
+              style={{ left: `${split}%` }}
+            >
+              <span className="absolute left-1/2 top-1/2 flex size-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-accent text-[10px] font-bold text-white shadow-lg">
+                ↔
+              </span>
+            </div>
+            <span className="pointer-events-none absolute left-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">
+              A: {left.name}
+            </span>
+            <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/60 px-2 py-0.5 text-[10px] font-medium text-white">
+              B: {right.name}
+            </span>
+          </>
+        ) : (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              opacity: mode === 'diff' ? 1 : opacity,
+              mixBlendMode: mode === 'diff' ? 'difference' : 'normal',
+            }}
+          >
+            <ComparePageCanvas pdf={rightPdf} pageNumber={page} width={renderWidth} />
+          </div>
+        )}
       </div>
+      {mode === 'diff' && (
+        <p className="mt-2 text-center text-xs text-muted">
+          {language === 'ro'
+            ? 'Zonele identice apar negre; diferențele vizuale ies în evidență colorat.'
+            : 'Identical pixels appear black; visual differences stand out in bright color.'}
+        </p>
+      )}
     </div>
   );
 }
@@ -235,8 +300,9 @@ export function ComparePage() {
   const [error, setError] = useState('');
   const [sync, setSync] = useState(true);
   const [width, setWidth] = useState(500);
-  const [mode, setMode] = useState<'side' | 'overlay'>('side');
+  const [mode, setMode] = useState<'side' | 'overlay' | 'slider' | 'diff'>('side');
   const [opacity, setOpacity] = useState(50);
+  const [split, setSplit] = useState(50);
   const [page, setPage] = useState(1);
   const [params] = useSearchParams();
   const [job, setJob] = useState<Job | null>(null);
@@ -312,8 +378,14 @@ export function ComparePage() {
           <Button variant={mode === 'side' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('side')}>
             <Columns2 className="size-3.5" /> Side by side
           </Button>
+          <Button variant={mode === 'slider' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('slider')}>
+            <SlidersHorizontal className="size-3.5" /> Slider
+          </Button>
           <Button variant={mode === 'overlay' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('overlay')}>
             <Layers className="size-3.5" /> Overlay
+          </Button>
+          <Button variant={mode === 'diff' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('diff')}>
+            <Contrast className="size-3.5" /> Diff
           </Button>
           <Button variant={sync ? 'secondary' : 'outline'} size="sm" onClick={() => setSync(!sync)} aria-pressed={sync}>
             Sync scroll
@@ -420,15 +492,31 @@ export function ComparePage() {
             />
           </label>
         )}
+        {mode === 'slider' && (
+          <label className="flex items-center gap-2 text-xs text-muted">
+            Split {split}%
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={split}
+              onChange={(event) => setSplit(Number(event.target.value))}
+              className="w-32"
+            />
+          </label>
+        )}
       </div>
 
-      {mode === 'overlay' ? (
+      {mode !== 'side' ? (
         <OverlayCompare
           left={docs[0]}
           right={docs[1]}
           page={page}
-          width={width * 2}
+          width={Math.min(1000, width * 2)}
           opacity={opacity / 100}
+          mode={mode}
+          split={split}
+          onSplitChange={setSplit}
         />
       ) : (
         <div ref={gridRef} className={cn('grid gap-3', 'lg:grid-cols-2')}>

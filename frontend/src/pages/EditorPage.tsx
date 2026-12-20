@@ -61,7 +61,7 @@ import {
   Spinner,
   Textarea,
 } from '@/components/ui';
-import { cn, clamp, isSafeImageDataUrl, uid } from '@/lib/utils';
+import { cn, clamp, isSafeImageDataUrl, safeStorageGet, safeStorageSet, uid } from '@/lib/utils';
 
 type Tool = 'select' | 'text' | 'image' | 'rect' | 'ellipse' | 'line' | 'highlight' | 'ink' | 'signature';
 
@@ -124,6 +124,23 @@ interface DragState {
 const EMPTY_PAGE: EditorObject[] = [];
 const IMAGE_LIMIT = 6 * 1024 * 1024;
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const SIGNATURE_VAULT_KEY = 'docforge.signatureVault';
+const COLOR_SWATCHES = ['#111827', '#0f766e', '#b91c1c', '#b45309', '#1d4ed8', '#15803d', '#6d28d9', '#fde68a', '#ffffff'];
+
+function loadSignatureVault(): string[] {
+  const raw = safeStorageGet('local', SIGNATURE_VAULT_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isSafeImageDataUrl).slice(0, 5) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveSignatureVault(items: string[]) {
+  safeStorageSet('local', SIGNATURE_VAULT_KEY, JSON.stringify(items.filter(isSafeImageDataUrl).slice(0, 5)));
+}
 
 function clonePages(pages: PageObjects): PageObjects {
   return JSON.parse(JSON.stringify(pages)) as PageObjects;
@@ -236,12 +253,15 @@ function SignatureDialog({
   const { t } = useI18n();
   const [mode, setMode] = useState<'draw' | 'type'>('draw');
   const [name, setName] = useState('');
+  const [vault, setVault] = useState<string[]>([]);
+  const [saveToVault, setSaveToVault] = useState(true);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setVault(loadSignatureVault());
     const canvas = canvasRef.current;
     if (!canvas) return;
     const context = canvas.getContext('2d');
@@ -300,7 +320,14 @@ function SignatureDialog({
             onClick={() => {
               const dataUrl =
                 mode === 'type' ? generateTyped() : canvasRef.current?.toDataURL('image/png');
-              if (dataUrl) onUse(dataUrl);
+              if (dataUrl && isSafeImageDataUrl(dataUrl)) {
+                if (saveToVault) {
+                  const next = [dataUrl, ...vault.filter((item) => item !== dataUrl)].slice(0, 5);
+                  setVault(next);
+                  saveSignatureVault(next);
+                }
+                onUse(dataUrl);
+              }
               onClose();
             }}
           >
@@ -371,6 +398,51 @@ function SignatureDialog({
           last.current = null;
         }}
       />
+      <label className="mt-3 flex items-center gap-2 text-xs text-muted">
+        <input
+          type="checkbox"
+          checked={saveToVault}
+          onChange={(event) => setSaveToVault(event.target.checked)}
+          className="size-4 accent-[var(--accent)]"
+        />
+        Save to this browser for quick reuse
+      </label>
+      {vault.length > 0 && (
+        <div className="mt-4 border-t border-line pt-3">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
+            Saved signatures
+          </p>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {vault.map((sig, index) => (
+              <div key={index} className="group relative rounded-lg border border-line bg-white p-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUse(sig);
+                    onClose();
+                  }}
+                  className="block w-full"
+                  aria-label={`Use saved signature ${index + 1}`}
+                >
+                  <img src={sig} alt="" className="h-12 w-full object-contain" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = vault.filter((_, i) => i !== index);
+                    setVault(next);
+                    saveSignatureVault(next);
+                  }}
+                  aria-label={`Delete saved signature ${index + 1}`}
+                  className="absolute right-1 top-1 rounded bg-surface/90 p-0.5 text-muted hover:text-danger"
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </Dialog>
   );
 }
@@ -410,6 +482,7 @@ export function EditorPage() {
   const [lastSaved, setLastSaved] = useState('');
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftConflict, setDraftConflict] = useState(false);
+  const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const savedRevision = useRef(0);
   const lastTextUndoAt = useRef(0);
@@ -1861,10 +1934,44 @@ export function EditorPage() {
                       textAlign: object.align ?? 'left',
                     }}
                     onPointerDown={(event) => onObjectPointerDown(event, object)}
+                    onDoubleClick={(event) => {
+                      if (object.type === 'text' && !object.locked) {
+                        event.stopPropagation();
+                        setEditingTextId(object.id);
+                      }
+                    }}
                     data-object-id={object.id}
                     aria-label={`${object.type} object`}
                   >
-                    {object.type === 'text' && object.text}
+                    {object.type === 'text' && (
+                      editingTextId === object.id ? (
+                        <textarea
+                          autoFocus
+                          value={object.text ?? ''}
+                          onPointerDown={(event) => event.stopPropagation()}
+                          onChange={(event) => {
+                            const now = Date.now();
+                            const shouldRecord = now - lastTextUndoAt.current > 800;
+                            if (shouldRecord) lastTextUndoAt.current = now;
+                            updateObject({ ...object, text: event.target.value }, shouldRecord);
+                          }}
+                          onBlur={() => setEditingTextId(null)}
+                          onKeyDown={(event) => {
+                            event.stopPropagation();
+                            if (event.key === 'Escape') setEditingTextId(null);
+                          }}
+                          className="size-full resize-none bg-transparent outline-none"
+                          style={{
+                            color: 'inherit',
+                            font: 'inherit',
+                            lineHeight: 'inherit',
+                            textAlign: 'inherit',
+                          }}
+                        />
+                      ) : (
+                        object.text
+                      )
+                    )}
                     {object.type === 'image' && isSafeImageDataUrl(object.dataUrl) && (
                       <img
                         src={object.dataUrl}
@@ -1913,16 +2020,34 @@ export function EditorPage() {
                 ) : (
                   <ul className="mt-2 space-y-1">
                     {pageObjects.map((object) => (
-                      <li key={object.id}>
+                      <li key={object.id} className="flex items-center gap-1 rounded-md px-1 py-0.5 hover:bg-surface-2">
                         <button
                           type="button"
                           onClick={() => setSelectedId(object.id)}
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-surface-2"
+                          className="flex min-w-0 flex-1 items-center gap-2 px-1 py-1 text-left text-xs"
                         >
-                          <span className="size-2 rounded-full bg-accent/60" />
-                          {object.type === 'text'
-                            ? object.text?.slice(0, 24) || t('editor.text')
-                            : t(`editor.${object.type === 'highlight' ? 'highlight' : object.type}`)}
+                          <span className={cn('size-2 shrink-0 rounded-full', object.hidden ? 'bg-line' : 'bg-accent/60')} />
+                          <span className={cn('truncate', object.hidden && 'line-through opacity-60')}>
+                            {object.type === 'text'
+                              ? object.text?.slice(0, 24) || t('editor.text')
+                              : t(`editor.${object.type === 'highlight' ? 'highlight' : object.type}`)}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={t('editor.hidden')}
+                          onClick={() => updateObject({ ...object, hidden: !object.hidden }, true)}
+                          className="rounded p-1 text-muted hover:text-ink"
+                        >
+                          {object.hidden ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={object.locked ? t('editor.unlock') : t('editor.lock')}
+                          onClick={() => updateObject({ ...object, locked: !object.locked }, true)}
+                          className="rounded p-1 text-muted hover:text-ink"
+                        >
+                          {object.locked ? <Lock className="size-3.5" /> : <Unlock className="size-3.5" />}
                         </button>
                       </li>
                     ))}
@@ -2110,24 +2235,50 @@ export function EditorPage() {
                   </Field>
                   <div className="grid grid-cols-2 gap-2">
                     <Field label={t('editor.background')}>
-                      <Input
-                        type="color"
-                        value={primary.background ?? '#ffffff'}
-                        onChange={(event) =>
-                          updateObject({ ...primary, background: event.target.value }, true)
-                        }
-                        className="p-1"
-                      />
+                      <div className="flex items-center gap-1">
+                        <Input
+                          type="color"
+                          value={primary.background ?? '#ffffff'}
+                          onChange={(event) =>
+                            updateObject({ ...primary, background: event.target.value }, true)
+                          }
+                          className="p-1"
+                        />
+                        {primary.background && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 px-2 text-xs"
+                            onClick={() => updateObject({ ...primary, background: undefined }, true)}
+                            aria-label={t('common.remove')}
+                          >
+                            ×
+                          </Button>
+                        )}
+                      </div>
                     </Field>
                     <Field label={t('editor.borderColor')}>
-                      <Input
-                        type="color"
-                        value={primary.borderColor ?? primary.color ?? '#111111'}
-                        onChange={(event) =>
-                          updateObject({ ...primary, borderColor: event.target.value }, true)
-                        }
-                        className="p-1"
-                      />
+                      <div className="flex items-center gap-1">
+                        <Input
+                          type="color"
+                          value={primary.borderColor ?? primary.color ?? '#111111'}
+                          onChange={(event) =>
+                            updateObject({ ...primary, borderColor: event.target.value }, true)
+                          }
+                          className="p-1"
+                        />
+                        {primary.borderColor && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-9 px-2 text-xs"
+                            onClick={() => updateObject({ ...primary, borderColor: undefined }, true)}
+                            aria-label={t('common.remove')}
+                          >
+                            ×
+                          </Button>
+                        )}
+                      </div>
                     </Field>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -2156,6 +2307,21 @@ export function EditorPage() {
                         <option value="right">{t('editor.right')}</option>
                       </Select>
                     </Field>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {COLOR_SWATCHES.map((swatch) => (
+                      <button
+                        key={swatch}
+                        type="button"
+                        onClick={() => updateObject({ ...primary, color: swatch }, true)}
+                        className={cn(
+                          'size-5 rounded-full border border-line',
+                          primary.color === swatch && 'ring-2 ring-accent ring-offset-1',
+                        )}
+                        style={{ backgroundColor: swatch }}
+                        aria-label={swatch}
+                      />
+                    ))}
                   </div>
                 </>
               )}

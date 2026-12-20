@@ -1,18 +1,29 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  FilePenLine,
   FileText,
   FolderOpen,
+  HelpCircle,
+  Languages,
   Layers,
   LayoutGrid,
+  Moon,
   Search,
   Settings,
   Shield,
+  Sun,
+  Trash2,
+  Upload,
+  Users,
   Workflow,
   Wrench,
 } from 'lucide-react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 import { useI18n } from '@/lib/i18n';
+import { useTheme } from '@/lib/theme';
+import { localizedPublicPath } from '@/lib/publicRoutes';
 import { tools } from '@/lib/tools';
 import type { Doc } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -32,7 +43,9 @@ export function CommandPalette({
   open: boolean;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const { t, language, setLanguage } = useI18n();
+  const { user } = useAuth();
+  const { resolved, setTheme } = useTheme();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -55,13 +68,40 @@ export function CommandPalette({
       navigate(path);
     };
     const base: CommandItem[] = [
+      { id: 'upload', label: t('library.upload'), hint: t('palette.navigation'), icon: Upload, run: go('/app/library?upload=1') },
       { id: 'dashboard', label: t('nav.dashboard'), hint: t('palette.navigation'), icon: LayoutGrid, run: go('/app') },
       { id: 'library', label: t('nav.library'), hint: t('palette.navigation'), icon: FolderOpen, run: go('/app/library') },
+      { id: 'drafts', label: t('nav.drafts'), hint: t('palette.navigation'), icon: FilePenLine, run: go('/app/drafts') },
+      { id: 'trash', label: t('nav.trash'), hint: t('palette.navigation'), icon: Trash2, run: go('/app/trash') },
       { id: 'workflows', label: t('nav.workflows'), hint: t('palette.navigation'), icon: Workflow, run: go('/app/workflows') },
       { id: 'batch', label: t('nav.batch'), hint: t('palette.navigation'), icon: Layers, run: go('/app/batch') },
       { id: 'jobs', label: t('nav.jobs'), hint: t('palette.navigation'), icon: Wrench, run: go('/app/jobs') },
       { id: 'settings', label: t('nav.settings'), hint: t('palette.navigation'), icon: Settings, run: go('/app/settings') },
       { id: 'security', label: t('nav.security'), hint: t('palette.navigation'), icon: Shield, run: go('/app/security') },
+      ...(user?.role === 'admin'
+        ? [{ id: 'admin', label: t('nav.admin'), hint: t('palette.navigation'), icon: Users, run: go('/app/admin') }]
+        : []),
+      { id: 'help', label: t('nav.help'), hint: t('palette.navigation'), icon: HelpCircle, run: go(localizedPublicPath('/help', language)) },
+      {
+        id: 'theme',
+        label: resolved === 'dark' ? t('settings.themeLight') : t('settings.themeDark'),
+        hint: t('settings.theme'),
+        icon: resolved === 'dark' ? Sun : Moon,
+        run: () => {
+          setTheme(resolved === 'dark' ? 'light' : 'dark');
+          onClose();
+        },
+      },
+      {
+        id: 'lang',
+        label: language === 'en' ? 'Română' : 'English',
+        hint: t('settings.language'),
+        icon: Languages,
+        run: () => {
+          setLanguage(language === 'en' ? 'ro' : 'en');
+          onClose();
+        },
+      },
     ];
     const toolItems = tools
       .filter((tool) => tool.kind !== 'editor_export')
@@ -80,7 +120,7 @@ export function CommandPalette({
       run: go(`/app/documents/${doc.id}`),
     }));
     return [...base, ...toolItems, ...docItems];
-  }, [documents, navigate, onClose, t]);
+  }, [documents, language, navigate, onClose, resolved, setLanguage, setTheme, t, user?.role]);
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();

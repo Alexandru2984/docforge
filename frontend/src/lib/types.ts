@@ -26,6 +26,15 @@ export interface SignatureInfo {
   signing_time?: string;
   reason?: string;
   location?: string;
+  covers_whole_file?: boolean;
+  trailing_bytes?: number;
+  signer_subject?: string;
+  signer_issuer?: string;
+  self_signed?: boolean;
+  valid_from?: string;
+  valid_until?: string;
+  cert_expired?: boolean;
+  cert_count?: number;
 }
 
 export interface FormField {
@@ -86,6 +95,17 @@ export interface DocumentAnalysis {
   }>;
   annotation_count?: number;
   has_javascript?: boolean;
+  has_open_action?: boolean;
+  has_additional_actions?: boolean;
+  has_xfa?: boolean;
+  linearized?: boolean;
+  links?: Array<{
+    page: number;
+    kind: string;
+    target: string;
+    suspicious?: boolean;
+  }>;
+  space_breakdown?: Record<string, number>;
   warnings?: string[];
   error?: string;
   detail?: string;

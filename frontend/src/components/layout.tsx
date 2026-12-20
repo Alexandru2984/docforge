@@ -594,7 +594,7 @@ export function AppShell() {
               <Search className="size-4" />
               <span className="hidden text-xs md:inline">{t('palette.title')}</span>
               <kbd className="hidden rounded border border-line px-1 py-0.5 font-sans text-[9px] pointer-fine:md:inline">
-                Ctrl K
+                {/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl K'}
               </kbd>
             </Button>
             <LanguageToggle />

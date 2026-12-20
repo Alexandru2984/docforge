@@ -6,8 +6,11 @@ import {
   useState,
 } from 'react';
 import {
+  BookOpen,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Download,
   Expand,
   FileSearch,
@@ -16,6 +19,7 @@ import {
   Minimize2,
   PanelLeftClose,
   PanelLeftOpen,
+  Printer,
   RotateCw,
   Search,
   ZoomIn,
@@ -25,7 +29,7 @@ import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import { TextLayer } from 'pdfjs-dist';
 import { openPdf, pdfjsLib } from '@/lib/pdf';
 import { useI18n } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
+import { cn, safeStorageGet, safeStorageSet } from '@/lib/utils';
 import { Badge, Button, Dialog, Input, Spinner, Tabs } from '@/components/ui';
 
 type SidebarTab = 'thumbnails' | 'outline' | 'search' | null;
@@ -444,7 +448,17 @@ export interface PdfViewerProps {
 }
 
 export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfViewerProps) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
+  const storageKey = useMemo(() => `docforge.viewer.${url.split('?')[0]}`, [url]);
+  const savedPrefs = useMemo(() => {
+    const raw = safeStorageGet('local', storageKey);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as { page?: number; fit?: 'width' | 'page' | 'custom'; customScale?: number };
+    } catch {
+      return null;
+    }
+  }, [storageKey]);
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -452,19 +466,21 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
   const [password, setPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const passwordUpdate = useRef<((value: string) => void) | null>(null);
-  const [currentPage, setCurrentPage] = useState(initialPage ?? 1);
+  const [currentPage, setCurrentPage] = useState(initialPage ?? savedPrefs?.page ?? 1);
   const [numPages, setNumPages] = useState(0);
   const [sidebar, setSidebar] = useState<SidebarTab>('thumbnails');
   const [viewRotation, setViewRotation] = useState(0);
-  const [fit, setFit] = useState<'width' | 'page' | 'custom'>('width');
-  const [customScale, setCustomScale] = useState(1.2);
+  const [fit, setFit] = useState<'width' | 'page' | 'custom'>(savedPrefs?.fit ?? 'width');
+  const [customScale, setCustomScale] = useState(savedPrefs?.customScale ?? 1.2);
   const [containerSize, setContainerSize] = useState({ width: 800, height: 900 });
   const [baseSize, setBaseSize] = useState({ width: 595, height: 842 });
   const [single, setSingle] = useState(false);
+  const [spread, setSpread] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [query, setQuery] = useState('');
   const [searchHits, setSearchHits] = useState<SearchHit[]>([]);
+  const [activeHitIndex, setActiveHitIndex] = useState(0);
   const [searching, setSearching] = useState(false);
   const [searchDone, setSearchDone] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
@@ -472,6 +488,11 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
   const viewerRef = useRef<HTMLDivElement>(null);
   const searchRunRef = useRef(0);
   const visibilityMapRef = useRef<Map<number, number>>(new Map());
+
+  useEffect(() => {
+    if (!numPages) return;
+    safeStorageSet('local', storageKey, JSON.stringify({ page: currentPage, fit, customScale }));
+  }, [storageKey, currentPage, fit, customScale, numPages]);
 
   useEffect(() => {
     let active = true;
@@ -731,8 +752,37 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
     }
     if (searchRunRef.current !== runId) return;
     setSearchHits(hits);
+    setActiveHitIndex(0);
     setSearching(false);
     setSearchDone(true);
+    if (hits.length > 0) goToPage(hits[0].page);
+  };
+
+  const jumpHit = (delta: number) => {
+    if (searchHits.length === 0) return;
+    const next = (activeHitIndex + delta + searchHits.length) % searchHits.length;
+    setActiveHitIndex(next);
+    goToPage(searchHits[next].page);
+  };
+
+  const printDocument = () => {
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    iframe.src = url;
+    iframe.onload = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } finally {
+        window.setTimeout(() => iframe.remove(), 60_000);
+      }
+    };
+    document.body.appendChild(iframe);
   };
 
   const outlineItems = outline;
@@ -842,13 +892,39 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
         <Button
           variant={single ? 'secondary' : 'ghost'}
           size="icon"
-          onClick={() => setSingle((value) => !value)}
+          onClick={() => {
+            setSingle((value) => !value);
+            setSpread(false);
+          }}
           aria-label={single ? t('viewer.continuous') : t('viewer.singlePage')}
           title={single ? t('viewer.continuous') : t('viewer.singlePage')}
         >
           {single ? <List className="size-4" /> : <Maximize2 className="size-4" />}
         </Button>
+        <Button
+          variant={spread ? 'secondary' : 'ghost'}
+          size="icon"
+          className="hidden md:inline-flex"
+          onClick={() => {
+            setSpread((value) => !value);
+            setSingle(false);
+          }}
+          aria-label={language === 'ro' ? 'Două pagini' : 'Two-page spread'}
+          title={language === 'ro' ? 'Două pagini' : 'Two-page spread'}
+          aria-pressed={spread}
+        >
+          <BookOpen className="size-4" />
+        </Button>
         <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={printDocument}
+            aria-label={language === 'ro' ? 'Tipărește' : 'Print'}
+            title={language === 'ro' ? 'Tipărește' : 'Print'}
+          >
+            <Printer className="size-4" />
+          </Button>
           <Button
             variant={sidebar === 'search' ? 'secondary' : 'ghost'}
             size="icon"
@@ -940,19 +1016,40 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
                     <p className="text-xs text-muted">{t('common.loading')}</p>
                   )}
                   {searchDone && (
-                    <p className="text-xs text-muted">
-                      {t('viewer.searchResults', {
-                        count: searchHits.reduce((total, hit) => total + hit.count, 0),
-                      })}
-                    </p>
+                    <div className="flex items-center justify-between gap-2 text-xs text-muted">
+                      <span>
+                        {t('viewer.searchResults', {
+                          count: searchHits.reduce((total, hit) => total + hit.count, 0),
+                        })}
+                      </span>
+                      {searchHits.length > 0 && (
+                        <span className="flex items-center gap-0.5">
+                          <span className="mr-1 font-mono text-[10px]">
+                            {activeHitIndex + 1}/{searchHits.length}
+                          </span>
+                          <Button variant="ghost" size="icon" className="size-7" aria-label={t('viewer.previousPage')} onClick={() => jumpHit(-1)}>
+                            <ChevronUp className="size-3.5" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="size-7" aria-label={t('viewer.nextPage')} onClick={() => jumpHit(1)}>
+                            <ChevronDown className="size-3.5" />
+                          </Button>
+                        </span>
+                      )}
+                    </div>
                   )}
                   <div className="space-y-1">
-                    {searchHits.map((hit) => (
+                    {searchHits.map((hit, hitIdx) => (
                       <button
                         key={hit.page}
                         type="button"
-                        onClick={() => goToPage(hit.page)}
-                        className="w-full rounded-md border border-transparent p-2 text-left hover:border-line hover:bg-surface-2"
+                        onClick={() => {
+                          setActiveHitIndex(hitIdx);
+                          goToPage(hit.page);
+                        }}
+                        className={cn(
+                          'w-full rounded-md border p-2 text-left hover:border-line hover:bg-surface-2',
+                          hitIdx === activeHitIndex ? 'border-accent bg-accent/5' : 'border-transparent',
+                        )}
                       >
                         <span className="text-[10px] font-medium text-accent">
                           {t('common.page')} {hit.page} · {hit.count}
@@ -1002,11 +1099,11 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
                 />
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className={cn(spread ? 'grid gap-4 md:grid-cols-2' : 'space-y-4')}>
                 {Array.from({ length: numPages }, (_, index) => {
                   const pageNumber = index + 1;
                   const gap = 12;
-                  const estimatedHeight = baseSize.height * scale + gap;
+                  const estimatedHeight = baseSize.height * scale * (spread ? 0.52 : 1) + gap;
                   return (
                     <div
                       key={pageNumber}
@@ -1020,7 +1117,7 @@ export function PdfViewer({ url, name, onDownload, onEdit, initialPage }: PdfVie
                       <PdfPageView
                         pdf={pdf}
                         pageNumber={pageNumber}
-                        scale={scale}
+                        scale={spread ? Math.max(0.15, scale * 0.48) : scale}
                         rotation={viewRotation}
                         query={query}
                         onVisible={onVisible}

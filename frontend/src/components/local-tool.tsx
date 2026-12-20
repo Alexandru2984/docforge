@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState, type DragEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { ArrowDown, ArrowUp, Download, FileText, Image as ImageIcon, Lock, RotateCcw, Upload, X } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import {
@@ -7,20 +7,24 @@ import {
   checkInputSizes,
   countPages,
   imagesToPdf,
+  inspectLocalPdf,
   mergePdfs,
   outputName,
   runPageTool,
+  type LocalPdfInspection,
   type LocalToolKind,
   type PageSize,
 } from '@/lib/local-pdf';
 import { cn, downloadBlobUrl, formatBytes } from '@/lib/utils';
-import { Alert, Badge, Button, Card, Field, Input, Select, Spinner } from '@/components/ui';
+import { Alert, Badge, Button, Card, Checkbox, Field, Input, Select, Spinner } from '@/components/ui';
 
 interface Entry {
   id: number;
   file: File;
   pages?: number;
   error?: string;
+  previewUrl?: string;
+  meta?: LocalPdfInspection;
 }
 
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp'];
@@ -40,7 +44,29 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
   const [angle, setAngle] = useState<90 | 180 | 270>(90);
   const [parity, setParity] = useState<'odd' | 'even'>('odd');
   const [pageSize, setPageSize] = useState<PageSize>('a4');
+  const [watermarkText, setWatermarkText] = useState('CONFIDENTIAL');
+  const [watermarkOpacity, setWatermarkOpacity] = useState(22);
+  const [watermarkRotation, setWatermarkRotation] = useState(45);
+  const [watermarkSize, setWatermarkSize] = useState(48);
+  const [watermarkColor, setWatermarkColor] = useState('#6b7280');
+  const [numText, setNumText] = useState('Page {n} of {total}');
+  const [numPosition, setNumPosition] = useState<'bottom-center' | 'bottom-left' | 'bottom-right' | 'top-center' | 'top-left' | 'top-right'>('bottom-center');
+  const [numSize, setNumSize] = useState(10);
+  const [numStart, setNumStart] = useState(1);
+  const [numColor, setNumColor] = useState('#374151');
+  const [skipFirst, setSkipFirst] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
+  const entriesRef = useRef<Entry[]>([]);
+  entriesRef.current = entries;
+
+  useEffect(() => {
+    return () => {
+      entriesRef.current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+    };
+  }, []);
   const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -67,8 +93,20 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
       setError('');
       setResult(null);
       if (!accepted.length) return;
-      const added = accepted.map((file) => ({ id: nextId++, file }));
-      setEntries((current) => (multiple ? [...current, ...added] : added.slice(0, 1)));
+      const added: Entry[] = accepted.map((file) => ({
+        id: nextId++,
+        file,
+        previewUrl: images ? URL.createObjectURL(file) : undefined,
+      }));
+      setEntries((current) => {
+        if (!multiple) {
+          current.forEach((item) => {
+            if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+          });
+          return added.slice(0, 1);
+        }
+        return [...current, ...added];
+      });
       if (images) return;
       for (const entry of multiple ? added : added.slice(0, 1)) {
         if (entry.file.size > LOCAL_LIMITS.maxFileBytes) {
@@ -77,9 +115,22 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
         }
         void entry.file
           .arrayBuffer()
-          .then((buffer) => countPages(new Uint8Array(buffer)))
+          .then(async (buffer) => {
+            const bytes = new Uint8Array(buffer);
+            if (kind === 'metadata_strip') {
+              const info = await inspectLocalPdf(bytes);
+              if (info.encrypted) throw new LocalToolError('encrypted');
+              return { count: info.pageCount, meta: info };
+            }
+            return { count: await countPages(bytes), meta: undefined };
+          })
           .then(
-            (count) => setEntries((current) => current.map((item) => (item.id === entry.id ? { ...item, pages: count } : item))),
+            ({ count, meta }) =>
+              setEntries((current) =>
+                current.map((item) =>
+                  item.id === entry.id ? { ...item, pages: count, meta } : item,
+                ),
+              ),
             (reason: unknown) => {
               const code = reason instanceof LocalToolError ? reason.code : 'invalid_pdf';
               setEntries((current) => current.map((item) => (item.id === entry.id ? { ...item, error: code } : item)));
@@ -87,7 +138,7 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
           );
       }
     },
-    [images, multiple, t],
+    [images, kind, multiple, t],
   );
 
   const move = (index: number, delta: number) => {
@@ -102,12 +153,21 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
   };
 
   const remove = (id: number) => {
-    setEntries((current) => current.filter((item) => item.id !== id));
+    setEntries((current) => {
+      const removed = current.find((item) => item.id === id);
+      if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+      return current.filter((item) => item.id !== id);
+    });
     setResult(null);
   };
 
   const reset = () => {
-    setEntries([]);
+    setEntries((current) => {
+      current.forEach((item) => {
+        if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      });
+      return [];
+    });
     setPages('');
     setResult(null);
     setError('');
@@ -116,7 +176,7 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
 
   useEffect(() => {
     setResult(null);
-  }, [pages, angle, parity, pageSize]);
+  }, [pages, angle, parity, pageSize, watermarkText, watermarkOpacity, watermarkRotation, watermarkSize, watermarkColor, numText, numPosition, numSize, numStart, numColor, skipFirst]);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
@@ -147,7 +207,19 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
         bytes = await mergePdfs(buffers);
       } else {
         const source = new Uint8Array(await entries[0].file.arrayBuffer());
-        bytes = await runPageTool(kind, source, { pages, angle, parity });
+        bytes = await runPageTool(kind, source, {
+          pages,
+          angle,
+          parity,
+          text: kind === 'watermark' ? watermarkText : numText,
+          opacity: watermarkOpacity,
+          rotation: watermarkRotation,
+          fontSize: kind === 'watermark' ? watermarkSize : numSize,
+          color: kind === 'watermark' ? watermarkColor : numColor,
+          position: numPosition,
+          start: numStart,
+          skipFirst,
+        });
       }
       const buffer =
         bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
@@ -164,7 +236,13 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
     }
   };
 
-  const needsPages = kind === 'extract_pages' || kind === 'remove_pages' || kind === 'rotate_pages' || kind === 'reorder_pages';
+  const needsPages =
+    kind === 'extract_pages' ||
+    kind === 'remove_pages' ||
+    kind === 'rotate_pages' ||
+    kind === 'reorder_pages' ||
+    kind === 'watermark' ||
+    kind === 'page_numbers';
   const pagesHint =
     kind === 'remove_pages' ? t('local.removeHint') : kind === 'reorder_pages' ? t('local.reorderHint') : t('tool.pagesHint');
   const minimum = kind === 'merge' ? 2 : 1;
@@ -226,8 +304,33 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
         {entries.length > 0 && (
           <ul className="divide-y divide-line rounded-lg border border-line">
             {entries.map((entry, index) => (
-              <li key={entry.id} className="flex items-center gap-2 px-3 py-2 text-sm">
-                {images ? (
+              <li
+                key={entry.id}
+                draggable={multiple}
+                onDragStart={() => setDragIndex(index)}
+                onDragOver={(event) => {
+                  if (multiple && dragIndex !== null) event.preventDefault();
+                }}
+                onDrop={() => {
+                  if (!multiple || dragIndex === null || dragIndex === index) return;
+                  setEntries((current) => {
+                    const next = [...current];
+                    const [moved] = next.splice(dragIndex, 1);
+                    next.splice(index, 0, moved);
+                    return next;
+                  });
+                  setDragIndex(null);
+                  setResult(null);
+                }}
+                className={cn('flex items-center gap-2 px-3 py-2 text-sm', multiple && 'cursor-grab active:cursor-grabbing')}
+              >
+                {images && entry.previewUrl ? (
+                  <img
+                    src={entry.previewUrl}
+                    alt=""
+                    className="size-10 shrink-0 rounded border border-line bg-surface-2 object-cover"
+                  />
+                ) : images ? (
                   <ImageIcon className="size-4 shrink-0 text-muted" />
                 ) : (
                   <FileText className="size-4 shrink-0 text-muted" />
@@ -320,6 +423,78 @@ export default function LocalToolPanel({ kind }: { kind: LocalToolKind }) {
               <option value="fit">{t('local.fitImage')}</option>
             </Select>
           </Field>
+        )}
+        {kind === 'watermark' && (
+          <div className="space-y-3">
+            <Field label={t('tool.watermarkText')}>
+              <Input value={watermarkText} onChange={(event) => setWatermarkText(event.target.value)} maxLength={80} />
+            </Field>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Field label={t('tool.watermarkOpacity')}>
+                <Input type="number" min={5} max={100} value={watermarkOpacity} onChange={(event) => setWatermarkOpacity(Number(event.target.value))} />
+              </Field>
+              <Field label={t('tool.watermarkAngle')}>
+                <Input type="number" min={-90} max={90} value={watermarkRotation} onChange={(event) => setWatermarkRotation(Number(event.target.value))} />
+              </Field>
+              <Field label={t('tool.fontSize')}>
+                <Input type="number" min={8} max={200} value={watermarkSize} onChange={(event) => setWatermarkSize(Number(event.target.value))} />
+              </Field>
+              <Field label={t('editor.color')}>
+                <Input type="color" className="p-1" value={watermarkColor} onChange={(event) => setWatermarkColor(event.target.value)} />
+              </Field>
+            </div>
+            <Checkbox checked={skipFirst} onChange={setSkipFirst} label={language === 'ro' ? 'Sari peste prima pagină' : 'Skip first page'} />
+          </div>
+        )}
+        {kind === 'page_numbers' && (
+          <div className="space-y-3">
+            <Field label={t('tool.pageNumberText')} hint="{n}, {total}">
+              <Input value={numText} onChange={(event) => setNumText(event.target.value)} maxLength={60} />
+            </Field>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Field label={t('tool.position')}>
+                <Select value={numPosition} onChange={(event) => setNumPosition(event.target.value as typeof numPosition)}>
+                  <option value="bottom-center">{t('tool.bottomCenter')}</option>
+                  <option value="bottom-left">{t('tool.bottomLeft')}</option>
+                  <option value="bottom-right">{t('tool.bottomRight')}</option>
+                  <option value="top-center">{t('tool.topCenter')}</option>
+                  <option value="top-left">{t('tool.topLeft')}</option>
+                  <option value="top-right">{t('tool.topRight')}</option>
+                </Select>
+              </Field>
+              <Field label={t('tool.fontSize')}>
+                <Input type="number" min={6} max={72} value={numSize} onChange={(event) => setNumSize(Number(event.target.value))} />
+              </Field>
+              <Field label={t('tool.startAt')}>
+                <Input type="number" min={0} value={numStart} onChange={(event) => setNumStart(Number(event.target.value))} />
+              </Field>
+              <Field label={t('editor.color')}>
+                <Input type="color" className="p-1" value={numColor} onChange={(event) => setNumColor(event.target.value)} />
+              </Field>
+            </div>
+            <Checkbox checked={skipFirst} onChange={setSkipFirst} label={language === 'ro' ? 'Sari peste prima pagină' : 'Skip first page'} />
+          </div>
+        )}
+        {kind === 'metadata_strip' && entries[0]?.meta && (
+          <div className="rounded-lg border border-line bg-surface-2/40 p-3 text-xs">
+            <p className="font-medium text-ink">
+              {language === 'ro' ? 'Metadate detectate (vor fi eliminate):' : 'Detected metadata (will be removed):'}
+            </p>
+            <dl className="mt-2 grid gap-1 text-muted sm:grid-cols-2">
+              {(['title', 'author', 'subject', 'keywords', 'creator', 'producer'] as const).map((field) => {
+                const value = entries[0]?.meta?.[field];
+                return value ? (
+                  <div key={field} className="truncate">
+                    <dt className="inline font-mono uppercase">{field}: </dt>
+                    <dd className="inline">{value}</dd>
+                  </div>
+                ) : null;
+              })}
+              {!entries[0].meta.title && !entries[0].meta.author && !entries[0].meta.subject && !entries[0].meta.keywords && !entries[0].meta.creator && !entries[0].meta.producer && (
+                <p>{language === 'ro' ? 'Nu există metadate standard.' : 'No standard Info metadata found.'}</p>
+              )}
+            </dl>
+          </div>
         )}
 
         {COPYING_KINDS.includes(kind) && <p className="text-xs text-muted">{t('local.fidelity')}</p>}

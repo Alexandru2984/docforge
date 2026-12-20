@@ -4,6 +4,7 @@ import {
   LocalToolError,
   checkInputSizes,
   countPages,
+  inspectLocalPdf,
   mergePdfs,
   parsePageSpec,
   placeImage,
@@ -131,5 +132,61 @@ describe('placeImage', () => {
   it('uses the image size at 96 DPI when fitting the page to the image', () => {
     expect(placeImage(800, 600, 'fit').page).toEqual([600, 450]);
     expect(Math.max(...placeImage(40_000, 1_000, 'fit').page)).toBeLessThanOrEqual(14_400);
+  });
+});
+
+describe('browser inspection and stamping tools', () => {
+  it('inspects metadata and page count locally', async () => {
+    const doc = await PDFDocument.create();
+    doc.setTitle('Contract');
+    doc.setAuthor('Alice');
+    doc.addPage([595, 842]);
+    doc.addPage([595, 842]);
+    const info = await inspectLocalPdf(await doc.save());
+    expect(info.encrypted).toBe(false);
+    expect(info.pageCount).toBe(2);
+    expect(info.title).toBe('Contract');
+    expect(info.author).toBe('Alice');
+    expect(info.firstPageSize).toEqual({ widthPt: 595, heightPt: 842 });
+  });
+
+  it('stamps watermark and page numbers safely including Romanian diacritics', async () => {
+    const source = await makePdf(3, 500);
+    const watermarked = await runPageTool('watermark', source, {
+      text: 'CONFIDENȚIAL',
+      opacity: 25,
+      rotation: 45,
+      fontSize: 40,
+      color: '#b91c1c',
+      skipFirst: true,
+    });
+    expect(await countPages(watermarked)).toBe(3);
+
+    const numbered = await runPageTool('page_numbers', source, {
+      text: 'Pagina {n} din {total}',
+      position: 'bottom-center',
+      start: 1,
+      fontSize: 10,
+      color: '#111827',
+    });
+    expect(await countPages(numbered)).toBe(3);
+  });
+
+  it('strips standard Info metadata fields', async () => {
+    const doc = await PDFDocument.create();
+    doc.setTitle('Secret');
+    doc.setAuthor('Bob');
+    doc.setSubject('Internal');
+    doc.setKeywords(['a', 'b']);
+    doc.setCreator('Test');
+    doc.setProducer('Test');
+    doc.addPage([200, 200]);
+    const cleaned = await runPageTool('metadata_strip', await doc.save());
+    const reloaded = await PDFDocument.load(cleaned, { updateMetadata: false });
+    expect(reloaded.getTitle() || '').toBe('');
+    expect(reloaded.getAuthor() || '').toBe('');
+    expect(reloaded.getSubject() || '').toBe('');
+    expect(reloaded.getKeywords() || '').toBe('');
+    expect(reloaded.getCreator() || '').toBe('');
   });
 });

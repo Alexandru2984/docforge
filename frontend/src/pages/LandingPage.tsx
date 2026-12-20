@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -18,6 +19,8 @@ import { popularTools, toolByKind } from '@/lib/tools';
 import { publicMetadata, SITE_ORIGIN, toolPath, toolSeoByKind } from '@/lib/seo';
 import { localizedPublicPath } from '@/lib/publicRoutes';
 import { ButtonLink } from '@/components/ui';
+
+const HeroInspector = lazy(() => import('@/components/hero-inspector'));
 
 export function LandingPage() {
   const { t, language } = useI18n();
@@ -86,6 +89,11 @@ export function LandingPage() {
                 ),
               )}
             </ul>
+            <div className="mt-6 max-w-xl">
+              <Suspense fallback={null}>
+                <HeroInspector />
+              </Suspense>
+            </div>
           </div>
 
           <div className="relative mx-auto w-full max-w-md animate-rise lg:max-w-none">
@@ -320,7 +328,7 @@ export function LandingPage() {
 
       <section className="mx-auto max-w-4xl px-4 py-16 text-center sm:px-6 lg:py-20">
         <h2 className="font-serif text-3xl font-semibold tracking-tight">
-          {t('landing.title')}
+          {language === 'ro' ? 'Pregătit să lucrezi în siguranță cu documentele tale?' : 'Ready to take back control of your documents?'}
         </h2>
         <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-muted">
           {t('landing.toolsSubtitle')}

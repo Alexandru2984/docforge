@@ -124,9 +124,10 @@ export function DashboardPage() {
         />
         <Metric
           icon={<ShieldCheck className="size-4" />}
-          label={t('app.tipPrivacy')}
-          value="100%"
-          hint={t('app.tipPrivacyBody')}
+          label={t('common.succeeded')}
+          value={String(stats?.jobs?.succeeded ?? 0)}
+          hint={`${stats?.jobs?.failed ?? 0} ${t('common.failed').toLowerCase()}`}
+          href="/app/jobs"
         />
       </div>
 
@@ -320,7 +321,9 @@ function ActivityChart({ stats }: { stats: OverviewStats | null }) {
                   rx={3}
                   fill="var(--accent)"
                   opacity={0.85}
-                />
+                >
+                  <title>{`${entry.day}: ${entry.documents} ${t('app.documentsAdded')}`}</title>
+                </rect>
                 <rect
                   x={x + 2}
                   y={chartHeight - jobsHeight + 12}
@@ -329,7 +332,9 @@ function ActivityChart({ stats }: { stats: OverviewStats | null }) {
                   rx={3}
                   fill="var(--warn)"
                   opacity={0.7}
-                />
+                >
+                  <title>{`${entry.day}: ${entry.jobs} ${t('app.jobsStarted')}`}</title>
+                </rect>
                 {index % 2 === 0 && (
                   <text
                     x={x}
