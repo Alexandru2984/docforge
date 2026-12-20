@@ -23,7 +23,7 @@ export function InspectPage() {
   const [doc, setDoc] = useState<Doc | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  usePageMeta({ title: 'Technical inspection — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.inspect')} — DocForge`, noindex: true });
 
   useEffect(() => {
     api<Doc>(`/documents/${id}`)

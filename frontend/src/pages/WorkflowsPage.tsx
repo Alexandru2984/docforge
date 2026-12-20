@@ -28,7 +28,7 @@ export function WorkflowsPage() {
     () => api<{ workflows: Workflow[] }>('/workflows'),
     [],
   );
-  usePageMeta({ title: 'Workflows — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.workflows')} — DocForge`, noindex: true });
 
   const create = async (name: string, steps: Workflow['steps']) => {
     setBusy(name);

@@ -69,7 +69,7 @@ export function LibraryPage() {
   const [bulkTag, setBulkTag] = useState('');
   const [limit, setLimit] = useState(60);
   const loadSeqRef = useRef(0);
-  usePageMeta({ title: 'Library — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.library')} — DocForge`, noindex: true });
 
   // React to "?upload=1" on every navigation, not only on mount, so the
   // mobile upload shortcut also works while the library is already open.
@@ -622,7 +622,7 @@ export function LibraryPage() {
             {documents.length < total && !loading && (
               <div className="mt-4 flex justify-center">
                 <Button variant="outline" onClick={() => setLimit((current) => current + 60)}>
-                  Load more ({documents.length} / {total})
+                  {t('common.loadMore', { loaded: documents.length, total })}
                 </Button>
               </div>
             )}

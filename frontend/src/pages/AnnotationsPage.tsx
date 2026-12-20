@@ -151,7 +151,7 @@ export function AnnotationsPage() {
   const previewUp = () => {
     previewDrag.current = null;
   };
-  usePageMeta({ title: 'Annotations — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.annotations')} — DocForge`, noindex: true });
 
   useEffect(() => {
     api<Doc>(`/documents/${id}`)

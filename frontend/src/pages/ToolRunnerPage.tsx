@@ -127,7 +127,7 @@ function PageSelectionPanel({
         </span>
         {!showAllPages && (doc.page_count || 0) > 200 && (
           <Button variant="ghost" size="sm" onClick={() => setShowAllPages(true)}>
-            Show all {doc.page_count}
+            {t('common.showAll', { count: doc.page_count })}
           </Button>
         )}
       </div>
@@ -652,7 +652,7 @@ export function ToolRunnerPage() {
       return;
     }
     if (tool.kind === 'encrypt' && password !== passwordConfirm) {
-      setError('Passwords do not match.');
+      setError(t('error.passwordMismatch'));
       return;
     }
     setBusy(true);
@@ -1013,7 +1013,7 @@ export function ToolRunnerPage() {
                   </Field>
                   {selectedDocs.length > 1 && (
                     <div className="space-y-1.5">
-                      <p className="text-xs font-medium text-muted">Order</p>
+                      <p className="text-xs font-medium text-muted">{t('common.order')}</p>
                       <ul className="divide-y divide-line rounded-lg border border-line">
                         {selectedDocs.map((doc, index) => (
                           <li key={doc.id} className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
@@ -1024,7 +1024,7 @@ export function ToolRunnerPage() {
                               size="icon"
                               className="size-7"
                               disabled={index === 0}
-                              aria-label="Move up"
+                              aria-label={t('common.moveUp')}
                               onClick={() =>
                                 setSelectedIds((current) => {
                                   const next = [...current];
@@ -1040,7 +1040,7 @@ export function ToolRunnerPage() {
                               size="icon"
                               className="size-7"
                               disabled={index === selectedDocs.length - 1}
-                              aria-label="Move down"
+                              aria-label={t('common.moveDown')}
                               onClick={() =>
                                 setSelectedIds((current) => {
                                   const next = [...current];

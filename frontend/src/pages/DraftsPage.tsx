@@ -36,7 +36,7 @@ export function DraftsPage() {
   const [rename, setRename] = useState<DraftSummary | null>(null);
   const [deleteDraft, setDeleteDraft] = useState<DraftSummary | null>(null);
   const [name, setName] = useState('');
-  usePageMeta({ title: 'Editor drafts — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.drafts')} — DocForge`, noindex: true });
 
   const load = () =>
     api<{ drafts: DraftSummary[] }>('/drafts')

@@ -91,7 +91,7 @@ export function OrganizePage() {
   const [redoStack, setRedoStack] = useState<PlanItem[][]>([]);
   const dragIndex = useRef<number | null>(null);
   const lastSelected = useRef<number | null>(null);
-  usePageMeta({ title: 'Organize pages — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.organize')} — DocForge`, noindex: true });
 
   const library = useAsync(
     () => api<{ documents: Doc[] }>('/documents?limit=100&sort=name_asc'),

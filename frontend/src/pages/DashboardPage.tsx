@@ -28,7 +28,7 @@ export function DashboardPage() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [stats, setStats] = useState<OverviewStats | null>(null);
   const [error, setError] = useState('');
-  usePageMeta({ title: 'Overview — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.overview')} — DocForge`, noindex: true });
 
   const load = () => {
     setError('');

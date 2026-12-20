@@ -405,12 +405,12 @@ function SignatureDialog({
           onChange={(event) => setSaveToVault(event.target.checked)}
           className="size-4 accent-[var(--accent)]"
         />
-        Save to this browser for quick reuse
+        {t('editor.saveSignatureBrowser')}
       </label>
       {vault.length > 0 && (
         <div className="mt-4 border-t border-line pt-3">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">
-            Saved signatures
+            {t('editor.savedSignatures')}
           </p>
           <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
             {vault.map((sig, index) => (
@@ -492,7 +492,7 @@ export function EditorPage() {
   const drag = useRef<DragState | null>(null);
   const clipboard = useRef<EditorObject[]>([]);
   const loadTask = useRef<ReturnType<typeof openPdf> | null>(null);
-  usePageMeta({ title: 'Editor — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.editor')} — DocForge`, noindex: true });
 
   const setSelectedId = useCallback(
     (id: string | null) => setSelectedIds(id ? [id] : []),

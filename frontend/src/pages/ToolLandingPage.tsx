@@ -143,13 +143,13 @@ export function ToolLandingPage() {
             '@type': 'ListItem',
             position: 1,
             name: text.home,
-            item: absoluteUrl('/'),
+            item: absoluteUrl(localizedPublicPath('/', language)),
           },
           {
             '@type': 'ListItem',
             position: 2,
             name: text.tools,
-            item: absoluteUrl('/tools'),
+            item: absoluteUrl(localizedPublicPath('/tools', language)),
           },
           {
             '@type': 'ListItem',
@@ -360,9 +360,7 @@ export function ToolLandingPage() {
           <Card className="p-5">
             <h2 className="font-serif text-lg font-semibold">{text.privacy}</h2>
             <p className="mt-2 text-xs leading-relaxed text-muted">
-              DocForge is self-hosted on the operator's own infrastructure. Uploaded files
-              stay in the private library, processing runs locally, and there are no
-              third-party analytics or AI document services.
+              {text.privacyBody}
             </p>
             <Link to={localizedPublicPath('/privacy', language)} className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-accent">
               {text.privacyLink}

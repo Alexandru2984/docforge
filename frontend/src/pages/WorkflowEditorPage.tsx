@@ -61,7 +61,7 @@ export function WorkflowEditorPage() {
   const [confirm, setConfirm] = useState(false);
   const [starting, setStarting] = useState(false);
   const [runNonce, setRunNonce] = useState(0);
-  usePageMeta({ title: 'Workflow editor — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.workflowEditor')} — DocForge`, noindex: true });
 
   const workflow = useAsync(
     () => api<{ workflow: Workflow }>(`/workflows/${id}`),

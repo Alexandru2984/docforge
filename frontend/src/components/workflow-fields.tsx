@@ -83,7 +83,7 @@ function FieldControl({
       <Field
         label={label}
         hint={field.hintKey ? t(field.hintKey) : undefined}
-        error={field.type === 'json' && jsonInvalid ? 'Invalid JSON' : undefined}
+        error={field.type === 'json' && jsonInvalid ? t('error.invalidJson') : undefined}
       >
         <Textarea
           rows={field.type === 'json' ? 6 : 3}

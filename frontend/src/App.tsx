@@ -55,23 +55,28 @@ class ErrorBoundary extends Component<
 
   render() {
     if (this.state.error) {
+      const isRo = document.documentElement.lang === 'ro';
       return (
         <div className="flex min-h-screen items-center justify-center bg-canvas p-6">
           <div className="max-w-md rounded-xl border border-line bg-surface p-6 text-center">
             <AlertTriangle className="mx-auto size-8 text-warn" />
             <h1 className="mt-3 font-serif text-xl font-semibold">
-              Something went wrong
+              {isRo ? 'Ceva nu a mers bine' : 'Something went wrong'}
             </h1>
             <p className="mt-2 text-sm text-muted">
-              The interface encountered an unexpected error. Reloading usually fixes it.
+              {isRo
+                ? 'Interfața a întâmpinat o eroare neașteptată. Reîncărcarea rezolvă de obicei problema.'
+                : 'The interface encountered an unexpected error. Reloading usually fixes it.'}
             </p>
             <div className="mt-4 flex justify-center gap-2">
-              <Button onClick={() => window.location.reload()}>Reload</Button>
+              <Button onClick={() => window.location.reload()}>
+                {isRo ? 'Reîncarcă' : 'Reload'}
+              </Button>
               <Link
-                to="/"
+                to={isRo ? '/ro' : '/'}
                 className="inline-flex h-10 items-center rounded-lg border border-line px-4 text-sm"
               >
-                Home
+                {isRo ? 'Acasă' : 'Home'}
               </Link>
             </div>
           </div>

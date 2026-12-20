@@ -310,7 +310,7 @@ export function ComparePage() {
   const rightRef = useRef<HTMLDivElement>(null);
   const syncing = useRef(false);
   const gridRef = useRef<HTMLDivElement>(null);
-  usePageMeta({ title: 'Compare — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.compare')} — DocForge`, noindex: true });
 
   useEffect(() => {
     Promise.all([api<Doc>(`/documents/${left}`), api<Doc>(`/documents/${right}`)])
@@ -376,19 +376,19 @@ export function ComparePage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button variant={mode === 'side' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('side')}>
-            <Columns2 className="size-3.5" /> Side by side
+            <Columns2 className="size-3.5" /> {t('compare.sideBySide')}
           </Button>
           <Button variant={mode === 'slider' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('slider')}>
-            <SlidersHorizontal className="size-3.5" /> Slider
+            <SlidersHorizontal className="size-3.5" /> {t('compare.slider')}
           </Button>
           <Button variant={mode === 'overlay' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('overlay')}>
-            <Layers className="size-3.5" /> Overlay
+            <Layers className="size-3.5" /> {t('compare.overlay')}
           </Button>
           <Button variant={mode === 'diff' ? 'secondary' : 'outline'} size="sm" onClick={() => setMode('diff')}>
-            <Contrast className="size-3.5" /> Diff
+            <Contrast className="size-3.5" /> {t('compare.diff')}
           </Button>
           <Button variant={sync ? 'secondary' : 'outline'} size="sm" onClick={() => setSync(!sync)} aria-pressed={sync}>
-            Sync scroll
+            {t('compare.syncScroll')}
           </Button>
           <ButtonLink to={`/app/tools/compare?doc=${docs[0].id}`} size="sm" variant="outline">
             <RefreshCw className="size-3.5" /> {t('tools.run')}
@@ -398,7 +398,7 @@ export function ComparePage() {
       {job?.result?.page_summary && (
         <Card className="p-3">
           <div className="flex flex-wrap items-center gap-3 text-xs">
-            <span className="font-medium">Changed pages</span>
+            <span className="font-medium">{t('compare.changedPages')}</span>
             <Badge tone="warning">
               {job.result.page_summary.changed_pages.length}
             </Badge>
@@ -481,7 +481,7 @@ export function ComparePage() {
         </div>
         {mode === 'overlay' && (
           <label className="flex items-center gap-2 text-xs text-muted">
-            Overlay opacity
+            {t('compare.overlayOpacity')}
             <input
               type="range"
               min={10}

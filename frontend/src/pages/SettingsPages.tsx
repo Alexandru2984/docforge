@@ -70,7 +70,7 @@ export function SettingsPage() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [busy, setBusy] = useState(false);
-  usePageMeta({ title: 'Settings — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.settings')} — DocForge`, noindex: true });
 
   const load = () => {
     api<{ tokens: ApiToken[] }>('/auth/api-tokens')
@@ -107,7 +107,7 @@ export function SettingsPage() {
 
   const changePassword = async () => {
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match.');
+      toast.error(t('error.passwordMismatch'));
       return;
     }
     setSavingPassword(true);
@@ -274,7 +274,7 @@ export function SettingsPage() {
             <Checkbox
               checked={revokeApiTokens}
               onChange={setRevokeApiTokens}
-              label="Also revoke all API tokens"
+              label={t('settings.revokeApiTokens')}
             />
             <Button
               variant="outline"
@@ -470,7 +470,7 @@ export function SecurityPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [events, setEvents] = useState<Array<{ kind: string; ip: string; created_at: string }>>([]);
   const [showAllEvents, setShowAllEvents] = useState(false);
-  usePageMeta({ title: 'Security — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.security')} — DocForge`, noindex: true });
 
   const load = () => {
     api<{ sessions: Session[] }>('/auth/sessions')

@@ -271,7 +271,7 @@ export function DocumentCard({
                       void patch({ is_favorite: !doc.is_favorite });
                     }}
                   >
-                    {doc.is_favorite ? 'Remove favorite' : t('library.favorites')}
+                    {doc.is_favorite ? t('library.removeFavorite') : t('library.favorites')}
                   </MenuItem>
                   <MenuItem
                     icon={<Download className="size-4" />}
@@ -589,7 +589,7 @@ export function UploadDialog({
     setFiles((current) => {
       const combined = [...current, ...allowed];
       if (combined.length > 20) {
-        toast.error(t('common.error'), 'Maximum 20 files per upload batch.');
+        toast.error(t('common.error'), t('library.maxUploadBatch'));
       }
       return combined.slice(0, 20);
     });

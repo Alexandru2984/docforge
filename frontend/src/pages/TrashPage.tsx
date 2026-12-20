@@ -26,7 +26,7 @@ export function TrashPage() {
   const [error, setError] = useState('');
   const [emptyOpen, setEmptyOpen] = useState(false);
   const [permanent, setPermanent] = useState<Doc | null>(null);
-  usePageMeta({ title: 'Trash — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.trash')} — DocForge`, noindex: true });
 
   const load = () =>
     api<DocumentListResponse>('/documents?trash=true&limit=100')

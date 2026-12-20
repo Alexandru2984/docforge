@@ -79,7 +79,7 @@ export function BookmarksPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  usePageMeta({ title: 'Bookmarks — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.bookmarks')} — DocForge`, noindex: true });
 
   useEffect(() => {
     api<Doc>(`/documents/${id}`)

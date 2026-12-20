@@ -66,7 +66,7 @@ export function JobsPage() {
   const [filter, setFilter] = useState('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  usePageMeta({ title: 'Jobs — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.jobs')} — DocForge`, noindex: true });
 
   const load = () => {
     const status = filter === 'all' ? '' : filter;
@@ -196,7 +196,7 @@ export function JobDetailPage() {
   const { job, error, reload } = useJobPolling(id);
   const [outputs, setOutputs] = useState<Doc[]>([]);
   const [busy, setBusy] = useState(false);
-  usePageMeta({ title: 'Job — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.job')} — DocForge`, noindex: true });
 
   const outputKey = job?.output_ids.join(',') ?? '';
   useEffect(() => {

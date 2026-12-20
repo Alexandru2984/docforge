@@ -319,13 +319,14 @@ export function PublicFooter() {
 }
 
 export function PublicLayout() {
+  const { t } = useI18n();
   return (
     <div className="flex min-h-screen flex-col">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-contrast"
       >
-        Skip to content
+        {t('common.skipToContent')}
       </a>
       <PublicHeader />
       <main id="main" className="flex-1">
@@ -538,7 +539,7 @@ export function AppShell() {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2 focus:text-accent-contrast"
       >
-        Skip to content
+        {t('common.skipToContent')}
       </a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-line bg-surface lg:block">
         {sidebar}

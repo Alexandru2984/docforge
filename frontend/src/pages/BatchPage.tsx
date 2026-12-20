@@ -31,7 +31,7 @@ export function BatchPage() {
   const [folderId, setFolderId] = useState('');
   const [confirm, setConfirm] = useState(false);
   const [starting, setStarting] = useState(false);
-  usePageMeta({ title: 'Batch processing — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.batch')} — DocForge`, noindex: true });
 
   const capabilities = useAsync(
     () => api<{ steps: WorkflowCapability[] }>('/workflows/capabilities'),

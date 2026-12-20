@@ -139,7 +139,7 @@ export function LoginPage() {
   const [useRecovery, setUseRecovery] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  usePageMeta({ title: 'Sign in — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.login')} — DocForge`, noindex: true });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -310,7 +310,7 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [verificationRequired, setVerificationRequired] = useState(false);
   const [capabilities, setCapabilities] = useState<Capabilities | null>(null);
-  usePageMeta({ title: 'Create account — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.register')} — DocForge`, noindex: true });
 
   useEffect(() => {
     api<Capabilities>('/capabilities').then(setCapabilities).catch(() => undefined);
@@ -323,7 +323,7 @@ export function RegisterPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError(t('error.passwordMismatch'));
       return;
     }
     if (password.length < 12) {
@@ -452,7 +452,7 @@ export function VerifyEmailPage() {
   const [state, setState] = useState<'loading' | 'success' | 'error'>('loading');
   const [message, setMessage] = useState('');
   const verifiedTokenRef = useRef<string | null>(null);
-  usePageMeta({ title: 'Verify email — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.verifyEmail')} — DocForge`, noindex: true });
   const token = params.get('token');
 
   useEffect(() => {
@@ -498,7 +498,7 @@ export function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState('');
-  usePageMeta({ title: 'Reset password — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.forgotPassword')} — DocForge`, noindex: true });
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -560,7 +560,7 @@ export function ResetPasswordPage() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const redirectTimerRef = useRef<number | null>(null);
-  usePageMeta({ title: 'Reset password — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.forgotPassword')} — DocForge`, noindex: true });
   const token = params.get('token') ?? '';
 
   useEffect(() => {
@@ -574,7 +574,7 @@ export function ResetPasswordPage() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (password !== confirm) {
-      setError('Passwords do not match.');
+      setError(t('error.passwordMismatch'));
       return;
     }
     setLoading(true);

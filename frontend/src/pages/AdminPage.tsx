@@ -92,7 +92,7 @@ export function AdminPage() {
     run: () => Promise<void>;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
-  usePageMeta({ title: 'Administration — DocForge', noindex: true });
+  usePageMeta({ title: `${t('page.admin')} — DocForge`, noindex: true });
 
   const loadStats = () =>
     api<AdminStats>('/admin/stats')
@@ -673,7 +673,7 @@ export function AdminPage() {
                 }
               />
             </Field>
-            <Field label="Trash retention (days)">
+            <Field label={t('admin.trashRetention')}>
               <Input
                 type="number"
                 min={1}
@@ -684,7 +684,7 @@ export function AdminPage() {
                 }
               />
             </Field>
-            <Field label="Max editor drafts">
+            <Field label={t('admin.maxDrafts')}>
               <Input
                 type="number"
                 min={1}
@@ -695,7 +695,7 @@ export function AdminPage() {
                 }
               />
             </Field>
-            <Field label="Max workflows">
+            <Field label={t('admin.maxWorkflows')}>
               <Input
                 type="number"
                 min={1}
@@ -706,7 +706,7 @@ export function AdminPage() {
                 }
               />
             </Field>
-            <Field label="Max draft size (MB)">
+            <Field label={t('admin.maxDraftMb')}>
               <Input
                 type="number"
                 min={1}

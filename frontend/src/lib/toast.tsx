@@ -97,7 +97,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(item.id)}
               className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink"
-              aria-label="Dismiss"
+              aria-label={document.documentElement.lang === 'ro' ? 'Închide notificarea' : 'Dismiss'}
             >
               <X className="size-4" />
             </button>

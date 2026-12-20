@@ -501,7 +501,7 @@ export function Dialog({
           type="button"
           onClick={onClose}
           className="rounded-lg p-1.5 text-muted hover:bg-surface-2 hover:text-ink"
-          aria-label="Close"
+          aria-label={document.documentElement.lang === 'ro' ? 'Închide' : 'Close'}
         >
           <X className="size-4" />
         </button>
