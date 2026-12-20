@@ -22,10 +22,20 @@ def expected_documents(rows):
     raise ValueError("the backup contains no complete documents COPY section")
 
 
+def _safe_member_name(name):
+    if name.startswith("/") or "\\" in name or ".." in name.split("/"):
+        raise ValueError(f"unsafe archive member path: {name}")
+
+
 def verify_storage(documents, archive, root):
     missing = {f"{root}/{key}": info for key, info in documents.items()}
+    seen = set()
     with tarfile.open(archive, "r|", bufsize=256 * 1024) as storage:
         for member in storage:
+            _safe_member_name(member.name)
+            if member.name in seen:
+                raise ValueError(f"duplicate archive member: {member.name}")
+            seen.add(member.name)
             info = missing.pop(member.name, None)
             if info is None:
                 continue
