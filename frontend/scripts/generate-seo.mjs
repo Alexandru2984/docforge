@@ -7,7 +7,7 @@
  * JSON-LD and a no-script summary so public tool pages are indexable even by
  * crawlers that do not execute JavaScript. It also writes dist/sitemap.xml.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -23,6 +23,8 @@ const toolsRo = JSON.parse(
 );
 
 const template = await readFile(path.join(dist, 'index.html'), 'utf8');
+const assetFiles = await readdir(path.join(dist, 'assets')).catch(() => []);
+const roDictChunk = assetFiles.find((name) => /^i18n-ro-.*\.js$/.test(name));
 
 const publicSeo = JSON.parse(
   await readFile(path.join(root, 'src/lib/public-seo.json'), 'utf8'),
@@ -122,8 +124,12 @@ function injectHead(html, data) {
     (item) =>
       `<link rel="alternate" hreflang="${item.lang}" href="${escapeHtml(item.url)}">`,
   );
+  const roPreload = data.lang === 'ro' && roDictChunk
+    ? `<link rel="modulepreload" crossorigin href="/assets/${roDictChunk}">`
+    : '';
   const tags = [
     ...alternatives,
+    roPreload,
     meta('property', 'og:title', data.title),
     meta('property', 'og:description', data.description),
     meta('property', 'og:url', canonical),

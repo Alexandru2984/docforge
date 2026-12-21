@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { dictionaries } from './i18n';
+import { en } from './i18n';
+import { ro } from './i18n-ro';
 
 describe('translations', () => {
-  it('has a Romanian string for every English key and no orphans', () => {
-    const en = Object.keys(dictionaries.en);
-    const ro = new Set(Object.keys(dictionaries.ro));
-    expect(en.filter((key) => !ro.has(key))).toEqual([]);
-    expect([...ro].filter((key) => !(key in dictionaries.en))).toEqual([]);
+  it('defines the same keys in English and Romanian', () => {
+    const enKeys = Object.keys(en);
+    const roKeys = new Set(Object.keys(ro));
+    expect(enKeys.filter((key) => !roKeys.has(key))).toEqual([]);
+    expect([...roKeys].filter((key) => !(key in en))).toEqual([]);
   });
 
-  it('keeps interpolation placeholders identical across languages', () => {
+  it('keeps the same placeholders in both languages', () => {
     const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
-    const mismatched = Object.keys(dictionaries.en).filter(
-      (key) => JSON.stringify(placeholders(dictionaries.en[key])) !== JSON.stringify(placeholders(dictionaries.ro[key] ?? '')),
+    const mismatched = Object.keys(en).filter(
+      (key) => JSON.stringify(placeholders(en[key])) !== JSON.stringify(placeholders(ro[key] ?? '')),
     );
     expect(mismatched).toEqual([]);
   });
