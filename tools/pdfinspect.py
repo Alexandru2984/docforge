@@ -8,12 +8,12 @@ import json
 from itertools import islice
 import re
 import sys
-import xml.etree.ElementTree as ET
 
 import pikepdf
 
 from form_fields import CHOICE_MULTISELECT, choice_items, choice_values, field_flags, field_type, inherited
 from page_geometry import effective_rotation
+from safe_xml import parse_xml
 
 MAX_FIELDS = 500
 MAX_NODES = 2000
@@ -669,7 +669,7 @@ def main():
                         xmp_bytes = metadata.read_bytes()[:MAX_XMP_BYTES]
                         xmp = xmp_bytes.decode("utf-8", "replace")
                         if not re.search(r"<!DOCTYPE|<!ENTITY", xmp, re.IGNORECASE):
-                            root = ET.fromstring(xmp_bytes)
+                            root = parse_xml(xmp_bytes, max_bytes=MAX_XMP_BYTES)
                             part = None
                             conformance = None
                             has_pdfx = False

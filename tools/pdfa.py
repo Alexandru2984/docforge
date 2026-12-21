@@ -10,9 +10,10 @@ import re
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 
 import pikepdf
+
+from safe_xml import ParseError, parse_xml
 
 VERAPDF = os.environ.get("DOCFORGE_VERAPDF", "/opt/docforge/verapdf/verapdf")
 
@@ -36,11 +37,11 @@ def validator_version():
 
 
 def parse_verapdf_xml(xml_text):
-    if re.search(r"<!DOCTYPE|<!ENTITY", xml_text, re.IGNORECASE):
-        return None, ["unexpected XML declaration in validator output"]
     try:
-        root = ET.fromstring(xml_text)
-    except ET.ParseError:
+        root = parse_xml(xml_text, max_bytes=8 * 1024 * 1024)
+    except ValueError:
+        return None, ["unexpected XML declaration in validator output"]
+    except ParseError:
         return None, ["could not parse validator output"]
     reports = [el for el in root.iter() if el.tag.endswith("validationReport")]
     if not reports:

@@ -9,7 +9,8 @@ import math
 import re
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
+
+from safe_xml import parse_xml
 
 MAX_PAGES = 100
 MAX_MATCHES = 200
@@ -157,16 +158,7 @@ def main():
     if proc.returncode != 0:
         raise RuntimeError("pdftotext bbox extraction failed")
     raw = proc.stdout
-    if len(raw) > MAX_XML_BYTES:
-        raise ValueError("document text map exceeds size limit")
-    xml_text = raw.decode("utf-8", "replace")
-    if re.search(r"<!ENTITY", xml_text, re.IGNORECASE):
-        raise ValueError("unexpected XML entity declaration in pdftotext output")
-    # pdftotext -bbox-layout emits a standard <!DOCTYPE html ...> header; strip
-    # any DOCTYPE preamble before parsing with ElementTree (no external DTD load).
-    xml_text = re.sub(r"<!DOCTYPE[^>]*>", "", xml_text, count=1, flags=re.IGNORECASE)
-
-    root = ET.fromstring(xml_text)
+    root = parse_xml(raw, max_bytes=MAX_XML_BYTES, strip_doctype=True)
     matches = []
     page_index = 0
     for elem in root.iter():

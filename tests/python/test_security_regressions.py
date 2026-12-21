@@ -237,6 +237,19 @@ class PythonHelperSecurityTests(unittest.TestCase):
             self.assertTrue(info["links"][0]["suspicious"])
             self.assertIn("streams", info["space_breakdown"])
 
+    def test_safe_xml_guards_entities_doctype_and_size(self):
+        sys.path.insert(0, TOOLS_DIR)
+        import safe_xml
+
+        with self.assertRaises(ValueError):
+            safe_xml.parse_xml("<!DOCTYPE a [<!ENTITY x 'y'>]><a/>")
+        with self.assertRaises(ValueError):
+            safe_xml.parse_xml("<!DOCTYPE html><html></html>")
+        root = safe_xml.parse_xml("<!DOCTYPE html><html><body>ok</body></html>", strip_doctype=True)
+        self.assertEqual(root.tag, "html")
+        with self.assertRaises(ValueError):
+            safe_xml.parse_xml("<a/>", max_bytes=2)
+
 
 if __name__ == "__main__":
     unittest.main()

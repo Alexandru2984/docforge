@@ -18,8 +18,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
 import zipfile
+
+from safe_xml import parse_xml
 
 MAX_PAGES = 500
 MAX_DOCX_XML_BYTES = 50 * 1024 * 1024
@@ -152,10 +153,7 @@ def validate_docx(path):
         if doc_info.file_size > MAX_DOCX_XML_BYTES:
             raise ValueError("the generated DOCX XML exceeds the size limit")
         raw = archive.read("word/document.xml")
-        xml = raw.decode("utf-8", "replace")
-        if re.search(r"<!DOCTYPE|<!ENTITY", xml, re.IGNORECASE):
-            raise ValueError("unexpected XML declaration in DOCX")
-        root = ET.fromstring(raw)
+        root = parse_xml(raw, max_bytes=MAX_DOCX_XML_BYTES)
         has_content = any(
             (elem.text or "").strip()
             for elem in root.iter()

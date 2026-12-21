@@ -7,6 +7,7 @@
  * JSON-LD and a no-script summary so public tool pages are indexable even by
  * crawlers that do not execute JavaScript. It also writes dist/sitemap.xml.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -326,7 +327,17 @@ const notFound = {
 };
 await writeFile(path.join(dist, '404.html'), injectNoscript(injectHead(template, notFound), notFound));
 
-const today = new Date().toISOString().slice(0, 10);
+let lastmod = new Date().toISOString().slice(0, 10);
+try {
+  const gitDate = execFileSync(
+    'git',
+    ['log', '-1', '--format=%cs', '--', 'src/lib/tool-seo.json', 'src/lib/tool-seo-ro.json', 'src/lib/public-seo.json'],
+    { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  ).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(gitDate)) lastmod = gitDate;
+} catch {
+  // Fall back to today's UTC date when git metadata is unavailable.
+}
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${urls
@@ -337,7 +348,7 @@ ${urls
     return [
       '  <url>',
       `    <loc>${origin}${route.path}</loc>`,
-      `    <lastmod>${today}</lastmod>`,
+      `    <lastmod>${lastmod}</lastmod>`,
       `    <priority>${route.priority}</priority>`,
       `    <xhtml:link rel="alternate" hreflang="en" href="${origin}${enPath}" />`,
       `    <xhtml:link rel="alternate" hreflang="ro" href="${origin}${roPath}" />`,
