@@ -13,6 +13,10 @@ import tempfile
 
 import pikepdf
 
+_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TOOL_DIR not in sys.path:
+    sys.path.insert(0, _TOOL_DIR)
+
 from safe_xml import ParseError, parse_xml
 
 VERAPDF = os.environ.get("DOCFORGE_VERAPDF", "/opt/docforge/verapdf/verapdf")

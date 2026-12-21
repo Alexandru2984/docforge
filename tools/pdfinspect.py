@@ -6,10 +6,15 @@ Writes a JSON object to stdout (or output.json). Designed to run as an isolated 
 """
 import json
 from itertools import islice
+import os
 import re
 import sys
 
 import pikepdf
+
+_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TOOL_DIR not in sys.path:
+    sys.path.insert(0, _TOOL_DIR)
 
 from form_fields import CHOICE_MULTISELECT, choice_items, choice_values, field_flags, field_type, inherited
 from page_geometry import effective_rotation

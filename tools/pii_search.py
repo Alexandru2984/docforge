@@ -6,9 +6,14 @@ area and can be reviewed by the user before irreversible redaction runs.
 """
 import json
 import math
+import os
 import re
 import subprocess
 import sys
+
+_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TOOL_DIR not in sys.path:
+    sys.path.insert(0, _TOOL_DIR)
 
 from safe_xml import parse_xml
 

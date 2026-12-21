@@ -20,6 +20,10 @@ import sys
 import tempfile
 import zipfile
 
+_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+if _TOOL_DIR not in sys.path:
+    sys.path.insert(0, _TOOL_DIR)
+
 from safe_xml import parse_xml
 
 MAX_PAGES = 500
