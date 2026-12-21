@@ -687,8 +687,9 @@ export function AppShell() {
 
 export function ProtectedRoute() {
   const { user, loading } = useAuth();
+  const { workspaceReady } = useI18n();
   const location = useLocation();
-  if (loading) {
+  if (loading || (user && !workspaceReady)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-canvas">
         <div className="flex items-center gap-3 text-sm text-muted">

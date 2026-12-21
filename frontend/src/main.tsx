@@ -26,8 +26,11 @@ const mount = () => {
   );
 };
 
-if (initialLanguage() === 'ro') {
-  void loadLanguage('ro').finally(mount);
+const lang = initialLanguage();
+const pathname = window.location.pathname;
+const inWorkspace = pathname === '/app' || pathname.startsWith('/app/');
+if (lang === 'ro' || inWorkspace) {
+  void loadLanguage(lang, inWorkspace).finally(mount);
 } else {
   mount();
 }

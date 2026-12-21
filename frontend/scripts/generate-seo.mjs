@@ -24,7 +24,7 @@ const toolsRo = JSON.parse(
 
 const template = await readFile(path.join(dist, 'index.html'), 'utf8');
 const assetFiles = await readdir(path.join(dist, 'assets')).catch(() => []);
-const roDictChunk = assetFiles.find((name) => /^i18n-ro-.*\.js$/.test(name));
+const roDictChunk = assetFiles.find((name) => /^i18n-ro-public-.*\.js$/.test(name));
 const roSeoChunk = assetFiles.find((name) => /^tool-seo-ro-.*\.js$/.test(name));
 
 const publicSeo = JSON.parse(
