@@ -25,6 +25,7 @@ const toolsRo = JSON.parse(
 const template = await readFile(path.join(dist, 'index.html'), 'utf8');
 const assetFiles = await readdir(path.join(dist, 'assets')).catch(() => []);
 const roDictChunk = assetFiles.find((name) => /^i18n-ro-.*\.js$/.test(name));
+const roSeoChunk = assetFiles.find((name) => /^tool-seo-ro-.*\.js$/.test(name));
 
 const publicSeo = JSON.parse(
   await readFile(path.join(root, 'src/lib/public-seo.json'), 'utf8'),
@@ -124,8 +125,11 @@ function injectHead(html, data) {
     (item) =>
       `<link rel="alternate" hreflang="${item.lang}" href="${escapeHtml(item.url)}">`,
   );
-  const roPreload = data.lang === 'ro' && roDictChunk
-    ? `<link rel="modulepreload" crossorigin href="/assets/${roDictChunk}">`
+  const roPreload = data.lang === 'ro'
+    ? [roDictChunk, roSeoChunk]
+        .filter(Boolean)
+        .map((chunk) => `<link rel="modulepreload" crossorigin href="/assets/${chunk}">`)
+        .join('\n    ')
     : '';
   const tags = [
     ...alternatives,

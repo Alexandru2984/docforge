@@ -1,15 +1,22 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { tools } from './tools';
 import {
+  loadToolSeoRo,
   publicTools,
   sitemapRoutes,
   toolPath,
   toolSeo,
   toolSeoByKind,
-  toolSeoRo,
   toolSeoRoBySlug,
   toolSeoBySlug,
+  type ToolSeoEntry,
 } from './seo';
+
+let toolSeoRo: ToolSeoEntry[] = [];
+
+beforeAll(async () => {
+  toolSeoRo = await loadToolSeoRo();
+});
 
 describe('public SEO catalog', () => {
   it('covers every public tool exactly once', () => {

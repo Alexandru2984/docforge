@@ -1,5 +1,4 @@
 import raw from './tool-seo.json';
-import rawRo from './tool-seo-ro.json';
 import { tools, type ToolDefinition } from './tools';
 import publicSeo from './public-seo.json';
 import { localizedPublicPath } from './publicRoutes';
@@ -23,17 +22,29 @@ export interface ToolSeoEntry {
 }
 
 const entries = Object.values(raw) as ToolSeoEntry[];
-const entriesRo = Object.values(rawRo) as ToolSeoEntry[];
+let entriesRo: ToolSeoEntry[] = [];
+let roLoadPromise: Promise<ToolSeoEntry[]> | null = null;
 
 export const toolSeo = entries;
-export const toolSeoRo = entriesRo;
-
 export const toolSeoBySlug = new Map(entries.map((entry) => [entry.slug, entry]));
-export const toolSeoRoBySlug = new Map(entriesRo.map((entry) => [entry.slug, entry]));
+export const toolSeoRoBySlug = new Map<string, ToolSeoEntry>();
 export const toolSeoByKind = new Map(entries.map((entry) => [entry.kind, entry]));
 
+export function loadToolSeoRo(): Promise<ToolSeoEntry[]> {
+  if (entriesRo.length > 0) return Promise.resolve(entriesRo);
+  if (!roLoadPromise) {
+    roLoadPromise = import('./tool-seo-ro.json').then((mod) => {
+      entriesRo = Object.values(mod.default) as ToolSeoEntry[];
+      toolSeoRoBySlug.clear();
+      for (const entry of entriesRo) toolSeoRoBySlug.set(entry.slug, entry);
+      return entriesRo;
+    });
+  }
+  return roLoadPromise;
+}
+
 export function toolSeoForLanguage(language: 'en' | 'ro'): ToolSeoEntry[] {
-  return language === 'ro' ? entriesRo : entries;
+  return language === 'ro' && entriesRo.length > 0 ? entriesRo : entries;
 }
 
 export function toolSeoEntry(slug: string, language: 'en' | 'ro') {

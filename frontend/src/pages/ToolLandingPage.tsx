@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import { useI18n } from '@/lib/i18n';
 import { useAsync, usePageMeta } from '@/lib/hooks';
 import {
   absoluteUrl,
+  loadToolSeoRo,
   publicTools,
   SITE_NAME,
   SITE_ORIGIN,
@@ -102,6 +103,17 @@ export function ToolLandingPage() {
   const { language } = useI18n();
   const text = copy[language];
   const seo = toolSeoEntry(slug, language);
+  const [roSeoReady, setRoSeoReady] = useState(language !== 'ro' || Boolean(seo));
+  useEffect(() => {
+    if (language !== 'ro' || seo) return;
+    let active = true;
+    void loadToolSeoRo().finally(() => {
+      if (active) setRoSeoReady(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [language, seo]);
   const tool = seo ? toolByKind(seo.kind) : undefined;
   const { data: capabilities } = useAsync(
     () => api<Capabilities>('/capabilities'),
@@ -170,6 +182,7 @@ export function ToolLandingPage() {
     jsonLd,
   });
 
+  if (language === 'ro' && !seo && !roSeoReady) return null;
   if (!seo || !tool) return <NotFoundPage />;
 
   const category = text.categoryLabels[tool.category as keyof typeof text.categoryLabels] ?? tool.category;

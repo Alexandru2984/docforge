@@ -13,6 +13,7 @@ import { publicRoute } from './publicRoutes';
 export type Language = 'en' | 'ro';
 
 import { safeStorageGet, safeStorageSet } from '@/lib/utils';
+import { loadToolSeoRo } from '@/lib/seo';
 
 export const en: Record<string, string> = {
   'nav.features': 'Features',
@@ -1491,9 +1492,9 @@ let roPromise: Promise<Record<string, string>> | null = null;
 
 export function loadLanguage(lang: Language): Promise<Record<string, string>> {
   if (lang === 'en') return Promise.resolve(en);
-  if (roDict) return Promise.resolve(roDict);
+  if (roDict) return loadToolSeoRo().then(() => roDict!);
   if (!roPromise) {
-    roPromise = import('./i18n-ro').then((mod) => {
+    roPromise = Promise.all([import('./i18n-ro'), loadToolSeoRo()]).then(([mod]) => {
       roDict = mod.ro;
       return mod.ro;
     });
