@@ -163,7 +163,7 @@ for (const url of locs) {
 }
 
 const robots = await read(path.join(root, 'public/robots.txt'));
-for (const rule of ['Allow: /ro$', 'Allow: /ro/help', 'Allow: /ro/privacy', 'Disallow: /app/', 'Disallow: /api/', 'Disallow: /s', 'Sitemap:']) {
+for (const rule of ['Allow: /ro$', 'Allow: /ro/help', 'Allow: /ro/privacy', 'Disallow: /app/', 'Disallow: /api/', 'Disallow: /s', 'Allow: /sitemap.xml', 'Sitemap:']) {
   if (!robots.includes(rule)) fail(`robots.txt is missing ${rule}`);
 }
 if (robots.includes('Disallow: /s$')) fail('robots.txt should disallow /s prefix, not /s$');

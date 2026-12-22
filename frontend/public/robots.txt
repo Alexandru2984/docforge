@@ -9,6 +9,7 @@ Allow: /help
 Allow: /ro/help
 Allow: /privacy
 Allow: /ro/privacy
+Allow: /sitemap.xml
 Disallow: /app/
 Disallow: /login
 Disallow: /api/
