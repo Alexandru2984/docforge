@@ -38,7 +38,7 @@ check_env_file() {
   fi
   local mode
   mode="$(stat -c '%a' "$file")"
-  if (( (8#$mode & 002) != 0 )); then
+  if [[ $(stat -c '%u' "$file") != 0 ]] || (( (8#$mode & 022) != 0 )); then
     echo "Refusing world-writable env file: $file ($mode)" >&2
     exit 1
   fi
