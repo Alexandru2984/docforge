@@ -77,8 +77,14 @@ write_status() {
     echo "Refusing to write status through symlink: $STATUS_FILE" >&2
     return 1
   fi
+  # Never open or chmod a temporary pathname in runtime-writable storage.
+  # The root-owned backup directory and the status directory share a filesystem.
+  if [[ -L "$BACKUP_ROOT" || $(stat -c '%u:%g:%a' "$BACKUP_ROOT") != 0:0:700 ]]; then
+    echo "Unsafe backup directory for status publication" >&2
+    return 1
+  fi
   local tmp
-  tmp="$(mktemp "$status_dir/.backup-status.XXXXXXXX")"
+  tmp="$(mktemp "$BACKUP_ROOT/.backup-status.XXXXXXXX")"
   /usr/bin/python3 -c '
 import json, sys
 out = {
@@ -100,7 +106,9 @@ print(json.dumps(out, indent=2))
   "$OFFSITE_DETAIL" "$DOC_SUMMARY" >"$tmp"
   chown root:docforge "$tmp"
   chmod 0640 "$tmp"
-  mv -fT -- "$tmp" "$STATUS_FILE"
+  # Atomic rename replaces the directory entry without following a target
+  # symlink. A cross-filesystem move fails closed instead of copying as root.
+  /usr/bin/python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$tmp" "$STATUS_FILE"
   STATUS_WRITTEN=1
 }
 
