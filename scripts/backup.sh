@@ -77,16 +77,12 @@ write_status() {
     echo "Refusing to write status through symlink: $STATUS_FILE" >&2
     return 1
   fi
-  # Never open or chmod a temporary pathname in runtime-writable storage.
-  # The root-owned backup directory and the status directory share a filesystem.
-  if [[ -L "$BACKUP_ROOT" || $(stat -c '%u:%g:%a' "$BACKUP_ROOT") != 0:0:700 ]]; then
-    echo "Unsafe backup directory for status publication" >&2
-    return 1
-  fi
-  local tmp
-  tmp="$(mktemp "$BACKUP_ROOT/.backup-status.XXXXXXXX")"
-  /usr/bin/python3 -c '
-import json, sys
+  # The runtime user can write to the status directory, so create the file there
+  # exclusively and touch it only through its descriptor. It cannot be staged in
+  # the backup directory: systemd mounts each ReadWritePaths entry separately, and
+  # a rename across mounts fails.
+  /usr/bin/python3 -I -c '
+import grp, json, os, secrets, sys
 out = {
   "status": sys.argv[1],
   "message": sys.argv[2],
@@ -100,15 +96,24 @@ out = {
   "offsite_detail": sys.argv[10],
   "documents_summary": sys.argv[11],
 }
-print(json.dumps(out, indent=2))
+folder, name = os.path.split(sys.argv[12])
+directory = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+temporary = f".{name}.{secrets.token_hex(8)}"
+descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+try:
+    with os.fdopen(descriptor, "w") as handle:
+        handle.write(json.dumps(out, indent=2) + "\n")
+        handle.flush()
+        os.fchown(handle.fileno(), 0, grp.getgrnam("docforge").gr_gid)
+        os.fchmod(handle.fileno(), 0o640)
+    # Replaces the directory entry without following a symlink at the target.
+    os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+except BaseException:
+    os.unlink(temporary, dir_fd=directory)
+    raise
 ' "$status" "$message" "$STARTED_AT" "$finished_at" "$FINAL" \
   "$DOC_COUNT" "$DB_BYTES" "$STORAGE_BYTES" "$OFFSITE_STATUS" \
-  "$OFFSITE_DETAIL" "$DOC_SUMMARY" >"$tmp"
-  chown root:docforge "$tmp"
-  chmod 0640 "$tmp"
-  # Atomic rename replaces the directory entry without following a target
-  # symlink. A cross-filesystem move fails closed instead of copying as root.
-  /usr/bin/python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "$tmp" "$STATUS_FILE"
+  "$OFFSITE_DETAIL" "$DOC_SUMMARY" "$STATUS_FILE"
   STATUS_WRITTEN=1
 }
 
@@ -206,9 +211,9 @@ for attempt in $(seq 1 "$ATTEMPTS"); do
 done
 if [[ $CONSISTENT -ne 1 ]]; then
   fail "documents kept changing during backup; no consistent snapshot was published"
-  rm -f -- "$PGPASS_FILE"
-  PGPASS_FILE=""
 fi
+rm -f -- "$PGPASS_FILE"
+PGPASS_FILE=""
 unset PGPASSFILE
 
 # Configuration is secret-bearing; it stays inside the 0700 backup directory.
