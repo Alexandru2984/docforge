@@ -276,6 +276,6 @@ For current test evidence, open findings and release status, see the
 
 ## License
 
-No project-wide license has been selected. Do not redistribute the repository
-until that decision is made. Third-party components retain their own licenses; see
+[MIT](LICENSE). It covers the DocForge source code. Third-party components keep their own
+licenses, and some of the external document tools use GPL or AGPL terms; see
 [docs/third-party-components.md](docs/third-party-components.md).

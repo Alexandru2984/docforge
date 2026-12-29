@@ -1,6 +1,6 @@
 # Third-party components and licensing
 
-DocForge has not selected a project-wide license. This inventory records the
+The DocForge source code is available under the MIT license. This inventory records the
 significant dependencies and how they are used. Verify licences against the
 installed versions before redistributing the application or binaries.
 
